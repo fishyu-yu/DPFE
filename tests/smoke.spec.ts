@@ -106,3 +106,30 @@ test("desktop and phone pages in both themes", async ({ page: p }) => {
   await expect(p.locator("html")).toHaveClass(/dark/);
   expect(errors).toEqual([]);
 });
+test("register and sign in again without losing position", async ({
+  page: p,
+}) => {
+  const name = "test_" + Math.random().toString(36).slice(2),
+    pwd = crypto.randomUUID();
+  async function submit() {
+    await p.locator("input[name=name]").fill(name);
+    await p.locator("input[name=password]").fill(pwd);
+    await p.locator("form button").click();
+    await expect(p.locator(".primaryCta")).toBeVisible();
+  }
+  await p.goto("/#/login");
+  await p.getByText("注册新账号").click();
+  await submit();
+  await expect(p.locator(".score b")).toHaveText("0");
+  await p.locator(".primaryCta").click();
+  await p.locator(".options button").first().click();
+  await expect(p.locator(".yes")).toBeVisible();
+  await btn(p, "下一题").click();
+  await p.locator(".quizBar > button").first().click();
+  await btn(p, "我的").click();
+  await btn(p, "退出登录").click();
+  await expect(p.getByText("注册新账号")).toBeVisible();
+  await submit();
+  await p.locator(".primaryCta").click();
+  await expect(p.locator(".quizMeta")).toContainText("2 / 12");
+});

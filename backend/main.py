@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from .questions import KINDS, Question, uid, extract, parse
 from .sample import samples
+from .admin import initialize, routes, policy, quota, digest_password
 
 DATA = Path(os.getenv("DATA_DIR", "data"))
 DATA.mkdir(exist_ok=True, parents=True)
@@ -79,6 +80,7 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS joined(user TEXT,course TEXT,PRIMARY KEY(user,course));
     CREATE TABLE IF NOT EXISTS usage(user TEXT,day TEXT,n INT,PRIMARY KEY(user,day));
     """)
+    initialize(c)
     for b in samples():
         c.execute(
             "INSERT OR IGNORE INTO courses VALUES(?,?,?,?,?,1)",
@@ -113,15 +115,21 @@ def token(req):
 def identify(req: Request):
     with db() as c:
         return c.execute(
-            "SELECT p.* FROM people p JOIN sessions s ON p.id=s.user WHERE token=? AND expire>?",
+            "SELECT p.* FROM people p JOIN sessions s ON p.id=s.user WHERE token=? AND expire>? AND p.disabled=0",
             (token(req), time.time()),
         ).fetchone()
 
 
 def auth(req: Request):
     u = identify(req)
-    check(u and (not INVITE or u["password"]), "请重新登录", 401)
+    check(u, "请重新登录", 401)
+    if not u["password"]:
+        with db() as c:
+            check(not INVITE and policy(c)["registration"], "请登录", 401)
     return u
+
+
+app.include_router(routes(db, auth, today, LIMIT, INVITE))
 
 
 def session(c, res, user):
@@ -191,7 +199,9 @@ def demo():
 def config(u):
     if u["config"]:
         return load(cipher.decrypt(u["config"]))
-    if u["password"] and os.getenv("AI_KEY"):
+    with db() as c:
+        enabled = policy(c)["shared_ai"]
+    if enabled and u["password"] and os.getenv("AI_KEY") and os.getenv("AI_MODEL"):
         return dict(
             base=os.getenv("AI_BASE", "https://api.openai.com/v1"),
             key=os.getenv("AI_KEY"),
@@ -203,7 +213,7 @@ def config(u):
 
 def accessible(c, user, cid):
     b = c.execute(
-        "SELECT * FROM courses WHERE id=? AND (visible OR owner=? OR id IN (SELECT course FROM joined WHERE user=?))",
+        "SELECT * FROM courses WHERE id=? AND (owner=? OR (id NOT IN (SELECT course FROM moderated) AND (visible OR id IN (SELECT course FROM joined WHERE user=?))))",
         (cid, user, user),
     ).fetchone()
     check(b, "未找到课程", 404)
@@ -240,9 +250,10 @@ def health():
 def home(req: Request, res: Response):
     u = identify(req)
     with db() as c:
-        if not u or (INVITE and not u["password"]):
-            if INVITE or req.cookies.get("loggedout"):
-                return dict(login=True, invite=bool(INVITE))
+        closed = not policy(c)["registration"]
+        if not u or ((closed or INVITE) and not u["password"]):
+            if closed or INVITE or req.cookies.get("loggedout"):
+                return dict(login=True, invite=bool(INVITE), closed=closed)
             user = uid()
             c.execute("INSERT INTO people(id,state) VALUES(?,?)", (user, dump(demo())))
             session(c, res, user)
@@ -251,7 +262,7 @@ def home(req: Request, res: Response):
         courses = [
             output(b, user)
             for b in c.execute(
-                "SELECT * FROM courses WHERE owner IN (?,'system') OR id IN (SELECT course FROM joined WHERE user=?) ORDER BY rowid DESC",
+                "SELECT * FROM courses WHERE owner IN (?,'system') OR (id NOT IN (SELECT course FROM moderated) AND id IN (SELECT course FROM joined WHERE user=?)) ORDER BY rowid DESC",
                 (user, user),
             )
         ]
@@ -265,6 +276,9 @@ def home(req: Request, res: Response):
         return dict(
             name=u["name"] or "林同学",
             guest=not u["password"],
+            admin=bool(u["admin"]),
+            closed=closed,
+            invite=bool(INVITE),
             user=user,
             state=load(u["state"]),
             version=u["version"],
@@ -275,7 +289,7 @@ def home(req: Request, res: Response):
                 ready=bool(ai.get("key")),
                 shared=ai.get("shared", False),
                 used=used[0] if used else 0,
-                limit=LIMIT,
+                limit=quota(c, LIMIT),
                 hosts=HOSTS,
             ),
         )
@@ -303,6 +317,7 @@ def login(action: str, body: dict, req: Request, res: Response):
     )
     with db() as c:
         if action == "register":
+            check(policy(c)["registration"], "注册已关闭", 403)
             check(
                 not INVITE
                 or secrets.compare_digest(
@@ -312,9 +327,7 @@ def login(action: str, body: dict, req: Request, res: Response):
             )
             old = identify(req)
             user = old["id"] if old and not old["password"] else uid()
-            digest = hashlib.scrypt(
-                pwd.encode(), salt=user.encode(), n=16384, r=8, p=1
-            ).hex()
+            digest = digest_password(pwd, user)
             try:
                 c.execute(
                     "INSERT INTO people(id,name,password,state) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,password=excluded.password,state=excluded.state,version=version+1",
@@ -326,11 +339,12 @@ def login(action: str, body: dict, req: Request, res: Response):
         else:
             u = c.execute("SELECT * FROM people WHERE name=?", (name,)).fetchone()
             user = u["id"] if u else uid()
-            digest = hashlib.scrypt(
-                pwd.encode(), salt=user.encode(), n=16384, r=8, p=1
-            ).hex()
+            digest = digest_password(pwd, user)
             check(
-                u and secrets.compare_digest(u["password"], digest), "用户名或密码错误"
+                u
+                and not u["disabled"]
+                and secrets.compare_digest(u["password"], digest),
+                "用户名或密码错误",
             )
         res.delete_cookie("loggedout")
         session(c, res, user)
@@ -357,7 +371,7 @@ def square(u=Depends(auth)):
         return [
             output(b, u["id"])
             for b in c.execute(
-                "SELECT * FROM courses WHERE visible ORDER BY rowid DESC"
+                "SELECT * FROM courses WHERE visible AND id NOT IN (SELECT course FROM moderated) ORDER BY rowid DESC"
             )
         ]
 
@@ -366,7 +380,8 @@ def square(u=Depends(auth)):
 def join(data: dict, u=Depends(auth)):
     with db() as c:
         b = c.execute(
-            "SELECT id FROM courses WHERE code=?", (data.get("code", "").strip(),)
+            "SELECT id FROM courses WHERE code=? AND id NOT IN (SELECT course FROM moderated)",
+            (data.get("code", "").strip(),),
         ).fetchone()
         check(b, "分享码不存在")
         c.execute("INSERT OR IGNORE INTO joined VALUES(?,?)", (u["id"], b[0]))
@@ -431,6 +446,7 @@ def remove(cid: str, u=Depends(auth)):
             403,
         )
         c.execute("DELETE FROM joined WHERE course=?", (cid,))
+        c.execute("DELETE FROM moderated WHERE course=?", (cid,))
     return True
 
 
@@ -575,9 +591,9 @@ async def ai(action: str, body: dict, u=Depends(auth)):
         check(
             c.execute(
                 "INSERT INTO usage VALUES(?,?,1) ON CONFLICT(user,day) DO UPDATE SET n=n+1 WHERE n<?",
-                (u["id"], str(today()), LIMIT),
+                (u["id"], str(today()), quota(c, LIMIT)),
             ).rowcount
-            and LIMIT > 0,
+            and quota(c, LIMIT) > 0,
             "今日额度已用完",
             429,
         )

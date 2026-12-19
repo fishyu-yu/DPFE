@@ -6,7 +6,7 @@
 
 ![DPPFFE 首页，含示例练习数据](docs/home.png)
 
-[手机刷题实拍（浏览器模拟）](docs/mobile.png) · [桌面答题卡](docs/practice.png) · [CI 运行记录](https://github.com/fishyu-yu/DPPFFE/actions/workflows/ci.yml) · [第三方授权](NOTICE.md)
+[手机刷题预览（浏览器模拟）](docs/mobile.png) · [桌面答题卡](docs/practice.png) · [CI 运行记录](https://github.com/fishyu-yu/DPPFFE/actions/workflows/ci.yml) · [第三方授权](NOTICE.md)
 
 ## 快速部署
 
@@ -21,7 +21,7 @@ docker compose up -d --build --wait
 或者直接使用源码（构建阶段需要额外内存）：
 
 ```sh
-git clone -b feat/dppffe-lite https://github.com/fishyu-yu/DPPFFE.git
+git clone https://github.com/fishyu-yu/DPPFFE.git
 cd DPPFFE
 cp .env.example .env
 docker compose up -d --build --wait
@@ -46,6 +46,15 @@ location / {
     client_max_body_size 9m;
 }
 ```
+
+## 管理后台
+
+先设置管理员，再开放给同学。**没有通用默认密码，首个注册者也不会自动成为管理员**。
+
+1. 在服务器部署目录的 `.env` 中设置 `ADMIN_USER`（默认 `admin`）和 `ADMIN_PASSWORD`（12–128 位，建议密码管理器随机生成）。同时设置 `INVITE_CODE`，阻止未邀请的访客使用。
+2. 执行 `docker compose up -d --build --wait`。应用启动时仅在没有管理员的数据库里创建账号；同名账号已存在会停止启动，请改用新名字，不会自动提升普通用户权限。
+3. 访问 `/#/login`，登录后点「设置 → 管理后台」，或直接访问 `/#/admin`。确认可登录后可从环境文件移除初始化密码并重新创建容器。重新部署不会覆盖已有管理员密码。
+4. 「成员」查看正式账号、当日 AI 次数，可停用/恢复普通成员；停用会立即撤销会话。「共享题库」可暂停或恢复对外共享，作者仍能编辑。「站点设置」可开关注册、关闭共享 AI 或调整个人每日额度，设置保存在数据库。关闭注册同时关闭访客体验，已登录正式成员不受影响。后台不显示用户的私人笔记、对话或密钥。
 
 ## 如何使用
 
@@ -90,6 +99,7 @@ B. 后进先出
 | `BIND_IP` / `PORT` | `127.0.0.1` / `8010`，宿主机监听地址 |
 | `BUILD_TARGET` | `full` 编译源码；`prebuilt` 使用已有 `dist`，需 BuildKit |
 | `VOLUME_NAME` | `dppffe-study`，同一实例更新时不要改；不同实例应不同 |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | 首次初始化管理员，密码留空不创建 |
 | `INVITE_CODE` | 空表示开放注册和体验，非空时注册须填写邀请码 |
 | `COOKIE_SECURE` | `0`；只通过 HTTPS 访问时使用 `1` |
 | `AI_HOSTS` | 允许的 API 域名，英文逗号分隔，无协议或路径，见 `.env.example` |

@@ -81,6 +81,8 @@ interface State {
   extra: Record<string, Partial<Q>>;
 }
 interface Home {
+  admin: boolean;
+  closed: boolean;
   user: string;
   name: string;
   guest: boolean;

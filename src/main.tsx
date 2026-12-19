@@ -36,6 +36,7 @@ import { useHome, notify, refresh, start, go, today, stat, ago } from "./store";
 import { Popup, Wait } from "./common";
 import { Avatar } from "./art";
 import "./style.css";
+const Admin = lazy(() => import("./admin"));
 const Quiz = lazy(() => import("./quiz")),
   Tutor = lazy(() => import("./tutor")),
   Bank = lazy(() => import("./bank"));
@@ -78,6 +79,7 @@ const mobile: Nav[] = [
 ];
 const titles: Record<string, string> = {
   ...Object.fromEntries(groups.flatMap((g) => g[1].map(([p, t]) => [p, t]))),
+  admin: "管理后台",
   quiz: "刷题",
   setup: "课程练习",
   manage: "题库管理",
@@ -145,7 +147,7 @@ function App() {
   }, []);
   if (!h) return <Wait error={err} />;
   if (h.login || page === "login")
-    return <Login invite={h.invite} guest={h.guest} />;
+    return <Login closed={h.closed} invite={h.invite} guest={h.guest} />;
   const { courses, state: s } = h,
     count = courses.reduce((n, c) => n + stat(c, s).wrong, 0);
   const active = quiz
@@ -204,6 +206,8 @@ function App() {
       case "import":
       case "manage":
         return <Bank id={id} manage={page === "manage"} />;
+      case "admin":
+        return h.admin ? <Admin /> : <Wait error="仅管理员可以访问" />;
       case "settings":
         return <Settings dark={dark} toggle={toggle} />;
       default:
@@ -233,6 +237,9 @@ function App() {
               <SidebarGroup key={label} className="sideGroup">
                 <SidebarGroupLabel>{label}</SidebarGroupLabel>
                 {links.map((n) => link(n))}
+                {h.admin &&
+                  label === "系统" &&
+                  link(["admin", "管理后台", Gear])}
               </SidebarGroup>
             ))}
           </SidebarContent>
@@ -241,7 +248,9 @@ function App() {
               <Avatar />
               <div className="grow min-w-0 text-left">
                 <strong>{h.name}</strong>
-                <small>{h.guest ? "体验账号" : "个人账号"}</small>
+                <small>
+                  {h.guest ? "体验账号" : h.admin ? "管理员" : "个人账号"}
+                </small>
               </div>
               <ChevronRight size={16} />
             </button>

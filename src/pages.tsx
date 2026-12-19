@@ -361,7 +361,7 @@ export function Settings({
   dark: boolean;
   toggle: () => void;
 }) {
-  const { guest, name, ai, state: s } = useHome(),
+  const { guest, name, ai, admin, state: s } = useHome(),
     [key, K] = useState(""),
     [model, M] = useState(ai.model),
     [base, B] = useState(ai.base || "https://api.openai.com/v1"),
@@ -399,7 +399,7 @@ export function Settings({
               else {
                 await flush();
                 await api("auth/logout", {});
-                location.replace("/");
+                history.replaceState(null, "", "/");
                 location.reload();
               }
             }}
@@ -428,6 +428,7 @@ export function Settings({
             }}
           />
         </label>
+        {admin && <RouteButton path="admin">管理后台</RouteButton>}
         <RouteButton path="stats">学习统计</RouteButton>
         <RouteButton path="tutor">问 AI</RouteButton>
         <RouteButton path="square">题库广场</RouteButton>
@@ -521,9 +522,11 @@ export function Settings({
   );
 }
 export function Login({
+  closed,
   invite,
   guest,
 }: {
+  closed?: boolean;
   invite?: boolean;
   guest?: boolean;
 }) {
@@ -547,7 +550,7 @@ export function Login({
             try {
               await flush();
               await api("auth/" + (reg ? "register" : "login"), data);
-              location.replace("/");
+              history.replaceState(null, "", "/");
               location.reload();
             } catch (e) {
               E((e as Error).message);
@@ -604,15 +607,19 @@ export function Login({
           </Button>
         </form>
       </Form>
-      <button
-        className="textlink"
-        onClick={() => {
-          R(!reg);
-          E("");
-        }}
-      >
-        {reg ? "已有账号，登录" : "注册新账号"}
-      </button>
+      {closed ? (
+        <small>注册已关闭，请联系管理员。</small>
+      ) : (
+        <button
+          className="textlink"
+          onClick={() => {
+            R(!reg);
+            E("");
+          }}
+        >
+          {reg ? "已有账号，登录" : "注册新账号"}
+        </button>
+      )}
       {guest && (
         <button className="textlink" onClick={() => go("home")}>
           返回体验

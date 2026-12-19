@@ -14,9 +14,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
+      - name: Check out exact event revision (SHA-256 or SHA-1)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          format=sha1
+          if [ "${#GITHUB_SHA}" = 64 ]; then format=sha256; fi
+          git init --object-format="$format" -q
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c protocol.version=0 fetch --no-tags --depth 1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
@@ -63,8 +71,8 @@ jobs:
           path: dppffe-lite.tar.gz
           retention-days: 14
       - name: Container diagnostics
-        if: failure()
+        if: failure() && hashFiles('compose.yaml') != ''
         run: docker compose logs --tail=80
       - name: Stop test container
-        if: always()
+        if: always() && hashFiles('compose.yaml') != ''
         run: docker compose down
