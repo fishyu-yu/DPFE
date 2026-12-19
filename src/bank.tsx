@@ -17,6 +17,7 @@ import {
   type ColumnDef,
 } from "./components/ui/data-table";
 import { Button, Popup, Empty, Wait, useFull } from "./common";
+import { AI_WORKERS, parseAiArray, splitForAi } from "./aiImport";
 import {
   api,
   useHome,
@@ -214,11 +215,18 @@ function Workspace({
     E(e instanceof Error ? e.message : "操作失败，请检查内容");
     notify(e);
   }
+  async function importRows(arr: unknown[]): Promise<Q[]> {
+    if (!arr.length) return [];
+    const form = new FormData();
+    form.set("file", new File([JSON.stringify(arr)], "parse.json"));
+    return api<Q[]>("import", form);
+  }
   async function read(f?: File) {
     E("");
     B("识别中…");
     try {
       let rows: Q[] = [];
+      let warning = "";
       if (aiRead) {
         let source: { text?: string; image?: string } = { text };
         if (f) {
@@ -226,13 +234,53 @@ function Workspace({
           doc.set("file", f);
           source = await api("import?raw_text=true", doc);
         }
-        const res = await stream("parse", source);
-        const arr = JSON.parse(
-          res.slice(res.indexOf("["), res.lastIndexOf("]") + 1),
-        );
-        const form = new FormData();
-        form.set("file", new File([JSON.stringify(arr)], "parse.json"));
-        rows = await api<Q[]>("import", form);
+        if (source.image) {
+          const res = await stream("parse", source);
+          rows = await importRows(parseAiArray(res));
+        } else {
+          const chunks = splitForAi(source.text || "");
+          if (!chunks.length) throw Error("没有可识别的文字");
+          const done: Q[][] = [];
+          const failures: string[] = [];
+          let next = 0;
+          let finished = 0;
+          let found = 0;
+          const progress = (extra = "") =>
+            B(
+              `AI 识别中 · 已完成 ${finished}/${chunks.length} 段 · 已识别 ${found} 题${extra}`,
+            );
+          const worker = async () => {
+            while (next < chunks.length) {
+              const i = next++;
+              progress();
+              let last = 0;
+              try {
+                const res = await stream("parse", { text: chunks[i] }, (v) => {
+                  if (v.length - last < 80) return;
+                  last = v.length;
+                  progress(` · 当前段已生成 ${v.length} 字`);
+                });
+                const part = await importRows(parseAiArray(res));
+                done[i] = part;
+                found += part.length;
+              } catch (e) {
+                failures.push(
+                  `第 ${i + 1} 段：${e instanceof Error ? e.message : e}`,
+                );
+              } finally {
+                finished++;
+                if (finished < chunks.length) progress();
+              }
+            }
+          };
+          await Promise.all(
+            Array.from({ length: Math.min(AI_WORKERS, chunks.length) }, worker),
+          );
+          rows = done.flat();
+          if (!rows.length) throw Error(failures[0] || "AI 没有识别出题目");
+          if (failures.length)
+            warning = `部分内容未识别成功：${failures.join("；")}。已保留 ${rows.length} 题，可重新导入缺失部分。`;
+        }
       } else {
         const form = new FormData();
         form.set("file", f || new File([text], "paste.txt"));
@@ -243,6 +291,7 @@ function Workspace({
       T("");
       U(false);
       P(Math.floor(qs.length / 20));
+      if (warning) E(warning);
       notify(`已识别 ${rows.length} 道题，请核对答案`);
     } catch (e) {
       fail(e);
@@ -414,7 +463,9 @@ function Workspace({
               </label>
             </div>
             <small>
-              每次最多 500 题。表格首行用「题目、A、B、答案、解析、章节」。AI
+              每次最多 500 题。勾选「AI
+              识别」后长文档会自动分段处理并显示进度，材料未印出选项的选择题会按解析补全（标记为
+              AI 生成）。表格首行用「题目、A、B、答案、解析、章节」。AI
               识别会发送文档文字或整张图片；拍照题请先勾选
               AI，使用支持视觉的模型（JPG / PNG ≤ 3 MB）。
             </small>

@@ -32,13 +32,36 @@ import { Chat, Rich } from "./tutor";
 import { useFull, Wait, Line, Button, Popup } from "./common";
 const Notes = lazy(() => import("./notes"));
 const abc = "ABCDEFGH";
+function normFill(v: string) {
+  return v
+    .replace(/²/g, "^2")
+    .replace(/³/g, "^3")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/π/g, "pi")
+    .replace(/[−–—﹣]/g, "-")
+    .replace(/\^\(([^()]*)\)/g, "^$1")
+    .replace(
+      /(arcsin|arccos|arctan|sinh|cosh|tanh|sin|cos|tan|cot|sec|csc|ln|log|sqrt|exp)\(([^()]*)\)/g,
+      "$1$2",
+    )
+    .replace(/[{}]/g, "")
+    .replace(/[\s\u3000]+/g, "")
+    .replace(/[。．]+$/g, "");
+}
 function grade(q: Q, draft: string) {
   if (!q.answer) return undefined;
   if (q.options.length) return q.answer === draft;
-  if (q.kind === "填空题")
-    return q.answer
-      .split("|")
-      .some((v) => v.trim().toLowerCase() === draft.trim().toLowerCase());
+  if (q.kind === "填空题") {
+    const v = normFill(draft);
+    return (
+      !!v &&
+      q.answer
+        .split("|")
+        .map(normFill)
+        .some((a) => a === v)
+    );
+  }
   return undefined;
 }
 function Timer({ end, finish }: { end: number; finish: () => void }) {
