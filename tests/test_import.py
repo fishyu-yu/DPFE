@@ -70,6 +70,87 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(qs[1]["options"], ["正确", "错误"])
         self.assertIn("连续不一定可导", qs[1]["explanation"])
 
+    def test_parse_section_kinds_for_unanswered_papers(self):
+        qs = parse(
+            "单项选择题(共20小题，每小题2分,共40分)\n"
+            "2、在类的继承关系中，需要遵循以下哪个继承原则（）\n"
+            "A、多重     B、单一     C、双重      D、不能继承\n"
+            "3、阅读下面代码：\n"
+            " public class Test {\n"
+            "  int x = 1;\n"
+            " }\n"
+            "程序的运行结果是（）\n"
+            "A、3    B、4     C、5      D、 6\n"
+            "多项选择题(共4小题，每小题3分,共12分)\n"
+            "1、下列关于main方法的描述中，正确的是（    ）\n"
+            "A、在Java程序中，必须要有main方法\n"
+            "B、main方法可以保证Java程序独立运行\n"
+            "C、一个Java程序的主方法是main方法\n"
+            "D、一个Java程序不一定要有main方法\n"
+            "三、判断题（每题1分，共10分，对的打勾✔，错的打叉×）\n"
+            "2、javac.exe命令文件存放在JDK安装目录的lib目录下。（）\n"
+            "4、while、do…while、for循环语句都可以进行嵌套，并且它们之间也可以互相嵌套。(  )\n"
+            "四、填空题（每空2分，共10分）\n"
+            "1、在类中定义的【            】用于描述对象的行为。\n"
+            "五、简答题（共2小题，每题5分，共10分）：\n"
+            "1、简述重写和重载的区别。（5分）\n"
+            "参考答案:\n"
+            "重载：\n"
+            "发生在同一个类中\n"
+            "六、程序题（第1题5分、第2题3分、第3题10分）\n"
+            "1、编写Java程序。（5分）\n"
+            "参考答案：\n"
+            "public class A {}\n"
+        )
+        self.assertEqual(
+            [q["kind"] for q in qs],
+            [
+                "单选题",
+                "单选题",
+                "多选题",
+                "判断题",
+                "判断题",
+                "填空题",
+                "简答题",
+                "编程题",
+            ],
+        )
+        self.assertEqual(
+            [q["chapter"] for q in qs],
+            [
+                "单项选择题(共20小题，每小题2分,共40分)",
+                "单项选择题(共20小题，每小题2分,共40分)",
+                "多项选择题(共4小题，每小题3分,共12分)",
+                "三、判断题（每题1分，共10分，对的打勾✔，错的打叉×）",
+                "三、判断题（每题1分，共10分，对的打勾✔，错的打叉×）",
+                "四、填空题（每空2分，共10分）",
+                "五、简答题（共2小题，每题5分，共10分）：",
+                "六、程序题（第1题5分、第2题3分、第3题10分）",
+            ],
+        )
+        self.assertEqual(qs[0]["options"], ["多重", "单一", "双重", "不能继承"])
+        self.assertEqual(qs[1]["options"], ["3", "4", "5", "6"])
+        self.assertEqual(qs[2]["options"][0], "在Java程序中，必须要有main方法")
+        self.assertEqual(qs[3]["options"], ["正确", "错误"])
+        self.assertEqual(qs[5]["options"], [])
+        self.assertTrue(all(q["answer"] == "" for q in qs[:6]))
+        self.assertTrue(all(q["source"] == "待补充" for q in qs[:6]))
+        self.assertEqual(qs[6]["answer"], "重载：\n发生在同一个类中")
+        self.assertNotIn("六、程序题", qs[6]["answer"])
+        self.assertEqual(qs[7]["answer"], "public class A {}")
+
+    def test_parse_section_aliases_and_inference(self):
+        self.assertEqual(Question(stem="写出程序", kind="程序题").kind, "编程题")
+        qs = parse(
+            "一、选择题\n1. 多选正确项？\nA. 甲\nB. 乙\nC. 丙\n答案：AC\n"
+            "（二）判断题\n1. 命题一。\n答案：不正确。\n"
+            "2. 命题二。\n答案：√\n"
+        )
+        self.assertEqual([q["kind"] for q in qs], ["多选题", "判断题", "判断题"])
+        self.assertEqual([q["answer"] for q in qs], ["AC", "B", "A"])
+        qs = parse("在类中定义的【      】用于描述行为。")
+        self.assertEqual(qs[0]["kind"], "填空题")
+
     def test_missing_options_is_explained(self):
         with self.assertRaisesRegex(InvalidQuestions, "AI 识别"):
             parse("1. 下列函数极限中，（　）的值不为 0。\n解答过程……\n答案：A。")
@@ -151,4 +232,6 @@ class ImportTests(unittest.TestCase):
         self.assertIn("JSON 数组", prompt)
         self.assertIn("补全 4 个", prompt)
         self.assertIn("AI 生成", prompt)
+        self.assertIn("程序题归为编程题", prompt)
+        self.assertIn("缺少答案时 answer 留空", prompt)
         self.assertIn("data:", r.text)
