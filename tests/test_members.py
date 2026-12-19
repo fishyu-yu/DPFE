@@ -18,7 +18,6 @@ with patch.dict(
     INVITE_CODE="",
     AI_KEY="",
     COOKIE_SECURE="0",
-    AI_HOSTS="api.openai.com",
 ):
     from backend import main
 from backend import admin, members

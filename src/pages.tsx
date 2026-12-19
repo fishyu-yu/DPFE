@@ -474,7 +474,8 @@ export function Settings({
                 onChange={(e) => B(e.target.value)}
               />
               <small>
-                兼容 Chat Completions。可用域名：{ai.hosts.join("、")}
+                兼容 Chat Completions，可填写任意接口地址，例如
+                https://api.openai.com/v1
               </small>
             </label>
             <label>

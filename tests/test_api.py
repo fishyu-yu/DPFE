@@ -14,7 +14,6 @@ os.environ.update(
     INVITE_CODE="",
     AI_KEY="",
     COOKIE_SECURE="0",
-    AI_HOSTS="api.openai.com",
 )
 from backend import main
 from backend.questions import parse, extract
@@ -92,8 +91,22 @@ class Tests(unittest.TestCase):
 
     def test_stream(self):
         self.assertFalse(self.post("ai/chat", messages=[]).is_success)
+        self.assertNotIn("hosts", self.home["ai"])
         cfg = dict(key="dummy-test-key", model="model", base="https://localhost/v1")
-        self.assertEqual(self.post("config", **cfg).status_code, 400)
+        self.assertTrue(self.post("config", **cfg).is_success)
+        for base in (
+            "http://192.168.1.20:11434/v1",
+            "https://api.moonshot.cn/v1",
+        ):
+            self.assertTrue(self.post("config", **{**cfg, "base": base}).is_success)
+        for base in (
+            "ftp://api.openai.com/v1",
+            "https://user:pass@api.openai.com/v1",
+            "api.openai.com/v1",
+        ):
+            self.assertEqual(
+                self.post("config", **{**cfg, "base": base}).status_code, 400
+            )
         cfg["base"] = "https://api.openai.com/v1"
         self.assertTrue(self.post("config", **cfg).is_success)
         self.assertNotIn(cfg["key"], self.c.get("/api/home").text)

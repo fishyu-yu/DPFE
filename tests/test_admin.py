@@ -14,7 +14,6 @@ with patch.dict(
     INVITE_CODE="",
     AI_KEY="",
     COOKIE_SECURE="0",
-    AI_HOSTS="api.openai.com",
 ):
     from backend import main
 from backend.admin import initialize
@@ -49,11 +48,9 @@ class AdminTests(unittest.TestCase):
         self.admin = TestClient(main.app, headers={"x-study": "1"})
         self.peer = TestClient(main.app, headers={"x-study": "1"})
         self.assertTrue(self.admin.post("/api/auth/login", json=self.creds).is_success)
+        self.peer_creds = {"name": "peer", "password": secrets.token_urlsafe(16)}
         self.assertTrue(
-            self.peer.post(
-                "/api/auth/register",
-                json={"name": "peer", "password": secrets.token_urlsafe(16)},
-            ).is_success
+            self.peer.post("/api/auth/register", json=self.peer_creds).is_success
         )
 
     def test_roles(self):
@@ -88,6 +85,35 @@ class AdminTests(unittest.TestCase):
             ).is_success
         )
         self.assertEqual(self.peer.get("/api/square").status_code, 401)
+        self.assertEqual(
+            self.admin.post(
+                "/api/admin/user", json={"id": "missing", "disabled": True}
+            ).status_code,
+            404,
+        )
+        self.assertTrue(
+            self.admin.post(
+                "/api/admin/members/role", json={"id": other, "admin": True}
+            ).is_success
+        )
+        self.assertEqual(self.peer.get("/api/admin").status_code, 401)
+        self.assertTrue(
+            self.admin.post(
+                "/api/admin/user", json={"id": other, "disabled": True}
+            ).is_success
+        )
+        self.assertFalse(
+            self.peer.post("/api/auth/login", json=self.peer_creds).is_success
+        )
+        self.assertTrue(
+            self.admin.post(
+                "/api/admin/user", json={"id": other, "disabled": False}
+            ).is_success
+        )
+        self.assertTrue(
+            self.peer.post("/api/auth/login", json=self.peer_creds).is_success
+        )
+        self.assertTrue(self.peer.get("/api/admin").is_success)
 
     def test_policy(self):
         guest = TestClient(main.app, headers={"x-study": "1"})
@@ -168,7 +194,37 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.admin.get("/api/course/" + cid).status_code, 404)
         self.assertFalse(self.peer.get("/api/course/" + cid).json()["public"])
         self.assertTrue(self.admin.delete(url).is_success)
-        self.assertEqual(self.admin.delete("/api/admin/bank/math").status_code, 403)
+
+    def test_admin_builtin_bank_full_control(self):
+        url = "/api/admin/bank/math"
+        data = self.admin.get(url).json()
+        self.assertTrue(data["builtIn"])
+        data.update(name="自定义高数", public=False, questions=[])
+        self.assertTrue(self.admin.post(url, json=data).is_success)
+        updated = self.admin.get(url).json()
+        self.assertEqual(updated["name"], "自定义高数")
+        self.assertFalse(updated["public"])
+        self.assertEqual(updated["questions"], [])
+        self.assertTrue(self.admin.post("/api/admin/rotate/math").is_success)
+        rotated = self.admin.get(url).json()
+        self.assertNotEqual(rotated["code"], updated["code"])
+        self.assertFalse(rotated["public"])
+        self.assertEqual(self.peer.delete("/api/admin/bank/ds").status_code, 403)
+        self.assertEqual(self.peer.delete("/api/course/ds").status_code, 403)
+        self.assertTrue(self.admin.delete(url).is_success)
+        self.assertEqual(self.admin.get(url).status_code, 404)
+        listed = {c["id"] for c in self.admin.get("/api/admin").json()["courses"]}
+        self.assertNotIn("math", listed)
+        home = {c["id"] for c in self.peer.get("/api/home").json()["courses"]}
+        self.assertNotIn("math", home)
+        with main.db() as c:
+            main.seed(c)
+            self.assertIsNone(
+                c.execute("SELECT 1 FROM courses WHERE id='math'").fetchone()
+            )
+            self.assertIsNotNone(
+                c.execute("SELECT 1 FROM courses WHERE id='ds'").fetchone()
+            )
 
     def test_shared_config_guest_and_member_privacy(self):
         secret = secrets.token_urlsafe(24)

@@ -31,14 +31,6 @@ DATA = Path(os.getenv("DATA_DIR", "data"))
 DATA.mkdir(exist_ok=True, parents=True)
 INVITE = os.getenv("INVITE_CODE", "")
 SECURE = os.getenv("COOKIE_SECURE") == "1"
-HOSTS = (
-    os.getenv(
-        "AI_HOSTS",
-        "api.openai.com,api.deepseek.com,dashscope.aliyuncs.com,api.siliconflow.cn",
-    )
-    .lower()
-    .split(",")
-)
 LIMIT = int(os.getenv("DAILY_LIMIT", "60"))
 if not (DATA / "key").exists():
     with (DATA / "key").open("xb") as f:
@@ -73,6 +65,17 @@ def db():
         c.close()
 
 
+def seed(c):
+    for b in samples():
+        if not c.execute(
+            "SELECT 1 FROM deleted_samples WHERE id=?", (b["id"],)
+        ).fetchone():
+            c.execute(
+                "INSERT OR IGNORE INTO courses VALUES(?,?,?,?,?,1)",
+                (b["id"], "system", uid(), 1, dump(b)),
+            )
+
+
 with db() as c:
     c.executescript("""
     PRAGMA journal_mode=WAL;
@@ -81,13 +84,10 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS courses(id TEXT PRIMARY KEY, owner TEXT, code TEXT UNIQUE, visible INT, body TEXT, rev INT DEFAULT 1);
     CREATE TABLE IF NOT EXISTS joined(user TEXT,course TEXT,PRIMARY KEY(user,course));
     CREATE TABLE IF NOT EXISTS usage(user TEXT,day TEXT,n INT,PRIMARY KEY(user,day));
+    CREATE TABLE IF NOT EXISTS deleted_samples(id TEXT PRIMARY KEY);
     """)
     initialize(c)
-    for b in samples():
-        c.execute(
-            "INSERT OR IGNORE INTO courses VALUES(?,?,?,?,?,1)",
-            (b["id"], "system", uid(), 1, dump(b)),
-        )
+    seed(c)
 
 
 def log_event(actor, action, detail):
@@ -190,7 +190,7 @@ def admin(u=Depends(auth)):
 app.include_router(routes(db, admin, today, LIMIT, INVITE))
 app.include_router(members.routes(db, admin, auth, digest_password))
 app.include_router(
-    site_settings.routes(db, admin, cipher, HOSTS, today, LIMIT), prefix="/api/admin"
+    site_settings.routes(db, admin, cipher, today, LIMIT), prefix="/api/admin"
 )
 app.include_router(audit.routes(db, admin), prefix="/api")
 app.include_router(backup.routes(db, admin, cipher), prefix="/api/admin")
@@ -273,10 +273,9 @@ def config(u):
         except InvalidToken:
             return {}
     with db() as c:
-        enabled = policy(c)["shared_ai"]
-        if enabled and u["password"]:
+        if policy(c)["shared_ai"] and u["password"]:
             shared = site_settings.get_ai(c, cipher, os.environ)
-            if shared and site_settings.allowed_base(shared["base"], HOSTS):
+            if shared:
                 return {**shared, "shared": True}
     return {}
 
@@ -374,7 +373,6 @@ def home(req: Request, res: Response):
                 shared=ai.get("shared", False),
                 used=used[0] if used else 0,
                 limit=quota(c, LIMIT),
-                hosts=HOSTS,
             ),
         )
 
@@ -527,9 +525,6 @@ def write_course(cid, data, u, as_admin):
         else:
             row = for_management(c, cid) if as_admin else accessible(c, user, cid)
             check(as_admin or row["owner"] == user, "只有创建者可编辑", 403)
-            if row["owner"] == "system":
-                check(data.questions, "内置题库至少保留一题")
-                data.public = True
             old = {q["id"] for q in load(row["body"])["questions"]}
         for q in data.questions:
             if q.id not in old:
@@ -561,14 +556,12 @@ def remove(cid: str, u=Depends(auth)):
 
 def remove_course(cid, u, as_admin):
     with db() as c:
-        check(
-            c.execute(
-                "DELETE FROM courses WHERE id=? AND owner!='system' AND (owner=? OR ?)",
-                (cid, u["id"], as_admin),
-            ).rowcount,
-            "不能删除他人的课程",
-            403,
-        )
+        row = c.execute("SELECT owner FROM courses WHERE id=?", (cid,)).fetchone()
+        check(row, "课程不存在", 404)
+        check(as_admin or row["owner"] == u["id"], "不能删除他人的课程", 403)
+        if row["owner"] == "system":
+            c.execute("INSERT OR IGNORE INTO deleted_samples VALUES(?)", (cid,))
+        c.execute("DELETE FROM courses WHERE id=?", (cid,))
         c.execute("DELETE FROM joined WHERE course=?", (cid,))
         c.execute("DELETE FROM moderated WHERE course=?", (cid,))
     return True
@@ -626,8 +619,8 @@ def upload(file: UploadFile, raw_text: bool = False, u=Depends(auth)):
 
 def validate_base(base):
     check(
-        site_settings.allowed_base(base, HOSTS),
-        "仅支持管理员允许的 HTTPS 接口域名",
+        site_settings.allowed_base(base),
+        "请填写有效的接口地址，例如 https://api.openai.com/v1",
     )
 
 

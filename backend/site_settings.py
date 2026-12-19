@@ -2,6 +2,7 @@ import base64
 import binascii
 import os
 import re
+from urllib.parse import urlsplit
 
 import httpx
 from cryptography.fernet import InvalidToken
@@ -65,18 +66,29 @@ def _check_logo(logo):
     raise HTTPException(400, "Logo 仅支持 PNG 或 JPEG 图片")
 
 
-# No userinfo, query, fragment, backslashes or non-HTTPS ports, including in
-# environment values whose base is also displayed by the home endpoint.
-_BASE = re.compile(
-    r"https://([a-z0-9.-]+)(?::443)?(?:/[a-z0-9._~/-]*)?", re.I | re.ASCII
-)
-
-
-def allowed_base(base, hosts):
-    match = _BASE.fullmatch(base)
-    if isinstance(hosts, str):
-        hosts = hosts.split(",")
-    return match and match[1].lower() in {host.strip().lower() for host in hosts}
+# Any http(s) endpoint is accepted. Credentials, queries, fragments and
+# characters that would make the appended /chat/completions path ambiguous are
+# rejected. Environment values are validated here because the home endpoint
+# displays them.
+def allowed_base(base):
+    if not isinstance(base, str) or not 0 < len(base) <= 512:
+        return False
+    if any(ch.isspace() or ord(ch) < 32 or ch == "\\" for ch in base):
+        return False
+    try:
+        url = urlsplit(base)
+        port = url.port
+    except ValueError:
+        return False
+    return (
+        url.scheme in ("http", "https")
+        and bool(url.hostname)
+        and url.username is None
+        and url.password is None
+        and not url.query
+        and not url.fragment
+        and port != 0
+    )
 
 
 def get_ai(c, cipher, env):
@@ -93,12 +105,12 @@ def get_ai(c, cipher, env):
             key = cipher.decrypt(blob).decode()
         except (InvalidToken, TypeError, ValueError):
             return {}
-    if not base or not _BASE.fullmatch(base) or not model or not key:
+    if not base or not allowed_base(base) or not model or not key:
         return {}
     return dict(base=base, model=model, key=key)
 
 
-def set_ai(c, cipher, base, model, key, hosts, clear=False):
+def set_ai(c, cipher, base, model, key, clear=False):
     if clear:
         c.execute(
             "UPDATE settings SET ai_base='',ai_model='',ai_key_blob=NULL WHERE id=1"
@@ -107,8 +119,8 @@ def set_ai(c, cipher, base, model, key, hosts, clear=False):
     if not all(isinstance(value, str) for value in (base, model, key)):
         raise HTTPException(400, "请填写地址、模型和 API Key")
     base, model, key = base.strip().rstrip("/"), model.strip(), key.strip()
-    if not allowed_base(base, hosts):
-        raise HTTPException(400, "仅支持管理员允许的 HTTPS 接口域名")
+    if not allowed_base(base):
+        raise HTTPException(400, "请填写有效的接口地址，例如 https://api.openai.com/v1")
     if not (
         len(base) <= 512
         and 0 < len(model) < 120
@@ -121,14 +133,14 @@ def set_ai(c, cipher, base, model, key, hosts, clear=False):
     )
 
 
-def _ai_status(c, cipher, hosts):
+def _ai_status(c, cipher):
     config = get_ai(c, cipher, os.environ)
-    if not config or not allowed_base(config["base"], hosts):
+    if not config:
         return dict(base="", model="", ready=False)
     return dict(base=config["base"], model=config["model"], ready=True)
 
 
-def routes(db, admin, cipher, hosts, today, limit):
+def routes(db, admin, cipher, today, limit):
     router = APIRouter(prefix="/config", dependencies=[Depends(admin)])
 
     @router.get("/site")
@@ -149,7 +161,7 @@ def routes(db, admin, cipher, hosts, today, limit):
     @router.get("/ai")
     def read_ai():
         with db() as c:
-            return _ai_status(c, cipher, hosts)
+            return _ai_status(c, cipher)
 
     @router.post("/ai")
     def write_ai(data: dict):
@@ -160,10 +172,9 @@ def routes(db, admin, cipher, hosts, today, limit):
                 data.get("base"),
                 data.get("model"),
                 data.get("key"),
-                hosts,
                 clear=data.get("clear") is True,
             )
-            return _ai_status(c, cipher, hosts)
+            return _ai_status(c, cipher)
 
     @router.post("/ai/test")
     async def test_ai(user=Depends(admin)):
@@ -171,8 +182,6 @@ def routes(db, admin, cipher, hosts, today, limit):
             config = get_ai(c, cipher, os.environ)
             if not config:
                 raise HTTPException(400, "尚未配置全局 AI")
-            if not allowed_base(config["base"], hosts):
-                raise HTTPException(400, "仅支持管理员允许的 HTTPS 接口域名")
             cap = c.execute(
                 "SELECT coalesce(quota,?) FROM settings WHERE id=1", (limit,)
             ).fetchone()[0]

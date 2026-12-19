@@ -271,7 +271,14 @@ function Workspace({
     }
   }
   async function remove() {
-    if (c && confirm("删除整门课程和其中的所有题目？其他人也将无法再练习。")) {
+    if (
+      c &&
+      confirm(
+        adminMode && c.builtIn
+          ? "永久删除该内置题库及其中所有题目？删除后不会在重启时恢复。"
+          : "删除整门课程和其中的所有题目？其他人也将无法再练习。",
+      )
+    ) {
       await api(prefix + c.id, undefined, "DELETE");
       await refresh();
       go(adminMode ? "admin/banks" : "courses");
@@ -510,7 +517,7 @@ function Workspace({
               placeholder="选填"
             />
           </label>
-          {!guest && !c?.builtIn && (
+          {!guest && (adminMode || !c?.builtIn) && (
             <label className="row">
               <input
                 type="checkbox"
@@ -528,7 +535,7 @@ function Workspace({
               <Check />
               保存题库
             </Button>
-            {c && !c.builtIn && (
+            {c && (adminMode || !c.builtIn) && (
               <Button
                 variant="ghost"
                 className="no"

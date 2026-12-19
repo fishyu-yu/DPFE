@@ -1,7 +1,7 @@
 import { useState, useEffect, lazy, Suspense } from "react";
 import { Button, Tabs, Wait, Empty, Popup } from "./common";
 import { api, refresh, notify, go, type Full } from "./store";
-import { Ellipsis, FileDown, Plus } from "lucide-react";
+import { Ellipsis, FileDown, Plus, Trash2 } from "lucide-react";
 const Members = lazy(() => import("./members"));
 const Backup = lazy(() => import("./backup"));
 const Audit = lazy(() => import("./audit"));
@@ -93,6 +93,29 @@ function Banks({
       B(false);
     }
   }
+  async function remove(c: Shared) {
+    if (
+      !confirm(
+        `永久删除「${c.name}」及其中全部题目？${
+          c.builtIn
+            ? "内置题库删除后不会在重启时恢复。"
+            : "其他成员也将无法再练习。"
+        }`,
+      )
+    )
+      return;
+    B(true);
+    try {
+      await api("admin/bank/" + c.id, undefined, "DELETE");
+      await reload();
+      select(undefined);
+      notify("题库已删除");
+    } catch (e) {
+      notify(e);
+    } finally {
+      B(false);
+    }
+  }
   return (
     <section className="spaced">
       <input
@@ -149,15 +172,22 @@ function Banks({
           >
             {selected.disabled ? "恢复共享" : "暂停共享"}
           </Button>
-          {!selected.builtIn && (
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => restrict(selected, true)}
-            >
-              撤销共享并更换分享码
-            </Button>
-          )}
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => restrict(selected, true)}
+          >
+            撤销共享并更换分享码
+          </Button>
+          <Button
+            variant="ghost"
+            className="no"
+            disabled={busy}
+            onClick={() => remove(selected)}
+          >
+            <Trash2 />
+            删除题库
+          </Button>
         </Popup>
       )}
     </section>

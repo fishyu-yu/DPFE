@@ -191,7 +191,7 @@ export default function SiteSettings({
             defaultValue={ai.base}
             placeholder="https://api.openai.com/v1"
           />
-          <small>使用允许列表中的 HTTPS 地址，需兼容 Chat Completions。</small>
+          <small>填写任意 http/https 接口地址，需兼容 Chat Completions。</small>
         </label>
         <label>
           模型名称
