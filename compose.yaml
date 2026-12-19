@@ -14,7 +14,6 @@ services:
       AI_BASE: ${AI_BASE:-https://api.openai.com/v1}
       AI_KEY: ${AI_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
-      AI_HOSTS: ${AI_HOSTS:-api.openai.com,api.deepseek.com,dashscope.aliyuncs.com,api.siliconflow.cn}
       DAILY_LIMIT: ${DAILY_LIMIT:-60}
     volumes:
       - study:/data

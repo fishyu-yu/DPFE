@@ -102,7 +102,6 @@ interface Home {
     model: string;
     used: number;
     limit: number;
-    hosts: string[];
     shared: boolean;
   };
   courses: Course[];

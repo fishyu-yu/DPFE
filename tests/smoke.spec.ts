@@ -201,6 +201,10 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
   await btn(p, "导出 JSON 题库").click();
   expect((await downloaded).suggestedFilename()).toMatch(/\.json$/);
   await p.keyboard.press("Escape");
+  p.once("dialog", (dialog) => dialog.accept());
+  await btn(p, title + "更多操作").click();
+  await btn(p, "删除题库").click();
+  await expect(p.getByText(title, { exact: true })).toHaveCount(0);
   await btn(p, "站点设置").click();
   await p.locator("[name=quota]").fill("17");
   await btn(p, "保存站点设置").click();

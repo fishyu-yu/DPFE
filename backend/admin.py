@@ -130,13 +130,15 @@ def routes(db, admin, today, limit, invite):
         return True
 
     @router.post("/user")
-    def user(data: Action):
+    def user(data: Action, actor=Depends(admin)):
         with db() as c:
+            if data.id == actor["id"]:
+                raise HTTPException(403, "不能停用自己的账号")
             if not c.execute(
-                "UPDATE people SET disabled=? WHERE id=? AND admin=0 AND password IS NOT NULL",
+                "UPDATE people SET disabled=? WHERE id=? AND password IS NOT NULL",
                 (data.disabled, data.id),
             ).rowcount:
-                raise HTTPException(403, "不能停用管理员或未知账号")
+                raise HTTPException(404, "未找到成员")
             if data.disabled:
                 c.execute("DELETE FROM sessions WHERE user=?", (data.id,))
         return True
@@ -159,10 +161,10 @@ def routes(db, admin, today, limit, invite):
     def rotate(cid: str):
         with db() as c:
             if not c.execute(
-                "UPDATE courses SET code=?, visible=0, rev=rev+1 WHERE id=? AND owner!=?",
-                (uid(), cid, "system"),
+                "UPDATE courses SET code=?, visible=0, rev=rev+1 WHERE id=?",
+                (uid(), cid),
             ).rowcount:
-                raise HTTPException(404, "未找到自建题库")
+                raise HTTPException(404, "未找到题库")
             c.execute("DELETE FROM joined WHERE course=?", (cid,))
         return True
 

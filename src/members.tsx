@@ -230,8 +230,8 @@ export default function Members({
                 {user === u.id && "（我）"}
               </strong>
               <small className="block">
-                {u.admin ? "管理员" : u.disabled ? "已停用" : "成员"} · 今日 AI{" "}
-                {u.used} 次
+                {u.admin ? "管理员" : "成员"}
+                {u.disabled ? " · 已停用" : ""} · 今日 AI {u.used} 次
               </small>
             </div>
             {user !== u.id && (
@@ -246,27 +246,25 @@ export default function Members({
                 >
                   管理
                 </Button>
-                {!u.admin && (
-                  <Button
-                    disabled={busy}
-                    variant="outline"
-                    onClick={() => {
-                      const verb = u.disabled ? "启用" : "停用";
-                      if (
-                        confirm(
-                          `确认${verb}「${u.name}」？${u.disabled ? "" : "该成员将退出所有设备。"}`,
-                        )
+                <Button
+                  disabled={busy}
+                  variant="outline"
+                  onClick={() => {
+                    const verb = u.disabled ? "启用" : "停用";
+                    if (
+                      confirm(
+                        `确认${verb}「${u.name}」？${u.disabled ? "" : "该成员将退出所有设备。"}`,
                       )
-                        void save(
-                          "admin/user",
-                          { id: u.id, disabled: !u.disabled },
-                          `已${verb}`,
-                        ).catch(notify);
-                    }}
-                  >
-                    {u.disabled ? "启用" : "停用"}
-                  </Button>
-                )}
+                    )
+                      void save(
+                        "admin/user",
+                        { id: u.id, disabled: !u.disabled },
+                        `已${verb}`,
+                      ).catch(notify);
+                  }}
+                >
+                  {u.disabled ? "启用" : "停用"}
+                </Button>
               </div>
             )}
           </div>

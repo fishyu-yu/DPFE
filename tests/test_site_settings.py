@@ -17,7 +17,6 @@ from backend import site_settings as settings
 
 
 ROOT = "/api/admin/config"
-HOSTS = ["ai.example.org"]
 AI = dict(base="https://ai.example.org/v1", model="demo", key="test-secret-123456")
 ENV = dict(AI_BASE=AI["base"], AI_MODEL="fallback", AI_KEY="env-secret-123456")
 
@@ -50,7 +49,7 @@ class SiteSettingsTests(unittest.TestCase):
             settings.initialize(c)
         app = FastAPI()
         app.include_router(
-            settings.routes(self.db, admin, self.cipher, HOSTS, date.today, 2),
+            settings.routes(self.db, admin, self.cipher, date.today, 2),
             prefix="/api/admin",
         )
         self.client = self.enterContext(TestClient(app, headers={"role": "admin"}))
@@ -139,26 +138,50 @@ class SiteSettingsTests(unittest.TestCase):
                 )
         self.assertFalse(self.client.get(ROOT + "/ai").json()["ready"])
 
-    def test_reject_untrusted_endpoints(self):
+    def test_any_provider_is_accepted_and_malformed_rejected(self):
         for base in (
-            "http://ai.example.org",
-            "https://127.0.0.1/v1",
-            "https://ai.example.org.evil.test",
-            "https://ai.example.org@evil.test",
-            "https://user:pass@ai.example.org",
-            "https://evil.test\\@ai.example.org",
-            "https://ai.example.org:8443",
-            "https://ai.example.org:bad",
+            "https://ai.example.org/v1",
+            "https://api.moonshot.cn/v1",
+            "https://openrouter.ai/api/v1",
+            "http://localhost:11434/v1",
+            "http://192.168.1.20:8080/v1",
+            "https://ai.example.org:8443/v1",
+            "http://[::1]:11434/v1",
+        ):
+            with self.subTest(base=base):
+                result = self.client.post(ROOT + "/ai", json={**AI, "base": base})
+                self.assertEqual(result.status_code, 200, result.text)
+                self.assertEqual(result.json()["base"], base)
+                self.assertNotIn(AI["key"], result.text)
+        for base in (
+            "ai.example.org/v1",
+            "ftp://ai.example.org/v1",
+            "https://",
+            "https://ai.example.org/v1?key=x",
+            "https://ai.example.org/v1#x",
+            "https://user:pass@ai.example.org/v1",
+            "https://evil.test\\@ai.example.org/v1",
+            "https://ai.example.org:bad/v1",
+            "https://ai.example.org:99999/v1",
             "https://[invalid",
-            "https://ai.example.org/?key=x",
-            "https://ai.example.org/#x",
+            "https://ai.example.org/v 1",
+            "https://ai.example.org/v1\x01",
+            "https://ai.example.org/" + "a" * 512,
+            "javascript:alert(1)",
         ):
             with self.subTest(base=base):
                 result = self.client.post(ROOT + "/ai", json={**AI, "base": base})
                 self.assertEqual(result.status_code, 400)
                 self.assertNotIn(AI["key"], result.text)
+        self.assertTrue(self.client.post(ROOT + "/ai", json={"clear": True}).is_success)
+        with patch.dict(os.environ, {**ENV, "AI_BASE": "http://localhost:11434/v1"}):
+            with self.db() as c:
+                self.assertEqual(
+                    settings.get_ai(c, self.cipher, os.environ)["base"],
+                    "http://localhost:11434/v1",
+                )
         with (
-            patch.dict(os.environ, {**ENV, "AI_BASE": "https://localhost"}),
+            patch.dict(os.environ, {**ENV, "AI_BASE": "ftp://localhost"}),
             patch.object(httpx, "AsyncClient") as client,
         ):
             self.assertEqual(self.client.post(ROOT + "/ai/test").status_code, 400)
