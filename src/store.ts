@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { choiceAnswer, judgeAnswer } from "./aiImport";
 export const kinds = [
   "单选题",
   "多选题",
@@ -393,11 +394,11 @@ export async function solve(q: Q) {
   const v = JSON.parse(
     text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1),
   );
-  const answer =
-    q.answer ||
-    String(v.answer ?? "")
-      .toUpperCase()
-      .trim();
+  const raw = String(v.answer ?? "").trim();
+  let answer = q.answer || raw;
+  if (!q.answer && q.options.length) {
+    answer = q.kind === "判断题" ? judgeAnswer(raw) : choiceAnswer(raw);
+  }
   if (
     !answer ||
     (q.options.length &&
@@ -411,8 +412,8 @@ export async function solve(q: Q) {
   return {
     ...q,
     answer: q.options.length
-      ? [...answer].sort().join("")
-      : q.answer || String(v.answer).trim(),
+      ? [...new Set(answer)].sort().join("")
+      : q.answer || raw,
     source: q.answer ? q.source : "AI 生成",
     explanation: q.explanation || String(v.explanation || ""),
     pitfall: q.pitfall || String(v.pitfall || ""),

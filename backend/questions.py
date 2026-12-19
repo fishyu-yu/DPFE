@@ -24,7 +24,40 @@ KIND_ALIASES = {
     "单项选择题": "单选题",
     "多项选择题": "多选题",
     "不定项选择题": "多选题",
+    "是非题": "判断题",
+    "正误题": "判断题",
+    "对错题": "判断题",
+    "程序题": "编程题",
+    "程序设计题": "编程题",
+    "代码题": "编程题",
 }
+SECTION_KINDS = {
+    "单项选择题": "单选题",
+    "多项选择题": "多选题",
+    "不定项选择题": "多选题",
+    "选择题": "单选题",
+    "单选题": "单选题",
+    "多选题": "多选题",
+    "判断题": "判断题",
+    "填空题": "填空题",
+    "简答题": "简答题",
+    "计算题": "计算题",
+    "应用题": "应用题",
+    "论述题": "论述题",
+    "编程题": "编程题",
+    "程序题": "编程题",
+    "程序设计题": "编程题",
+}
+KIND_WORDS = "|".join(sorted(SECTION_KINDS, key=len, reverse=True))
+SECTION_HEADING = re.compile(
+    r"^\s*(?:(?:[（(]?[一二三四五六七八九十]+[）)]?|[（(]\d+[）)])\s*[．.、:：]?\s*)?"
+    r"(" + KIND_WORDS + r")\s*(?:[（(][^\n]*)?\s*[:：]?\s*$"
+)
+PART_HEADING = re.compile(
+    r"^\s*第\s*[一二三四五六七八九十\d]+\s*部分\s*(?:[：:·\-—]?\s*[^\n]*)?$"
+)
+CHAPTER_HEADING = re.compile(r"^\s*第\s*[^\n]{1,12}章[^\n]*$")
+QUESTION_START = re.compile(r"^\s*(?:第\s*)?(\d+)\s*(?:[.、．)）]|题[：:]?)\s*")
 OPTION_PREFIX = re.compile(
     r"^\s*(?:[•·▪●○\-*]\s*)?(?:[（(]\s*[A-Ha-h]\s*[）)]\s*[.．、:：]?|[A-Ha-h]\s*[.．、:：)）])\s*"
 )
@@ -75,7 +108,15 @@ class Question(BaseModel):
         self.answer = self.answer.strip()
         if self.kind == "判断题":
             self.options = ["正确", "错误"]
-            value = re.sub(ANSWER_TAIL, "", self.answer).upper()
+            value = re.sub(ANSWER_TAIL, "", self.answer).strip()
+            value = re.sub(r"^[（(【\[]+\s*|\s*[）)】\]]+$", "", value).upper()
+            if value not in JUDGE_TRUE | JUDGE_FALSE:
+                if value.startswith(("正确", "对", "√", "✓", "✔", "是")):
+                    value = "对"
+                elif value.startswith(
+                    ("不正确", "不对", "错误", "错", "×", "✗", "✘", "否")
+                ):
+                    value = "错"
             self.answer = (
                 "A"
                 if value in JUDGE_TRUE
@@ -84,7 +125,8 @@ class Question(BaseModel):
                 else self.answer
             )
         if self.kind in KINDS[:3]:
-            self.options = [clean_option(v) for v in self.options if str(v).strip()]
+            if self.kind != "判断题":
+                self.options = [clean_option(v) for v in self.options if str(v).strip()]
             if len(self.options) < 2 or not all(self.options):
                 raise ValueError("选项不足或有空选项")
             a = re.sub(r"[。．.]+$", "", self.answer.upper())
@@ -174,12 +216,18 @@ def extract(name, raw, layout=False):
 def make(stem, opts, answer, chapter, kind, exp):
     kind = normalize_kind(kind)
     probe = re.sub(ANSWER_TAIL, "", str(answer).strip())
+    if (
+        kind == "单选题"
+        and opts
+        and re.fullmatch(r"[A-H](?:[、,，;；\s]*[A-H])+", probe.upper())
+    ):
+        kind = "多选题"
     if not kind:
         if opts:
             kind = "多选题" if len(re.findall("[A-H]", probe.upper())) > 1 else "单选题"
         elif probe.upper() in JUDGE_TRUE | JUDGE_FALSE:
             kind = "判断题"
-        elif "___" in stem:
+        elif re.search(r"【\s*】|_{3,}|＿{3,}", stem):
             kind = "填空题"
         else:
             kind = "简答题"
@@ -213,22 +261,72 @@ def parse(text):
             r"(\d+)\s*[.、．:：]\s*(.*?)(?=\s*\d+\s*[.、．:：]|\n|$)", tail[1]
         ):
             answers[k] = v.strip()
-    blocks = re.split(
-        r"(?m)^\s*(?:第\s*)?(\d+)\s*(?:[.、．)）]|题[：:]?)\s*", tail[0].strip()
-    )
-    if len(blocks) == 1:
-        blocks = ["", "1", blocks[0]]
-    chapter = blocks[0].strip().split("\n")[-1][:80]
+    chapter = ""
+    kind = ""
+    preamble = []
+    blocks = []
+    current = None
+    headed = False
+
+    def close():
+        nonlocal current
+        if current is not None:
+            blocks.append(current)
+            current = None
+
+    for raw in tail[0].strip().splitlines():
+        line = raw.rstrip()
+        stripped = line.strip()
+        if not stripped:
+            if current is not None:
+                current["lines"].append("")
+            continue
+        match = SECTION_HEADING.match(line)
+        if match:
+            close()
+            chapter = stripped[:80]
+            kind = SECTION_KINDS[match[1]]
+            headed = True
+            continue
+        if PART_HEADING.match(line):
+            close()
+            chapter = stripped[:80]
+            kind = ""
+            headed = True
+            for word in sorted(SECTION_KINDS, key=len, reverse=True):
+                if word in stripped:
+                    kind = SECTION_KINDS[word]
+                    break
+            continue
+        if CHAPTER_HEADING.match(line):
+            close()
+            chapter = stripped[:80]
+            kind = ""
+            headed = True
+            continue
+        match = QUESTION_START.match(line)
+        if match:
+            if not headed and not chapter and preamble:
+                chapter = preamble[-1][:80]
+            close()
+            current = {
+                "n": match[1],
+                "lines": [line[match.end() :]],
+                "chapter": chapter,
+                "kind": kind,
+            }
+            continue
+        if current is not None:
+            current["lines"].append(line)
+        else:
+            preamble.append(stripped)
+    close()
+    if not blocks and preamble:
+        blocks.append({"n": "1", "lines": preamble, "chapter": chapter, "kind": kind})
+
     result = []
-    for n, b in zip(blocks[1::2], blocks[2::2]):
-        b = b.strip()
-        extra = re.search(
-            r"\n\s*((?:第[^\n]{1,12}章[^\n]*)|(?:第[一二三四五六七八九十\d]+部分[：:][^\n]*)"
-            r"|(?:[一二三四五六七八九十]+[．.、]\s*(?:选择题|判断题|填空题|计算题|应用题|简答题|论述题|编程题)))\s*$",
-            b,
-        )
-        if extra:
-            b = b[: extra.start()]
+    for item in blocks:
+        b = "\n".join(item["lines"]).strip()
         detail = re.split(
             r"(?m)(?:^|[\s。；;，,])(?:答案解析|解析|详解)\s*[:：]", b, maxsplit=1
         )
@@ -237,7 +335,7 @@ def parse(text):
             detail[0],
             maxsplit=1,
         )
-        answer = pair[1].strip() if len(pair) > 1 else answers.get(n, "")
+        answer = pair[1].strip() if len(pair) > 1 else answers.get(item["n"], "")
         explanation = detail[1].strip() if len(detail) > 1 else ""
         if not answer and explanation:
             found = re.search(
@@ -254,13 +352,11 @@ def parse(text):
                 stem[m.end() :] if m else stem,
                 [x.strip() for x in chunks[1:]],
                 answer,
-                chapter,
-                m[1] if m else "",
+                item["chapter"],
+                m[1] if m else item["kind"],
                 explanation,
             )
         )
-        if extra:
-            chapter = extra[1][:80]
     return result
 
 
