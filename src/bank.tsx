@@ -1,0 +1,558 @@
+import { useMemo, useState, useRef } from "react";
+import {
+  FileUp,
+  Plus,
+  Trash2,
+  Pencil,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+import { Dropzone } from "./components/ui/dropzone";
+import {
+  TableProvider,
+  TableBody,
+  TableRow,
+  TableCell,
+  type ColumnDef,
+} from "./components/ui/data-table";
+import { Button, Popup, Empty, Wait, useFull } from "./common";
+import {
+  api,
+  useHome,
+  go,
+  notify,
+  refresh,
+  start,
+  stream,
+  kinds,
+  solve,
+  type Q,
+  type Full,
+} from "./store";
+const blank = (): Q => ({
+  id: "tmp" + Math.random().toString(36).slice(2),
+  stem: "",
+  chapter: "综合练习",
+  level: "基础",
+  kind: kinds[0],
+  options: ["", ""],
+  answer: "",
+  source: "手动确认",
+  explanation: "",
+  pitfall: "",
+});
+function Editor({
+  item,
+  apply,
+  close,
+}: {
+  item: Q;
+  apply: (q: Q) => void;
+  close: () => void;
+}) {
+  const [q, Qset] = useState(item);
+  function update(p: Partial<Q>) {
+    Qset({ ...q, ...p });
+  }
+  return (
+    <Popup wide title={item.stem ? "校对题目" : "添加题目"} close={close}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          let answer = q.answer.trim();
+          let options =
+            q.kind === "判断题"
+              ? ["正确", "错误"]
+              : kinds.slice(0, 2).includes(q.kind)
+                ? q.options.map((x) => x.trim()).filter(Boolean)
+                : [];
+          if (kinds.slice(0, 2).includes(q.kind) && options.length < 2)
+            return notify("至少添加两个选项");
+          if (options.length && answer && !/^[a-hA-H]+$/.test(answer))
+            return notify("选择题答案请填选项字母，例如 AC");
+          apply({
+            ...q,
+            answer: options.length ? answer.toUpperCase() : answer,
+            options,
+            source: !answer
+              ? "待补充"
+              : answer === item.answer
+                ? item.source
+                : "手动确认",
+          });
+          close();
+        }}
+      >
+        <div className="cols">
+          <label>
+            题型
+            <select
+              value={q.kind}
+              onChange={(e) => update({ kind: e.target.value })}
+            >
+              {kinds.map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            章节
+            <input
+              value={q.chapter}
+              onChange={(e) => update({ chapter: e.target.value })}
+            />
+          </label>
+        </div>
+        <label>
+          题干
+          <textarea
+            required
+            value={q.stem}
+            onChange={(e) => update({ stem: e.target.value })}
+          />
+        </label>
+        {kinds.slice(0, 2).includes(q.kind) && (
+          <label>
+            选项（每行一个，最多 8 个，不用写字母）
+            <textarea
+              rows={4}
+              value={q.options.join("\n")}
+              onChange={(e) => update({ options: e.target.value.split("\n") })}
+            />
+          </label>
+        )}
+        <label>
+          答案
+          {q.kind === "判断题"
+            ? "（A 正确，B 错误）"
+            : kinds.slice(0, 2).includes(q.kind)
+              ? "（填选项字母）"
+              : ""}
+          <textarea
+            rows={2}
+            value={q.answer}
+            onChange={(e) => update({ answer: e.target.value })}
+          />
+        </label>
+        <label>
+          解析
+          <textarea
+            value={q.explanation}
+            onChange={(e) => update({ explanation: e.target.value })}
+          />
+        </label>
+        <label>
+          易错点
+          <input
+            value={q.pitfall}
+            onChange={(e) => update({ pitfall: e.target.value })}
+          />
+        </label>
+        <Button>确认题目</Button>
+      </form>
+    </Popup>
+  );
+}
+export default function Bank({
+  id,
+  manage = false,
+  adminMode = false,
+}: {
+  id?: string;
+  manage?: boolean;
+  adminMode?: boolean;
+}) {
+  return id ? (
+    <Existing id={id} manage={manage} adminMode={adminMode} />
+  ) : (
+    <Workspace adminMode={adminMode} />
+  );
+}
+function Existing({
+  id,
+  manage,
+  adminMode,
+}: {
+  id: string;
+  manage: boolean;
+  adminMode: boolean;
+}) {
+  const { course, error } = useFull(id, adminMode);
+  return course?.mine ? (
+    <Workspace c={course} manage={manage} adminMode={adminMode} />
+  ) : (
+    <Wait error={course ? "该课程仅创建者可编辑" : error} />
+  );
+}
+function Workspace({
+  c,
+  manage,
+  adminMode,
+}: {
+  c?: Full;
+  manage?: boolean;
+  adminMode?: boolean;
+}) {
+  const prefix = adminMode ? "admin/bank/" : "course/";
+  const { ai, guest } = useHome(),
+    [name, N] = useState(c?.name || ""),
+    [desc, D] = useState(c?.description || ""),
+    [pub, Pub] = useState(c?.public ?? !!adminMode),
+    [qs, set] = useState<Q[]>(c?.questions || []),
+    [text, T] = useState(""),
+    [item, I] = useState<Q>(),
+    [busy, B] = useState(""),
+    [search, S] = useState(""),
+    [page, P] = useState(0),
+    [upload, U] = useState(!manage),
+    [aiRead, A] = useState(false),
+    [err, E] = useState("");
+  const cancel = useRef(false);
+  const missing = qs.filter((q) => !q.answer).length;
+  function fail(e: unknown) {
+    E(e instanceof Error ? e.message : "操作失败，请检查内容");
+    notify(e);
+  }
+  async function read(f?: File) {
+    E("");
+    B("识别中…");
+    try {
+      let rows: Q[] = [];
+      if (aiRead) {
+        let source: { text?: string; image?: string } = { text };
+        if (f) {
+          const doc = new FormData();
+          doc.set("file", f);
+          source = await api("import?raw_text=true", doc);
+        }
+        const res = await stream("parse", source);
+        const arr = JSON.parse(
+          res.slice(res.indexOf("["), res.lastIndexOf("]") + 1),
+        );
+        const form = new FormData();
+        form.set("file", new File([JSON.stringify(arr)], "parse.json"));
+        rows = await api<Q[]>("import", form);
+      } else {
+        const form = new FormData();
+        form.set("file", f || new File([text], "paste.txt"));
+        rows = await api<Q[]>("import", form);
+      }
+      if (!name) N(f?.name.replace(/\.[^.]+$/, "") || "期末复习");
+      set([...qs, ...rows]);
+      T("");
+      U(false);
+      P(Math.floor(qs.length / 20));
+      notify(`已识别 ${rows.length} 道题，请核对答案`);
+    } catch (e) {
+      fail(e);
+    } finally {
+      B("");
+    }
+  }
+  async function save() {
+    E("");
+    B("保存中…");
+    try {
+      const cid = await api<string>(prefix + (c?.id || "new"), {
+        name: name.trim(),
+        description: desc,
+        public: pub,
+        rev: c?.rev || 0,
+        questions: qs,
+      });
+      await refresh();
+      go(adminMode ? "admin/banks" : "setup/" + cid);
+      notify("已保存课程");
+    } catch (e) {
+      fail(e);
+    } finally {
+      B("");
+    }
+  }
+  async function remove() {
+    if (c && confirm("删除整门课程和其中的所有题目？其他人也将无法再练习。")) {
+      await api(prefix + c.id, undefined, "DELETE");
+      await refresh();
+      go(adminMode ? "admin/banks" : "courses");
+    }
+  }
+  async function complete() {
+    const pending = qs.filter((q) => !q.answer || !q.explanation);
+    if (
+      !pending.length ||
+      !confirm(
+        `将向已配置的 AI 发送 ${pending.length} 道缺答案或解析的题目，可能产生费用。继续？`,
+      )
+    )
+      return;
+    cancel.current = false;
+    E("");
+    try {
+      for (const [i, q] of pending.entries()) {
+        if (cancel.current) break;
+        B(`生成中 ${i + 1} / ${pending.length}`);
+        const v = await solve(q);
+        set((a) => a.map((x) => (x.id === q.id ? v : x)));
+      }
+    } catch (e) {
+      fail(e);
+    } finally {
+      B("");
+    }
+  }
+  const columns = useMemo<ColumnDef<Q>[]>(
+    () => [
+      {
+        id: "stem",
+        cell: ({ row: { original: q } }) => (
+          <button className="bankstem" onClick={() => I(q)}>
+            <small>
+              {q.kind} · {q.chapter} · {q.source}
+            </small>
+            <b>{q.stem}</b>
+            <small>答案：{q.answer || "待补充"}</small>
+          </button>
+        ),
+      },
+      {
+        id: "edit",
+        cell: ({ row: { original: q } }) => (
+          <div className="row justify-end">
+            <button className="icon" title="编辑" onClick={() => I(q)}>
+              <Pencil />
+            </button>
+            <button
+              className="icon"
+              title="移除"
+              onClick={() => {
+                if (confirm("从当前草稿移除此题？"))
+                  set((a) => a.filter((x) => x.id !== q.id));
+              }}
+            >
+              <Trash2 />
+            </button>
+          </div>
+        ),
+      },
+    ],
+    [],
+  );
+  const result = qs.filter((q) =>
+      (q.stem + q.chapter + q.kind).includes(search),
+    ),
+    p = Math.min(page, Math.max(0, Math.ceil(result.length / 20) - 1));
+  return (
+    <>
+      <div className="pageHead">
+        <h1>{manage ? "管理题库" : "导入题库"}</h1>
+        {adminMode ? (
+          <Button variant="outline" onClick={() => go("admin/banks")}>
+            返回后台
+          </Button>
+        ) : (
+          c && (
+            <Button variant="outline" onClick={() => go("setup/" + c.id)}>
+              返回课程
+            </Button>
+          )
+        )}
+      </div>
+      <div className="settingsBlock">
+        <label>
+          课程名称
+          <input
+            placeholder="例如：线性代数"
+            maxLength={64}
+            value={name}
+            onChange={(e) => N(e.target.value)}
+          />
+        </label>
+        {upload && (
+          <>
+            <Dropzone
+              className="drop"
+              maxSize={8000000}
+              disabled={!!busy}
+              onDrop={(files) => read(files[0])}
+              onError={() => E("请一次选择一个 8 MB 以内的文件")}
+            >
+              <FileUp />
+              <b>点按选择文件，或拖到这里</b>
+              <small>文字 PDF、DOCX、XLSX、TXT、MD、JSON · 最大 8 MB</small>
+            </Dropzone>
+            <label>
+              或粘贴题目
+              <textarea
+                rows={6}
+                value={text}
+                onChange={(e) => T(e.target.value)}
+                placeholder={
+                  "1. 栈的出入原则是什么？\nA. 先进先出\nB. 后进先出\n答案：B\n解析：最后入栈的元素最先出栈。"
+                }
+              />
+            </label>
+            <div className="row wrap">
+              <Button disabled={!text.trim() || !!busy} onClick={() => read()}>
+                识别题目
+              </Button>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={aiRead}
+                  disabled={!ai.ready}
+                  onChange={(e) => A(e.target.checked)}
+                />{" "}
+                AI 识别{!ai.ready ? "（需配置）" : ""}
+              </label>
+            </div>
+            <small>
+              每次最多 500 题。表格首行用「题目、A、B、答案、解析、章节」。AI
+              识别会发送文档文字或整张图片；拍照题请先勾选
+              AI，使用支持视觉的模型（JPG / PNG ≤ 3 MB）。
+            </small>
+          </>
+        )}
+        {busy && (
+          <div className="row" role="status">
+            {busy}
+            {busy.startsWith("生成") && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  cancel.current = true;
+                }}
+              >
+                停止
+              </Button>
+            )}
+          </div>
+        )}
+        {err && (
+          <p role="alert" className="no">
+            {err}
+          </p>
+        )}
+        <fieldset disabled={!!busy} className="settingsBlock">
+          <div className="row wrap">
+            <Button variant="outline" onClick={() => I(blank())}>
+              <Plus />
+              手动添加
+            </Button>
+            {!upload && (
+              <Button variant="outline" onClick={() => U(true)}>
+                追加导入
+              </Button>
+            )}
+            {!!qs.length &&
+              qs.some((q) => !q.answer || !q.explanation) &&
+              ai.ready && (
+                <Button variant="outline" onClick={complete}>
+                  AI 补充缺项
+                </Button>
+              )}
+          </div>
+          {!!qs.length && (
+            <>
+              <h2>预览 · {qs.length} 题</h2>
+              <small>
+                {qs.length - missing} 题有答案，{missing}{" "}
+                题待补充。点击题目校对，保存后生效。
+              </small>
+              <input
+                placeholder="按题干、题型、章节搜索"
+                value={search}
+                onChange={(e) => {
+                  S(e.target.value);
+                  P(0);
+                }}
+              />
+              <TableProvider
+                data={result.slice(p * 20, p * 20 + 20)}
+                columns={columns}
+                className="bankTable"
+              >
+                <TableBody>
+                  {({ row }) => (
+                    <TableRow key={row.id} row={row}>
+                      {({ cell }) => <TableCell key={cell.id} cell={cell} />}
+                    </TableRow>
+                  )}
+                </TableBody>
+              </TableProvider>
+              {result.length > 20 && (
+                <div className="row">
+                  <Button
+                    variant="outline"
+                    onClick={() => P(p - 1)}
+                    disabled={p === 0}
+                  >
+                    <ChevronLeft />
+                  </Button>
+                  {p + 1} / {Math.ceil(result.length / 20)}
+                  <Button
+                    variant="outline"
+                    onClick={() => P(p + 1)}
+                    disabled={(p + 1) * 20 >= result.length}
+                  >
+                    <ChevronRight />
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+          <label>
+            课程简介
+            <input
+              value={desc}
+              maxLength={240}
+              onChange={(e) => D(e.target.value)}
+              placeholder="选填"
+            />
+          </label>
+          {!guest && !c?.builtIn && (
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={pub}
+                onChange={(e) => Pub(e.target.checked)}
+              />
+              发布到站内题库广场
+            </label>
+          )}
+          <div className="row wrap">
+            <Button
+              disabled={!name.trim() || (!c && !qs.length)}
+              onClick={save}
+            >
+              <Check />
+              保存题库
+            </Button>
+            {c && !c.builtIn && (
+              <Button
+                variant="ghost"
+                className="no"
+                onClick={() => remove().catch(fail)}
+              >
+                删除课程
+              </Button>
+            )}
+          </div>
+        </fieldset>
+      </div>
+      {item && (
+        <Editor
+          item={item}
+          close={() => I(undefined)}
+          apply={(q) =>
+            set(
+              qs.includes(item)
+                ? qs.map((x) => (x === item ? q : x))
+                : [...qs, q],
+            )
+          }
+        />
+      )}
+    </>
+  );
+}

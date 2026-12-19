@@ -1,0 +1,58 @@
+{
+  "name": "dppffe",
+  "version": "1.0.0",
+  "description": "期末刷题与复习平台",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "playwright test"
+  },
+  "keywords": [],
+  "author": "Whale Network Inc.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.5.4",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-table": "^8.21.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "highlight.js": "^11.13.0",
+    "jotai": "^3.1.0",
+    "katex": "^0.19.1",
+    "lucide-react": "^1.94.0",
+    "motion": "^15.0.3",
+    "radix-ui": "^1.9.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-dropzone": "^14.4.1",
+    "react-hook-form": "^7.94.0",
+    "react-markdown": "^10.1.0",
+    "recharts": "^3.11.3",
+    "rehype-highlight": "^7.0.2",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "tailwind-merge": "^3.7.3",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  },
+  "overrides": {
+    "katex": "$katex"
+  }
+}

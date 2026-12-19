@@ -1,0 +1,672 @@
+import { useState } from "react";
+import { PasswordChange } from "./members";
+import { useForm } from "react-hook-form";
+import {
+  Form,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormControl,
+} from "./components/ui/form";
+import { Input } from "./components/ui/input";
+import {
+  ArrowRight,
+  Settings2,
+  CalendarDays,
+  BookOpen,
+  Share2,
+  ChevronRight,
+  Sun,
+  Moon,
+} from "lucide-react";
+import {
+  api,
+  notify,
+  refresh,
+  go,
+  change,
+  today,
+  pct,
+  stat,
+  build,
+  start,
+  shuffle,
+  useHome,
+  stream,
+  flush,
+  type Course,
+} from "./store";
+import { Button, Tabs, Empty, Line, Share, RouteButton } from "./common";
+import { TrendBlock } from "./home";
+import { Subject } from "./art";
+export function Setup({ id, exam = false }: { id: string; exam?: boolean }) {
+  const { courses, state: s } = useHome(),
+    [which, W] = useState(id || s.last || courses[0]?.id);
+  const c = courses.find((x) => x.id === which) || courses[0];
+  if (!c)
+    return (
+      <Empty>
+        请先加入课程。<Button onClick={() => go("courses")}>我的课程</Button>
+      </Empty>
+    );
+  return (
+    <>
+      <div className="pageHead">
+        <h1>{exam ? "模拟考试" : "练习设置"}</h1>
+        <select
+          aria-label="选择课程"
+          value={c.id}
+          onChange={(e) => W(e.target.value)}
+        >
+          {courses.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <SetupBody key={c.id} c={c} exam={exam} />
+    </>
+  );
+}
+function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
+  const { state: s } = useHome(),
+    [mode, M] = useState("顺序"),
+    [part, H] = useState(""),
+    [type, T] = useState(""),
+    [mins, V] = useState(45),
+    [share, S] = useState(false);
+  const chapters = [...new Set(c.index.map((q) => q.chapter))],
+    types = [...new Set(c.index.map((q) => q.kind))];
+  const options = c.index.filter(
+    (q) =>
+      (!part || q.chapter === part) &&
+      (!type || type === q.kind) &&
+      (mode !== "错题" || s.marks[q.id]?.ok === false) &&
+      (mode !== "收藏" || s.favs.includes(q.id)),
+  );
+  const [weights, A] = useState(
+    Object.fromEntries(
+      types.map((t) => [
+        t,
+        { n: c.index.filter((q) => q.kind === t).length, p: 5 },
+      ]),
+    ),
+  );
+  const total = Object.values(weights).reduce((z, o) => z + o.n * o.p, 0);
+  return (
+    <div className="settingsBlock">
+      <div className="listRow">
+        <div className="row">
+          <Subject id={c.id} />
+          <div>
+            <strong>{c.name}</strong>
+            <small className="block">
+              {c.count} 题 · {c.description || "个人题库"}
+            </small>
+          </div>
+        </div>
+        <div className="row">
+          {c.mine && (
+            <Button variant="outline" onClick={() => go("manage/" + c.id)}>
+              <Settings2 />
+              管理
+            </Button>
+          )}
+          {c.code && (
+            <button className="icon" title="分享" onClick={() => S(true)}>
+              <Share2 />
+            </button>
+          )}
+        </div>
+      </div>
+      {!exam ? (
+        <>
+          <Tabs
+            items={["顺序", "随机", "背题", "错题", "收藏"]}
+            value={mode}
+            onChange={M}
+          />
+          <div className="cols">
+            <label>
+              章节
+              <select value={part} onChange={(e) => H(e.target.value)}>
+                <option value="">全部章节</option>
+                {chapters.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              题型
+              <select value={type} onChange={(e) => T(e.target.value)}>
+                <option value="">全部题型</option>
+                {types.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label>
+            考试日期
+            <input
+              type="date"
+              value={s.dates[c.id] || ""}
+              onChange={(e) =>
+                change({ dates: { ...s.dates, [c.id]: e.target.value } })
+              }
+            />
+          </label>
+          <div className="row wrap">
+            <Button
+              onClick={() =>
+                start(
+                  c,
+                  build(
+                    c,
+                    mode,
+                    (mode === "随机" ? shuffle(options) : options).map(
+                      (q) => q.id,
+                    ),
+                  ),
+                )
+              }
+            >
+              开始{mode === "背题" ? "背题" : "练习"} · {options.length} 题
+              <ArrowRight />
+            </Button>
+            <Button variant="outline" onClick={() => go("exam/" + c.id)}>
+              模拟考试
+            </Button>
+          </div>
+        </>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const ids = types.flatMap((t) =>
+              shuffle(c.index.filter((q) => q.kind === t))
+                .slice(0, weights[t].n)
+                .map((q) => q.id),
+            );
+            start(
+              c,
+              build(
+                c,
+                "模拟考试",
+                ids,
+                mins,
+                Object.fromEntries(types.map((t) => [t, weights[t].p])),
+              ),
+            );
+          }}
+        >
+          <p className="muted">
+            随机组卷，交卷后查看解析。主观题对照答案自评，不自动计分。
+          </p>
+          <label>
+            时长（分钟）
+            <input
+              type="number"
+              required
+              min={1}
+              max={240}
+              value={mins || ""}
+              onChange={(e) => V(+e.target.value)}
+            />
+          </label>
+          <div className="weight">
+            <small>题型</small>
+            <small>数量</small>
+            <small>每题分值</small>
+          </div>
+          {types.map((t) => (
+            <div className="weight" key={t}>
+              <b>{t}</b>
+              {(["n", "p"] as const).map((k) => (
+                <input
+                  key={k}
+                  aria-label={t + (k === "n" ? "数量" : "分值")}
+                  type="number"
+                  min={k === "n" ? 0 : 1}
+                  required
+                  max={
+                    k === "n" ? c.index.filter((q) => q.kind === t).length : 100
+                  }
+                  value={weights[t][k]}
+                  onChange={(e) =>
+                    A({
+                      ...weights,
+                      [t]: { ...weights[t], [k]: +e.target.value },
+                    })
+                  }
+                />
+              ))}
+            </div>
+          ))}
+          <Button disabled={!total}>开始考试 · 共 {total} 分</Button>
+        </form>
+      )}
+      {share && <Share c={c} close={() => S(false)} />}
+    </div>
+  );
+}
+export function Review({ page }: { page: string }) {
+  const { courses, state: s } = useHome(),
+    [tab, T] = useState(
+      page === "favorites" ? "收藏" : page === "notes" ? "笔记" : "错题本",
+    );
+  const list = courses
+    .map((c) => ({
+      c,
+      ids: c.index
+        .filter((q) =>
+          tab === "收藏"
+            ? s.favs.includes(q.id)
+            : tab === "笔记"
+              ? s.notes[q.id]
+              : s.marks[q.id]?.ok === false,
+        )
+        .map((q) => q.id),
+    }))
+    .filter((x) => x.ids.length);
+  return (
+    <>
+      <h1>我的复习</h1>
+      <Tabs items={["错题本", "收藏", "笔记"]} value={tab} onChange={T} />
+      {list.map(({ c, ids }) => (
+        <section key={c.id} className="review">
+          <div className="listRow">
+            <div className="row">
+              <Subject id={c.id} />
+              <b>
+                {c.name} · {ids.length} 题
+              </b>
+            </div>
+            <Button size="sm" onClick={() => start(c, build(c, tab, ids))}>
+              {tab === "错题本" ? "重练" : "练习"}
+              <ChevronRight />
+            </Button>
+          </div>
+          {ids.map((id) => {
+            const i = c.index.findIndex((q) => q.id === id);
+            return (
+              <button
+                key={id}
+                className="listRow w-full"
+                onClick={() => start(c, build(c, tab, [id]))}
+              >
+                <div>
+                  第 {i + 1} 题 · {c.index[i].chapter}
+                  {s.notes[id] && (
+                    <small className="block">{s.notes[id]}</small>
+                  )}
+                </div>
+                <small className="shrink-0">{c.index[i].kind}</small>
+              </button>
+            );
+          })}
+        </section>
+      ))}
+      {!list.length && (
+        <Empty>
+          {tab === "错题本"
+            ? "没有待复习的错题。答错的题会自动出现在这里。"
+            : `还没有${tab}，可以在刷题时添加。`}
+          <Button onClick={() => go("courses")}>去练习</Button>
+        </Empty>
+      )}
+    </>
+  );
+}
+export function Stats() {
+  const { courses, state: s } = useHome();
+  return (
+    <>
+      <h1>学习统计</h1>
+      <section className="spaced">
+        <h2>近 7 天刷题数</h2>
+        <TrendBlock />
+      </section>
+      <h2>课程掌握情况</h2>
+      <p className="muted my-3">
+        掌握率按已答题目最近一次的结果统计，首次正确率保留最初的作答结果。
+      </p>
+      {courses.map((c) => {
+        const a = stat(c, s);
+        return (
+          <div className="listRow wrap" key={c.id}>
+            <b>{c.name}</b>
+            <small>
+              已答 {a.n} / {c.count}　首次正确率 {pct(a.first, a.n)}　掌握率{" "}
+              {pct(a.right, a.n)}
+            </small>
+          </div>
+        );
+      })}
+      <section className="spaced">
+        <h2>考试记录</h2>
+        {s.history.length ? (
+          s.history.map((x) => (
+            <div className="listRow" key={x.at}>
+              <b>{x.name}</b>
+              <small>{new Date(x.at).toLocaleDateString()}</small>
+              {x.score} / {x.total} 分
+            </div>
+          ))
+        ) : (
+          <p className="muted mt-3">还没有交卷记录。</p>
+        )}
+      </section>
+    </>
+  );
+}
+export function Settings({
+  dark,
+  toggle,
+}: {
+  dark: boolean;
+  toggle: () => void;
+}) {
+  const { guest, name, ai, admin, state: s } = useHome(),
+    [key, K] = useState(""),
+    [model, M] = useState(ai.model),
+    [base, B] = useState(ai.base || "https://api.openai.com/v1"),
+    [busy, L] = useState(false);
+  async function config(action: string) {
+    L(true);
+    try {
+      if (action === "test") {
+        const answer = await stream("test", {});
+        notify(answer.slice(0, 50));
+      } else {
+        await api("config", { base, model, key, clear: action === "clear" });
+        K("");
+        notify("配置已更新");
+      }
+      await refresh();
+    } catch (e) {
+      notify(e);
+    } finally {
+      L(false);
+    }
+  }
+  return (
+    <>
+      <h1>设置</h1>
+      <div className="settingsBlock">
+        <div className="listRow wrap">
+          <strong>
+            {name} {guest ? "· 体验账号" : ""}
+          </strong>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              if (guest) go("login");
+              else {
+                await flush();
+                await api("auth/logout", {});
+                history.replaceState(null, "", "/");
+                location.reload();
+              }
+            }}
+          >
+            {guest ? "登录 / 注册" : "退出登录"}
+          </Button>
+        </div>
+        <div className="listRow">
+          深色模式
+          <Button variant="outline" onClick={toggle}>
+            {dark ? <Moon /> : <Sun />}
+            {dark ? "已开启" : "已关闭"}
+          </Button>
+        </div>
+        <label>
+          每日刷题目标
+          <input
+            type="number"
+            min="1"
+            max="999"
+            defaultValue={s.goal}
+            onBlur={(e) => {
+              if (+e.target.value > 0 && e.target.validity.valid)
+                change({ goal: +e.target.value });
+              else e.target.value = String(s.goal);
+            }}
+          />
+        </label>
+        {admin && <RouteButton path="admin">管理后台</RouteButton>}
+        <RouteButton path="stats">学习统计</RouteButton>
+        <RouteButton path="tutor">问 AI</RouteButton>
+        <RouteButton path="square">题库广场</RouteButton>
+        {!guest && <PasswordChange />}
+        <RouteButton path="login">切换账号</RouteButton>
+        <section className="spaced">
+          <h2>AI 接口</h2>
+          <p className="muted my-3">
+            {ai.ready
+              ? ai.shared
+                ? "使用站点配置"
+                : "已配置个人接口"
+              : "未连接"}{" "}
+            · 今日已调用 {ai.used} / {ai.limit} 次
+          </p>
+          <label className="row my-4">
+            <input
+              type="checkbox"
+              checked={!!s.autoFill}
+              onChange={(e) => change({ autoFill: e.target.checked })}
+            />
+            练习时遇到无答案题，自动请求 AI 补全
+          </label>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void config("save");
+            }}
+          >
+            <label>
+              接口地址
+              <input
+                required
+                type="url"
+                value={base}
+                onChange={(e) => B(e.target.value)}
+              />
+              <small>
+                兼容 Chat Completions。可用域名：{ai.hosts.join("、")}
+              </small>
+            </label>
+            <label>
+              模型名称
+              <input
+                required
+                placeholder="填写服务商提供的模型 ID"
+                value={model}
+                onChange={(e) => M(e.target.value)}
+              />
+            </label>
+            <label>
+              API Key
+              <input
+                type="password"
+                autoComplete="off"
+                placeholder={
+                  ai.ready ? "已保存，修改时请重新填写" : "仅保存在服务端"
+                }
+                required
+                value={key}
+                onChange={(e) => K(e.target.value)}
+              />
+            </label>
+            <small>
+              使用 AI
+              时会将相关题目、作答或选定的导入内容发送给该服务，可能产生费用。
+            </small>
+            <div className="row wrap">
+              <Button disabled={busy}>保存配置</Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!ai.ready || busy}
+                onClick={() => config("test")}
+              >
+                测试已存连接
+              </Button>
+              {ai.ready && !ai.shared && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => confirm("移除个人密钥？") && config("clear")}
+                >
+                  移除
+                </Button>
+              )}
+            </div>
+          </form>
+        </section>
+      </div>
+    </>
+  );
+}
+export function ResetPassword() {
+  const { name } = useHome();
+  return (
+    <div className="login">
+      <h1>设置新密码</h1>
+      <p>
+        {name}，你正在使用管理员提供的临时密码。先设置自己的密码，再重新登录。
+      </p>
+      <PasswordChange />
+      <button
+        className="textlink"
+        onClick={async () => {
+          await api("auth/logout", {});
+          history.replaceState(null, "", "/#/login");
+          location.reload();
+        }}
+      >
+        退出登录
+      </button>
+      <small>Whale Network Inc.</small>
+    </div>
+  );
+}
+export function Login({
+  closed,
+  invite,
+  guest,
+}: {
+  closed?: boolean;
+  invite?: boolean;
+  guest?: boolean;
+}) {
+  const { site } = useHome();
+  const [reg, R] = useState(false),
+    [busy, B] = useState(false),
+    [error, E] = useState("");
+  const form = useForm({
+    defaultValues: { name: "", password: "", invite: "" },
+  });
+  return (
+    <div className="login">
+      <div className="brand">
+        <img
+          className={site.logo ? "customLogo" : ""}
+          src={site.logo || "/icon.svg"}
+          alt=""
+        />
+        <span className="truncate">{site.name}</span>
+      </div>
+      {site.description && <p className="muted">{site.description}</p>}
+      <h1>{reg ? "创建账号" : "登录"}</h1>
+      <Form {...form}>
+        <form
+          onSubmit={form.handleSubmit(async (data) => {
+            B(true);
+            try {
+              await flush();
+              await api("auth/" + (reg ? "register" : "login"), data);
+              history.replaceState(
+                null,
+                "",
+                !reg && location.hash.startsWith("#/admin") ? "/#/admin" : "/",
+              );
+              location.reload();
+            } catch (e) {
+              E((e as Error).message);
+            } finally {
+              B(false);
+            }
+          })}
+        >
+          {(["name", "password", "invite"] as const)
+            .filter((n) => n !== "invite" || (reg && invite))
+            .map((n) => (
+              <FormField
+                key={n}
+                control={form.control}
+                name={n}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>
+                      {
+                        {
+                          name: "用户名",
+                          password: "密码（至少 8 位）",
+                          invite: "邀请码",
+                        }[n]
+                      }
+                    </FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        required
+                        type={n === "password" ? "password" : "text"}
+                        autoComplete={
+                          n === "password"
+                            ? reg
+                              ? "new-password"
+                              : "current-password"
+                            : n === "name"
+                              ? "username"
+                              : "off"
+                        }
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+            ))}
+          {error && <p className="no">{error}</p>}
+          {guest && reg && (
+            <small>注册后保留自建课程，清空体验数据和练习记录。</small>
+          )}
+          <Button disabled={busy}>
+            {reg ? "注册并开始" : "登录"}
+            <ArrowRight />
+          </Button>
+        </form>
+      </Form>
+      {closed ? (
+        <small>注册已关闭，请联系管理员。</small>
+      ) : (
+        <button
+          className="textlink"
+          onClick={() => {
+            R(!reg);
+            E("");
+          }}
+        >
+          {reg ? "已有账号，登录" : "注册新账号"}
+        </button>
+      )}
+      {guest && (
+        <button className="textlink" onClick={() => go("home")}>
+          返回体验
+        </button>
+      )}
+      <small>Whale Network Inc.</small>
+    </div>
+  );
+}
