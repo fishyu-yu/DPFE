@@ -81,6 +81,13 @@ interface State {
   extra: Record<string, Partial<Q>>;
 }
 interface Home {
+  reset?: boolean;
+  site: {
+    name: string;
+    description: string;
+    announcement: string;
+    logo: string;
+  };
   admin: boolean;
   closed: boolean;
   user: string;
@@ -180,7 +187,7 @@ export async function refresh() {
   const next = await api<Home>("home");
   version = next.version;
   conflict = false;
-  if (!next.login) {
+  if (!next.login && !next.reset) {
     const local = localStorage.getItem("pending-" + next.user);
     if (local) {
       const p = JSON.parse(local);

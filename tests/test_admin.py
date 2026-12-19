@@ -139,3 +139,72 @@ class AdminTests(unittest.TestCase):
             ).is_success
         )
         self.assertTrue(self.admin.get(path).is_success)
+
+    def test_admin_bank_edit_export_and_rotate(self):
+        bank = {
+            "name": "练习课",
+            "public": True,
+            "questions": [{"stem": "判断", "kind": "判断题", "answer": "正确"}],
+        }
+        cid = self.peer.post("/api/course/new", json=bank).json()
+        url = "/api/admin/bank/" + cid
+        for method in ("GET", "POST", "DELETE"):
+            self.assertEqual(self.peer.request(method, url, json=bank).status_code, 403)
+        data = self.admin.get(url).json()
+        self.assertEqual(data["questions"][0]["answer"], "A")
+        code = data["code"]
+        data["questions"][0]["explanation"] = "对照定义。"
+        self.assertTrue(self.admin.post(url, json=data).is_success)
+        self.assertEqual(
+            self.peer.get("/api/course/" + cid).json()["questions"][0]["explanation"],
+            "对照定义。",
+        )
+        self.assertTrue(self.admin.post("/api/join", json={"code": code}).is_success)
+        self.assertEqual(self.peer.post("/api/admin/rotate/" + cid).status_code, 403)
+        self.assertTrue(self.admin.post("/api/admin/rotate/" + cid).is_success)
+        self.assertEqual(
+            self.admin.post("/api/join", json={"code": code}).status_code, 400
+        )
+        self.assertEqual(self.admin.get("/api/course/" + cid).status_code, 404)
+        self.assertFalse(self.peer.get("/api/course/" + cid).json()["public"])
+        self.assertTrue(self.admin.delete(url).is_success)
+        self.assertEqual(self.admin.delete("/api/admin/bank/math").status_code, 403)
+
+    def test_shared_config_guest_and_member_privacy(self):
+        secret = secrets.token_urlsafe(24)
+        config = {
+            "base": "https://api.openai.com/v1",
+            "model": "mock-model",
+            "key": secret,
+        }
+        self.assertTrue(self.admin.post("/api/admin/config/ai", json=config).is_success)
+        member = self.peer.get("/api/home").json()
+        self.assertTrue(member["ai"]["ready"] and member["ai"]["shared"])
+        self.assertFalse(TestClient(main.app).get("/api/home").json()["ai"]["ready"])
+        self.assertTrue(
+            self.peer.post(
+                "/api/state",
+                json={
+                    "state": {"notes": {"a": secret}},
+                    "user": member["user"],
+                    "version": member["version"],
+                },
+            ).is_success
+        )
+        for endpoint in (
+            "/api/admin",
+            "/api/admin/config/ai",
+            "/api/audit/logs",
+            "/api/audit/overview",
+            "/api/home",
+        ):
+            result = self.admin.get(endpoint)
+            self.assertTrue(result.is_success)
+            self.assertNotIn(secret, result.text)
+        self.assertTrue(
+            self.admin.post(
+                "/api/admin/settings",
+                json=dict(registration=True, quota=12, shared_ai=False),
+            ).is_success
+        )
+        self.assertFalse(self.peer.get("/api/home").json()["ai"]["ready"])

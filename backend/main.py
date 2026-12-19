@@ -14,9 +14,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 from fastapi import FastAPI, HTTPException, Request, Response, Depends, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, RedirectResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
+from . import members, site_settings, audit, backup
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -88,6 +90,21 @@ with db() as c:
         )
 
 
+def log_event(actor, action, detail):
+    try:
+        audit.record(db, actor, action, detail=detail)
+    except sqlite3.Error:
+        # An unavailable log must not turn a committed write into a failed response.
+        pass
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(req, exc):
+    return JSONResponse(
+        status_code=422, content={"detail": "输入格式不正确，请核对字段、题型和选项。"}
+    )
+
+
 @app.middleware("http")
 async def protection(req, call):
     if req.method not in ("GET", "HEAD"):
@@ -96,9 +113,38 @@ async def protection(req, call):
             origin and urlsplit(origin).netloc != req.headers.get("host")
         ):
             return Response(status_code=403)
-        if int(req.headers.get("content-length", "0")) > 9_000_000:
+        maximum = (
+            52 * 1024 * 1024
+            if req.url.path == "/api/admin/backup/restore"
+            else 9_000_000
+        )
+        if "content-length" not in req.headers and req.headers.get("transfer-encoding"):
+            return Response(status_code=411)
+        if int(req.headers.get("content-length", "0")) > maximum:
             return Response(status_code=413)
-    r = await call(req)
+    try:
+        r = await call(req)
+    except Exception:
+        await asyncio.to_thread(
+            log_event, getattr(req.state, "actor", None), "error", "HTTP 500"
+        )
+        raise
+    route = getattr(req.scope.get("route"), "path", "")
+    if req.url.path.startswith("/api/"):
+        actor = getattr(req.state, "actor", None)
+        action = getattr(req.state, "event", None)
+        if not action and r.status_code >= 400:
+            action = "error"
+        elif (
+            not action
+            and req.method != "GET"
+            and not route.startswith(("/api/ai/", "/api/state"))
+        ):
+            action = "admin.change" if route.startswith("/api/admin") else "update"
+        if action:
+            await asyncio.to_thread(
+                log_event, actor, action, f"{route} · HTTP {r.status_code}"
+            )
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
@@ -125,11 +171,35 @@ def auth(req: Request):
     check(u, "请重新登录", 401)
     if not u["password"]:
         with db() as c:
-            check(not INVITE and policy(c)["registration"], "请登录", 401)
+            check(
+                not members.invite_required(c, INVITE) and policy(c)["registration"],
+                "请登录",
+                401,
+            )
+    req.state.actor = u
+    if u["password_reset"] and req.url.path != "/api/password":
+        raise HTTPException(403, "请先修改初始密码")
     return u
 
 
-app.include_router(routes(db, auth, today, LIMIT, INVITE))
+def admin(u=Depends(auth)):
+    check(u["admin"], "仅管理员可用", 403)
+    return u
+
+
+app.include_router(routes(db, admin, today, LIMIT, INVITE))
+app.include_router(members.routes(db, admin, auth, digest_password))
+app.include_router(
+    site_settings.routes(db, admin, cipher, HOSTS, today, LIMIT), prefix="/api/admin"
+)
+app.include_router(audit.routes(db, admin), prefix="/api")
+app.include_router(backup.routes(db, admin, cipher), prefix="/api/admin")
+
+
+@app.get("/admin")
+@app.get("/admin/")
+def admin_page():
+    return RedirectResponse("/#/admin", status_code=302)
 
 
 def session(c, res, user):
@@ -198,16 +268,16 @@ def demo():
 
 def config(u):
     if u["config"]:
-        return load(cipher.decrypt(u["config"]))
+        try:
+            return load(cipher.decrypt(u["config"]))
+        except InvalidToken:
+            return {}
     with db() as c:
         enabled = policy(c)["shared_ai"]
-    if enabled and u["password"] and os.getenv("AI_KEY") and os.getenv("AI_MODEL"):
-        return dict(
-            base=os.getenv("AI_BASE", "https://api.openai.com/v1"),
-            key=os.getenv("AI_KEY"),
-            model=os.getenv("AI_MODEL", ""),
-            shared=True,
-        )
+        if enabled and u["password"]:
+            shared = site_settings.get_ai(c, cipher, os.environ)
+            if shared and site_settings.allowed_base(shared["base"], HOSTS):
+                return {**shared, "shared": True}
     return {}
 
 
@@ -251,18 +321,31 @@ def home(req: Request, res: Response):
     u = identify(req)
     with db() as c:
         closed = not policy(c)["registration"]
-        if not u or ((closed or INVITE) and not u["password"]):
-            if closed or INVITE or req.cookies.get("loggedout"):
-                return dict(login=True, invite=bool(INVITE), closed=closed)
+        invite = members.invite_required(c, INVITE)
+        site = site_settings.get_public(c)
+        if not u or ((closed or invite) and not u["password"]):
+            if closed or invite or req.cookies.get("loggedout"):
+                return dict(login=True, invite=invite, closed=closed, site=site)
             user = uid()
             c.execute("INSERT INTO people(id,state) VALUES(?,?)", (user, dump(demo())))
             session(c, res, user)
             u = c.execute("SELECT * FROM people WHERE id=?", (user,)).fetchone()
         user = u["id"]
+        if u["password_reset"]:
+            return dict(
+                reset=True,
+                guest=False,
+                admin=False,
+                name=u["name"],
+                user=user,
+                site=site,
+                state={},
+                version=u["version"],
+            )
         courses = [
             output(b, user)
             for b in c.execute(
-                "SELECT * FROM courses WHERE owner IN (?,'system') OR (id NOT IN (SELECT course FROM moderated) AND id IN (SELECT course FROM joined WHERE user=?)) ORDER BY rowid DESC",
+                "SELECT * FROM courses WHERE owner=? OR (id NOT IN (SELECT course FROM moderated) AND ((owner='system' AND visible) OR id IN (SELECT course FROM joined WHERE user=?))) ORDER BY rowid DESC",
                 (user, user),
             )
         ]
@@ -278,7 +361,8 @@ def home(req: Request, res: Response):
             guest=not u["password"],
             admin=bool(u["admin"]),
             closed=closed,
-            invite=bool(INVITE),
+            invite=invite,
+            site=site,
             user=user,
             state=load(u["state"]),
             version=u["version"],
@@ -300,7 +384,10 @@ attempts = defaultdict(list)
 
 @app.post("/api/auth/{action}")
 def login(action: str, body: dict, req: Request, res: Response):
+    check(action in ("login", "logout", "register"), "未知操作", 404)
+    req.state.event = "auth." + action
     if action == "logout":
+        req.state.actor = identify(req)
         with db() as c:
             c.execute("DELETE FROM sessions WHERE token=?", (token(req),))
         res.delete_cookie("sid")
@@ -310,21 +397,22 @@ def login(action: str, body: dict, req: Request, res: Response):
     attempts[key] = [t for t in attempts[key] if time.time() - t < 60]
     check(len(attempts[key]) < 20, "操作过于频繁，请稍后再试", 429)
     attempts[key].append(time.time())
+    check(
+        isinstance(body.get("name"), str)
+        and isinstance(body.get("password"), str)
+        and body["password"].strip(),
+        "请填写账号和密码",
+    )
     name = str(body.get("name", "")).strip()
     pwd = str(body.get("password", ""))
     check(
         2 <= len(name) <= 24 and 8 <= len(pwd) <= 128, "用户名 2–24 位，密码至少 8 位"
     )
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
         if action == "register":
             check(policy(c)["registration"], "注册已关闭", 403)
-            check(
-                not INVITE
-                or secrets.compare_digest(
-                    str(body.get("invite", "")).encode(), INVITE.encode()
-                ),
-                "邀请码有误",
-            )
+            members.check_registration(c, body, INVITE)
             old = identify(req)
             user = old["id"] if old and not old["password"] else uid()
             digest = digest_password(pwd, user)
@@ -346,6 +434,7 @@ def login(action: str, body: dict, req: Request, res: Response):
                 and secrets.compare_digest(u["password"], digest),
                 "用户名或密码错误",
             )
+        req.state.actor = {"id": user, "name": name}
         res.delete_cookie("loggedout")
         session(c, res, user)
     return True
@@ -394,6 +483,19 @@ def course(cid: str, u=Depends(auth)):
         return output(accessible(c, u["id"], cid), u["id"], True)
 
 
+def for_management(c, cid):
+    row = c.execute("SELECT * FROM courses WHERE id=?", (cid,)).fetchone()
+    check(row, "课程不存在", 404)
+    return row
+
+
+@app.get("/api/admin/bank/{cid}")
+def admin_bank(cid: str, u=Depends(admin)):
+    with db() as c:
+        row = for_management(c, cid)
+        return output(row, row["owner"], True)
+
+
 class Course(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     description: str = Field(default="", max_length=240)
@@ -402,8 +504,17 @@ class Course(BaseModel):
     rev: int = 0
 
 
+@app.post("/api/admin/bank/{cid}")
+def admin_edit(cid: str, data: Course, u=Depends(admin)):
+    return write_course(cid, data, u, True)
+
+
 @app.post("/api/course/{cid}")
 def edit(cid: str, data: Course, u=Depends(auth)):
+    return write_course(cid, data, u, False)
+
+
+def write_course(cid, data, u, as_admin):
     user = u["id"]
     check(not data.public or u["password"], "请先注册再公开课程")
     with db() as c:
@@ -414,8 +525,11 @@ def edit(cid: str, data: Course, u=Depends(auth)):
             )
             old = set()
         else:
-            row = accessible(c, user, cid)
-            check(row["owner"] == user, "只有创建者可编辑", 403)
+            row = for_management(c, cid) if as_admin else accessible(c, user, cid)
+            check(as_admin or row["owner"] == user, "只有创建者可编辑", 403)
+            if row["owner"] == "system":
+                check(data.questions, "内置题库至少保留一题")
+                data.public = True
             old = {q["id"] for q in load(row["body"])["questions"]}
         for q in data.questions:
             if q.id not in old:
@@ -435,12 +549,22 @@ def edit(cid: str, data: Course, u=Depends(auth)):
         return cid
 
 
+@app.delete("/api/admin/bank/{cid}")
+def admin_remove(cid: str, u=Depends(admin)):
+    return remove_course(cid, u, True)
+
+
 @app.delete("/api/course/{cid}")
 def remove(cid: str, u=Depends(auth)):
+    return remove_course(cid, u, False)
+
+
+def remove_course(cid, u, as_admin):
     with db() as c:
         check(
             c.execute(
-                "DELETE FROM courses WHERE id=? AND owner=?", (cid, u["id"])
+                "DELETE FROM courses WHERE id=? AND owner!='system' AND (owner=? OR ?)",
+                (cid, u["id"], as_admin),
             ).rowcount,
             "不能删除他人的课程",
             403,
@@ -485,7 +609,12 @@ def upload(file: UploadFile, raw_text: bool = False, u=Depends(auth)):
                 if isinstance(text, str)
                 else [Question(**q).model_dump() for q in text]
             )
-            check(0 < len(qs) <= 500, "每次导入 1–500 题")
+            max_questions = (
+                1500 if (file.filename or "").lower().endswith(".json") else 500
+            )
+            check(0 < len(qs) <= max_questions, f"每次导入 1–{max_questions} 题")
+            for q in qs:
+                q["id"] = uid()
             return qs
         except HTTPException:
             raise
@@ -496,15 +625,8 @@ def upload(file: UploadFile, raw_text: bool = False, u=Depends(auth)):
 
 
 def validate_base(base):
-    url = urlsplit(base)
     check(
-        url.scheme == "https"
-        and url.hostname in HOSTS
-        and not url.username
-        and not url.password
-        and not url.query
-        and not url.fragment
-        and url.port in (443, None),
+        site_settings.allowed_base(base, HOSTS),
         "仅支持管理员允许的 HTTPS 接口域名",
     )
 
@@ -514,6 +636,10 @@ def set_config(data: dict, u=Depends(auth)):
     value = None
     if not data.get("clear"):
         check(u["password"] or not INVITE, "请先登录", 401)
+        check(
+            all(isinstance(data.get(k), str) for k in ("base", "key", "model")),
+            "请填写地址、密钥和模型",
+        )
         base = data["base"].strip().rstrip("/")
         key = data["key"].strip()
         model = data["model"].strip()
@@ -532,6 +658,7 @@ ai_lock = asyncio.Semaphore(3)
 
 @app.post("/api/ai/{action}")
 async def ai(action: str, body: dict, u=Depends(auth)):
+    check(action in ("parse", "solve", "test", "chat"), "不支持的请求", 404)
     conf = config(u)
     check(conf.get("key"), "尚未连接 AI，请先在设置中配置接口")
     validate_base(conf["base"])
@@ -599,6 +726,7 @@ async def ai(action: str, body: dict, u=Depends(auth)):
         )
 
     async def stream():
+        result = "interrupted"
         try:
             async with (
                 ai_lock,
@@ -621,6 +749,7 @@ async def ai(action: str, body: dict, u=Depends(auth)):
                             continue
                         s = line[5:].strip()
                         if s == "[DONE]":
+                            result = "ok"
                             yield "data: [DONE]\n\n"
                             return
                         for choice in load(s).get("choices", []):
@@ -633,11 +762,15 @@ async def ai(action: str, body: dict, u=Depends(auth)):
                                 yield "data: " + dump({"text": v}) + "\n\n"
                     raise ValueError()
         except Exception:
+            result = "error"
             yield (
                 "data: "
                 + dump({"error": "接口响应中断，请检查模型、额度和流式接口配置。"})
                 + "\n\n"
             )
+
+        finally:
+            await asyncio.to_thread(log_event, u, "ai.call", action + " " + result)
 
     return StreamingResponse(
         stream(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"}

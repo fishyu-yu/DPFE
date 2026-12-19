@@ -4,7 +4,7 @@ import { MotionConfig, LazyMotion, domAnimation, m } from "motion/react";
 import {
   House,
   LibraryBig,
-  Files,
+  ShieldCheck,
   ClipboardList,
   NotebookTabs,
   Star,
@@ -21,7 +21,6 @@ import {
   PanelLeft,
   NotebookPen,
   Compass,
-  ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -32,10 +31,13 @@ import {
   SidebarContent,
 } from "./components/ui/sidebar";
 import { Home, Courses } from "./home";
-import { useHome, notify, refresh, start, go, today, stat, ago } from "./store";
+import { useHome, notify, refresh, start, go, stat } from "./store";
 import { Popup, Wait } from "./common";
 import { Avatar } from "./art";
 import "./style.css";
+const ResetPassword = lazy(() =>
+  pages().then((p) => ({ default: p.ResetPassword })),
+);
 const Admin = lazy(() => import("./admin"));
 const Quiz = lazy(() => import("./quiz")),
   Tutor = lazy(() => import("./tutor")),
@@ -83,6 +85,7 @@ const titles: Record<string, string> = {
   quiz: "刷题",
   setup: "课程练习",
   manage: "题库管理",
+  catalog: "管理题库",
   import: "导入题库",
 };
 function Notice() {
@@ -115,8 +118,12 @@ function App() {
     quiz = page === "quiz",
     title = titles[page] || "首页";
   useEffect(() => {
-    document.title = title + " · DPPFFE · Whale Network Inc.";
-  }, [title]);
+    document.title =
+      title + " · " + (h?.site.name || "DPPFFE") + " · Whale Network Inc.";
+    document
+      .querySelector("link[rel=icon]")
+      ?.setAttribute("href", h?.site.logo || "/icon.svg");
+  }, [title, h?.site]);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
     localStorage.theme = dark ? "dark" : "light";
@@ -146,6 +153,7 @@ function App() {
     };
   }, []);
   if (!h) return <Wait error={err} />;
+  if (h.reset) return <ResetPassword />;
   if (h.login || page === "login")
     return <Login closed={h.closed} invite={h.invite} guest={h.guest} />;
   const { courses, state: s } = h,
@@ -159,10 +167,11 @@ function App() {
     S(false);
     Q("");
     if (p === "quick") {
-      start(
+      const c =
         courses.find((x) => x.id === s.last && x.count) ||
-          courses.find((x) => x.count)!,
-      );
+        courses.find((x) => x.count);
+      if (c) start(c);
+      else go("courses");
     } else go(p);
   }
   const toggle = () => D(!dark);
@@ -206,8 +215,20 @@ function App() {
       case "import":
       case "manage":
         return <Bank id={id} manage={page === "manage"} />;
+      case "catalog":
+        return h.admin ? (
+          <Bank id={id} manage={!!id} adminMode />
+        ) : (
+          <Wait error="仅管理员可以访问" />
+        );
       case "admin":
-        return h.admin ? <Admin /> : <Wait error="仅管理员可以访问" />;
+        return h.admin ? (
+          <Admin tab={id} />
+        ) : h.guest ? (
+          <Login closed={h.closed} invite={h.invite} guest />
+        ) : (
+          <Wait error="仅管理员可以访问" />
+        );
       case "settings":
         return <Settings dark={dark} toggle={toggle} />;
       default:
@@ -224,8 +245,12 @@ function App() {
         <aside className="sidebar">
           <SidebarHeader className="sideHead">
             <button onClick={() => go("home")} className="brand">
-              <img src="/icon.svg" alt="" />
-              DPPFFE
+              <img
+                className={h.site.logo ? "customLogo" : ""}
+                src={h.site.logo || "/icon.svg"}
+                alt=""
+              />
+              <span className="truncate">{h.site.name}</span>
             </button>
             <button className="finder" onClick={() => S(true)}>
               <Search />
@@ -239,7 +264,7 @@ function App() {
                 {links.map((n) => link(n))}
                 {h.admin &&
                   label === "系统" &&
-                  link(["admin", "管理后台", Gear])}
+                  link(["admin", "管理后台", ShieldCheck])}
               </SidebarGroup>
             ))}
           </SidebarContent>
@@ -273,8 +298,12 @@ function App() {
               <span>{title}</span>
             </div>
             <button className="brand mobileOnly" onClick={() => go("home")}>
-              <img src="/icon.svg" alt="" />
-              DPPFFE
+              <img
+                className={h.site.logo ? "customLogo" : ""}
+                src={h.site.logo || "/icon.svg"}
+                alt=""
+              />
+              <span className="truncate">{h.site.name}</span>
             </button>
             <div className="headerRight">
               <span className="row date">
@@ -322,7 +351,9 @@ function App() {
           </Suspense>
         </main>
         {!quiz && (
-          <footer className="mobileOnly">DPPFFE · Whale Network Inc.</footer>
+          <footer className="mobileOnly">
+            {h.site.name} · Whale Network Inc.
+          </footer>
         )}
       </div>
       {!quiz && (

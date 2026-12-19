@@ -1640,3 +1640,99 @@ textarea {
     transform: none !important;
   }
 }
+.announcement {
+  margin: 20px 0 0;
+  padding: 12px 16px;
+  border-left: 3px solid var(--teal);
+  background: var(--surface);
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.brand {
+  max-width: 100%;
+  min-width: 0;
+}
+.brand img {
+  flex: none;
+  object-fit: contain;
+}
+.dark .brand img.customLogo {
+  filter: none;
+}
+.admin .tabs {
+  gap: 24px;
+}
+.admin .tabs button {
+  flex-shrink: 0;
+}
+.admin .row {
+  min-width: 0;
+}
+.admin form button {
+  white-space: normal;
+}
+.admin small,
+.admin .muted {
+  overflow-wrap: anywhere;
+}
+.admin label.row input[type="checkbox"] {
+  flex-shrink: 0;
+}
+.admin .settingsBlock {
+  width: 100%;
+}
+.admin .listRow > * {
+  min-width: 0;
+}
+.admin .listRow > button[data-slot] {
+  flex-shrink: 0;
+}
+.admin :is(input, textarea) {
+  max-width: 100%;
+}
+.admin .row > .icon {
+  flex-shrink: 0;
+}
+.admin input[type="file"] {
+  font-size: 13px;
+  display: block;
+  width: 100%;
+}
+.admin input::file-selector-button {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  font: inherit;
+  cursor: pointer;
+  margin-right: 12px;
+  padding: 8px 12px;
+}
+.admin .settingsBlock > .spaced {
+  margin-bottom: 12px;
+}
+@media (max-width: 767px) {
+  .admin .tabs {
+    gap: 4px 16px;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .admin .tabs button {
+    padding-block: 8px;
+  }
+  .brand.mobileOnly {
+    max-width: 55%;
+  }
+  .admin .listRow > .row {
+    flex-wrap: wrap;
+  }
+  .admin .listRow > .row:has(.icon) {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+  .admin .settingsBlock {
+    gap: 16px;
+  }
+  .admin .listRow small {
+    white-space: normal;
+  }
+}

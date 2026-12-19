@@ -157,25 +157,48 @@ function Editor({
 export default function Bank({
   id,
   manage = false,
+  adminMode = false,
 }: {
   id?: string;
   manage?: boolean;
+  adminMode?: boolean;
 }) {
-  return id ? <Existing id={id} manage={manage} /> : <Workspace />;
+  return id ? (
+    <Existing id={id} manage={manage} adminMode={adminMode} />
+  ) : (
+    <Workspace adminMode={adminMode} />
+  );
 }
-function Existing({ id, manage }: { id: string; manage: boolean }) {
-  const { course, error } = useFull(id);
+function Existing({
+  id,
+  manage,
+  adminMode,
+}: {
+  id: string;
+  manage: boolean;
+  adminMode: boolean;
+}) {
+  const { course, error } = useFull(id, adminMode);
   return course?.mine ? (
-    <Workspace c={course} manage={manage} />
+    <Workspace c={course} manage={manage} adminMode={adminMode} />
   ) : (
     <Wait error={course ? "该课程仅创建者可编辑" : error} />
   );
 }
-function Workspace({ c, manage }: { c?: Full; manage?: boolean }) {
+function Workspace({
+  c,
+  manage,
+  adminMode,
+}: {
+  c?: Full;
+  manage?: boolean;
+  adminMode?: boolean;
+}) {
+  const prefix = adminMode ? "admin/bank/" : "course/";
   const { ai, guest } = useHome(),
     [name, N] = useState(c?.name || ""),
     [desc, D] = useState(c?.description || ""),
-    [pub, Pub] = useState(c?.public || false),
+    [pub, Pub] = useState(c?.public ?? !!adminMode),
     [qs, set] = useState<Q[]>(c?.questions || []),
     [text, T] = useState(""),
     [item, I] = useState<Q>(),
@@ -231,7 +254,7 @@ function Workspace({ c, manage }: { c?: Full; manage?: boolean }) {
     E("");
     B("保存中…");
     try {
-      const cid = await api<string>("course/" + (c?.id || "new"), {
+      const cid = await api<string>(prefix + (c?.id || "new"), {
         name: name.trim(),
         description: desc,
         public: pub,
@@ -239,7 +262,7 @@ function Workspace({ c, manage }: { c?: Full; manage?: boolean }) {
         questions: qs,
       });
       await refresh();
-      go("setup/" + cid);
+      go(adminMode ? "admin/banks" : "setup/" + cid);
       notify("已保存课程");
     } catch (e) {
       fail(e);
@@ -249,9 +272,9 @@ function Workspace({ c, manage }: { c?: Full; manage?: boolean }) {
   }
   async function remove() {
     if (c && confirm("删除整门课程和其中的所有题目？其他人也将无法再练习。")) {
-      await api("course/" + c.id, undefined, "DELETE");
+      await api(prefix + c.id, undefined, "DELETE");
       await refresh();
-      go("courses");
+      go(adminMode ? "admin/banks" : "courses");
     }
   }
   async function complete() {
@@ -323,10 +346,16 @@ function Workspace({ c, manage }: { c?: Full; manage?: boolean }) {
     <>
       <div className="pageHead">
         <h1>{manage ? "管理题库" : "导入题库"}</h1>
-        {c && (
-          <Button variant="outline" onClick={() => go("setup/" + c.id)}>
-            返回课程
+        {adminMode ? (
+          <Button variant="outline" onClick={() => go("admin/banks")}>
+            返回后台
           </Button>
+        ) : (
+          c && (
+            <Button variant="outline" onClick={() => go("setup/" + c.id)}>
+              返回课程
+            </Button>
+          )
         )}
       </div>
       <div className="settingsBlock">
@@ -481,7 +510,7 @@ function Workspace({ c, manage }: { c?: Full; manage?: boolean }) {
               placeholder="选填"
             />
           </label>
-          {!guest && (
+          {!guest && !c?.builtIn && (
             <label className="row">
               <input
                 type="checkbox"
@@ -499,7 +528,7 @@ function Workspace({ c, manage }: { c?: Full; manage?: boolean }) {
               <Check />
               保存题库
             </Button>
-            {c && (
+            {c && !c.builtIn && (
               <Button
                 variant="ghost"
                 className="no"

@@ -59,12 +59,12 @@ export function Line({ n, total }: { n: number; total: number }) {
     </div>
   );
 }
-export function useFull(id: string) {
+export function useFull(id: string, adminMode = false) {
   const [course, set] = useState<Full>(),
     [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    api<Full>("course/" + id)
+    api<Full>((adminMode ? "admin/bank/" : "course/") + id)
       .then((v) => {
         if (active) set(v);
       })
@@ -74,7 +74,7 @@ export function useFull(id: string) {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, adminMode]);
   return { course: course?.id === id ? course : undefined, error, set };
 }
 export function Wait({ error }: { error?: string }) {

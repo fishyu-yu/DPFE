@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .questions import uid
+from . import audit, members, site_settings
 
 
 def digest_password(password, user):
@@ -20,6 +21,9 @@ def initialize(c):
     INSERT OR IGNORE INTO settings(id) VALUES(1);
     CREATE TABLE IF NOT EXISTS moderated(course TEXT PRIMARY KEY);
     """)
+    members.initialize(c)
+    site_settings.initialize(c)
+    audit.initialize(c)
     existing = {r[1] for r in c.execute("PRAGMA table_info(people)")}
     for col in ("admin", "disabled"):
         if col not in existing:
@@ -64,12 +68,7 @@ class Action(BaseModel):
     disabled: bool
 
 
-def routes(db, auth, today, limit, invite):
-    def admin(u=Depends(auth)):
-        if not u["admin"]:
-            raise HTTPException(403, "仅管理员可用")
-        return u
-
+def routes(db, admin, today, limit, invite):
     router = APIRouter(prefix="/api/admin", dependencies=[Depends(admin)])
 
     @router.get("")
@@ -95,23 +94,26 @@ def routes(db, auth, today, limit, invite):
                 dict(
                     id=r["id"],
                     name=r["name"],
-                    author=r["author"] or "体验账号",
+                    author="内置示例"
+                    if r["owner"] == "system"
+                    else r["author"] or "体验账号",
                     count=r["n"],
+                    public=bool(r["visible"]),
+                    builtIn=r["owner"] == "system",
                     disabled=bool(r["block"]),
                 )
                 for r in c.execute("""
-                 SELECT c.id,json_extract(c.body,'$.name') name,json_array_length(c.body,'$.questions') n,p.name author,m.course block
+                 SELECT c.id,c.owner,c.visible,json_extract(c.body,'$.name') name,json_array_length(c.body,'$.questions') n,p.name author,m.course block
                  FROM courses c LEFT JOIN people p ON p.id=c.owner LEFT JOIN moderated m ON m.course=c.id
-                 WHERE c.owner!='system' AND (c.visible OR m.course IS NOT NULL OR EXISTS(SELECT 1 FROM joined j WHERE j.course=c.id AND j.user!=c.owner)) ORDER BY c.rowid DESC""")
+                 ORDER BY c.rowid DESC""")
             ]
             return dict(
                 users=users,
                 courses=courses,
                 registration=bool(cfg["registration"]),
-                invite=bool(invite),
+                invite=members.invite_required(c, invite),
                 quota=quota(c, limit),
                 shared_ai=bool(cfg["shared_ai"]),
-                configured=bool(os.getenv("AI_KEY") and os.getenv("AI_MODEL")),
             )
 
     @router.post("/settings")
@@ -143,7 +145,7 @@ def routes(db, auth, today, limit, invite):
     def course(data: Action):
         with db() as c:
             if not c.execute(
-                "SELECT 1 FROM courses c WHERE c.id=? AND owner!='system' AND (visible OR EXISTS(SELECT 1 FROM joined WHERE course=c.id) OR EXISTS(SELECT 1 FROM moderated WHERE course=c.id))",
+                "SELECT 1 FROM courses WHERE id=?",
                 (data.id,),
             ).fetchone():
                 raise HTTPException(404, "未找到共享题库")
@@ -151,6 +153,17 @@ def routes(db, auth, today, limit, invite):
                 c.execute("INSERT OR IGNORE INTO moderated VALUES(?)", (data.id,))
             else:
                 c.execute("DELETE FROM moderated WHERE course=?", (data.id,))
+        return True
+
+    @router.post("/rotate/{cid}")
+    def rotate(cid: str):
+        with db() as c:
+            if not c.execute(
+                "UPDATE courses SET code=?, visible=0, rev=rev+1 WHERE id=? AND owner!=?",
+                (uid(), cid, "system"),
+            ).rowcount:
+                raise HTTPException(404, "未找到自建题库")
+            c.execute("DELETE FROM joined WHERE course=?", (cid,))
         return True
 
     return router

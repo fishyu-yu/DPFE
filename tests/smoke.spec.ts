@@ -133,3 +133,86 @@ test("register and sign in again without losing position", async ({
   await p.locator(".primaryCta").click();
   await expect(p.locator(".quizMeta")).toContainText("2 / 12");
 });
+
+test("mobile admin: import, export, settings, backups and member onboarding", async ({
+  page: p,
+  browser,
+}) => {
+  const secret = process.env.TEST_ADMIN_PASSWORD;
+  test.skip(
+    !secret,
+    "Requires an isolated deployment with a temporary administrator",
+  );
+  test.setTimeout(45000);
+  async function login(page: Page, name: string, password: string) {
+    await page.goto("/admin");
+    await page.locator("input[name=name]").fill(name);
+    await page.locator("input[name=password]").fill(password);
+    await page.locator("form button").click();
+  }
+  await login(p, "admin", secret!);
+  await expect(p.getByText("正式用户", { exact: true })).toBeVisible();
+  await fits(p);
+  const username = "person_" + crypto.randomUUID().slice(0, 7);
+  const initial = crypto.randomUUID(),
+    permanent = crypto.randomUUID();
+  await btn(p, "成员").click();
+  await btn(p, "新增成员").click();
+  const dialog = p.getByRole("dialog");
+  await dialog.locator("input[name=name]").fill(username);
+  await dialog.locator("[name=password]").fill(initial);
+  await dialog.locator("[name=repeat]").fill(initial);
+  await dialog.getByRole("button", { name: "新增成员" }).click();
+  await expect(p.getByText(username, { exact: true })).toBeVisible();
+  await fits(p);
+  const peer = await browser.newPage({
+    baseURL: process.env.TEST_URL || "http://localhost:8010",
+    viewport: { width: 375, height: 812 },
+  });
+  try {
+    await login(peer, username, initial);
+    await expect(
+      peer.getByRole("heading", { name: "设置新密码" }),
+    ).toBeVisible();
+    await peer.locator("[name=current]").fill(initial);
+    await peer.locator("[name=password]").fill(permanent);
+    await peer.locator("[name=repeat]").fill(permanent);
+    await btn(peer, "修改并重新登录").click();
+    await expect(peer.locator("input[name=name]")).toBeVisible();
+    await peer.locator("input[name=name]").fill(username);
+    await peer.locator("input[name=password]").fill(permanent);
+    await peer.locator("form button").click();
+    await expect(peer.locator(".primaryCta")).toBeVisible();
+    expect((await peer.request.get("/api/admin")).status()).toBe(403);
+  } finally {
+    await peer.close();
+  }
+  await btn(p, "导入课程").click();
+  const title = "课程_" + username;
+  await p.getByPlaceholder("例如：线性代数").fill(title);
+  await p.locator("textarea").fill("1. 【判断题】测试导入\n答案：正确");
+  await btn(p, "识别题目").click();
+  await expect(p.locator(".bankstem")).toHaveCount(1);
+  await btn(p, "保存题库").click();
+  await expect(p.getByText(title, { exact: true })).toBeVisible();
+  await fits(p);
+  await btn(p, title + "更多操作").click();
+  const downloaded = p.waitForEvent("download");
+  await btn(p, "导出 JSON 题库").click();
+  expect((await downloaded).suggestedFilename()).toMatch(/\.json$/);
+  await p.keyboard.press("Escape");
+  await btn(p, "站点设置").click();
+  await p.locator("[name=quota]").fill("17");
+  await btn(p, "保存站点设置").click();
+  await expect(p.getByText("站点规则已保存")).toBeVisible();
+  await p.reload();
+  await expect(p.locator("[name=quota]")).toHaveValue("17");
+  await fits(p);
+  await btn(p, "备份恢复").click();
+  await btn(p, "创建加密备份").click();
+  await expect(p.getByRole("link", { name: /加密备份/ }).first()).toBeVisible();
+  await fits(p);
+  await btn(p, "日志").click();
+  await expect(p.getByText("审计日志", { exact: true })).toBeVisible();
+  await fits(p);
+});

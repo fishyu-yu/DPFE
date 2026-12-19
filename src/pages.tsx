@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PasswordChange } from "./members";
 import { useForm } from "react-hook-form";
 import {
   Form,
@@ -40,8 +41,14 @@ import { TrendBlock } from "./home";
 import { Subject } from "./art";
 export function Setup({ id, exam = false }: { id: string; exam?: boolean }) {
   const { courses, state: s } = useHome(),
-    [which, W] = useState(id || s.last || courses[0].id);
+    [which, W] = useState(id || s.last || courses[0]?.id);
   const c = courses.find((x) => x.id === which) || courses[0];
+  if (!c)
+    return (
+      <Empty>
+        请先加入课程。<Button onClick={() => go("courses")}>我的课程</Button>
+      </Empty>
+    );
   return (
     <>
       <div className="pageHead">
@@ -432,6 +439,7 @@ export function Settings({
         <RouteButton path="stats">学习统计</RouteButton>
         <RouteButton path="tutor">问 AI</RouteButton>
         <RouteButton path="square">题库广场</RouteButton>
+        {!guest && <PasswordChange />}
         <RouteButton path="login">切换账号</RouteButton>
         <section className="spaced">
           <h2>AI 接口</h2>
@@ -521,6 +529,29 @@ export function Settings({
     </>
   );
 }
+export function ResetPassword() {
+  const { name } = useHome();
+  return (
+    <div className="login">
+      <h1>设置新密码</h1>
+      <p>
+        {name}，你正在使用管理员提供的临时密码。先设置自己的密码，再重新登录。
+      </p>
+      <PasswordChange />
+      <button
+        className="textlink"
+        onClick={async () => {
+          await api("auth/logout", {});
+          history.replaceState(null, "", "/#/login");
+          location.reload();
+        }}
+      >
+        退出登录
+      </button>
+      <small>Whale Network Inc.</small>
+    </div>
+  );
+}
 export function Login({
   closed,
   invite,
@@ -530,6 +561,7 @@ export function Login({
   invite?: boolean;
   guest?: boolean;
 }) {
+  const { site } = useHome();
   const [reg, R] = useState(false),
     [busy, B] = useState(false),
     [error, E] = useState("");
@@ -539,9 +571,14 @@ export function Login({
   return (
     <div className="login">
       <div className="brand">
-        <img src="/icon.svg" alt="" />
-        DPPFFE
+        <img
+          className={site.logo ? "customLogo" : ""}
+          src={site.logo || "/icon.svg"}
+          alt=""
+        />
+        <span className="truncate">{site.name}</span>
       </div>
+      {site.description && <p className="muted">{site.description}</p>}
       <h1>{reg ? "创建账号" : "登录"}</h1>
       <Form {...form}>
         <form
@@ -550,7 +587,11 @@ export function Login({
             try {
               await flush();
               await api("auth/" + (reg ? "register" : "login"), data);
-              history.replaceState(null, "", "/");
+              history.replaceState(
+                null,
+                "",
+                !reg && location.hash.startsWith("#/admin") ? "/#/admin" : "/",
+              );
               location.reload();
             } catch (e) {
               E((e as Error).message);

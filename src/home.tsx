@@ -43,7 +43,7 @@ export function TrendBlock() {
   );
 }
 export function Home() {
-  const { courses, state: s, name } = useHome(),
+  const { courses, state: s, name, site } = useHome(),
     d = today(),
     n = s.days[d]?.n || 0;
   const sorted = courses
@@ -75,13 +75,28 @@ export function Home() {
             : hour < 18
               ? "下午好"
               : "晚上好";
+  const [goal, set] = useState(false);
+  if (!c)
+    return (
+      <>
+        <h1>
+          {title}，{name}
+        </h1>
+        {site.announcement && (
+          <p className="announcement">{site.announcement}</p>
+        )}
+        <Empty>
+          还没有可练习的题目。
+          <Button onClick={() => go("courses")}>加入或创建课程</Button>
+        </Empty>
+      </>
+    );
   const tasks = [
       `完成 ${s.goal} 道练习`,
       wrong ? `复习 ${wrong} 道错题` : "回顾今天的练习",
       `巩固${sorted[1]?.name || c.name}`,
     ],
     done = s.tasks[d] || [];
-  const [goal, set] = useState(false);
   return (
     <>
       <div className="hero">
@@ -125,6 +140,7 @@ export function Home() {
           </Button>
         </div>
       </div>
+      {site.announcement && <p className="announcement">{site.announcement}</p>}
       <section className="continue">
         <div className="sectionHead">
           <h2>继续练习</h2>

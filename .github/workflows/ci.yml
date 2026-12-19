@@ -48,18 +48,25 @@ jobs:
           npm run build
       - name: Smoke test the production container
         run: |
+          export ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$ADMIN_PASSWORD"
           docker compose config --quiet
           docker compose up --build --wait --wait-timeout 100
           curl -fsS http://127.0.0.1:8010/api/health
           npx playwright install --with-deps chromium
-          TEST_URL=http://127.0.0.1:8010 npm test
+          TEST_URL=http://127.0.0.1:8010 TEST_ADMIN_PASSWORD="$ADMIN_PASSWORD" npm test
       - name: Test small-server deployment bundle
         run: |
           BUILD_TARGET=prebuilt docker compose up --build --force-recreate --wait --wait-timeout 90
           curl -fsS http://127.0.0.1:8010/api/health
           python -c 'import urllib.request; assert b"DPPFFE" in urllib.request.urlopen("http://127.0.0.1:8010/").read()'
+          python - <<'PY'
+          import json, urllib.request
+          with urllib.request.urlopen('http://127.0.0.1:8010/api/home') as response:
+              assert json.load(response)['ai']['limit'] == 17, 'site settings did not survive redeploy'
+          PY
           mkdir -p bundle/backend
-          cp -r dist Dockerfile compose.yaml requirements.lock LICENSE NOTICE.md README.md bundle/
+          cp -r docs public dist Dockerfile compose.yaml requirements.lock LICENSE NOTICE.md README.md bundle/
           cp backend/*.py bundle/backend/
           cp .dockerignore bundle/
           sed 's/^BUILD_TARGET=full/BUILD_TARGET=prebuilt/' .env.example > bundle/.env.example
