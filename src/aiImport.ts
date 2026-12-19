@@ -1,0 +1,141 @@
+export const AI_CHUNK_CHARS = 6000;
+export const AI_CHUNK_QUESTIONS = 30;
+export const AI_WORKERS = 2;
+
+const PART = /^\s*第\s*[一二三四五六七八九十\d]+\s*部分[：:]?[^\n]*$/;
+const SECTION =
+  /^\s*(?:[一二三四五六七八九十]+[．.、]\s*(?:选择题|单选题|多选题|判断题|填空题|计算题|应用题|简答题|论述题|编程题)|第\s*[^\n]{1,12}章[^\n]*)\s*$/;
+const QUESTION = /^\s*\d+\s*[.、．)）]\s*/;
+const ANSWER_KEY = /\n\s*(?:参考答案|答案速查|答案汇总)\s*[:：]?\s*(?:\n|$)/g;
+
+function answerTail(text: string) {
+  const matches = [...text.matchAll(ANSWER_KEY)];
+  const m = matches[matches.length - 1];
+  if (!m || m.index === undefined) return null;
+  const head = text.slice(0, m.index);
+  const tail = text.slice(m.index).trim();
+  // With inline answers the trailing summary is redundant; without them it
+  // must ride along with every piece so each question can be matched.
+  if ((head.match(/答案\s*[:：]/g) || []).length >= 2)
+    return { head, tail: "" };
+  if (tail.length > 4000) return null;
+  return { head, tail };
+}
+
+/**
+ * Split study material into AI-sized pieces at question and section boundaries,
+ * repeating the current part/section heading and any end-of-paper answer key so
+ * each piece stays self-contained.
+ */
+export function splitForAi(text: string): string[] {
+  const clean = text.replace(/\r\n?/g, "\n").replace(/\0/g, "").trim();
+  if (!clean) return [];
+  const key = answerTail(clean);
+  const body = key ? key.head : clean;
+  const lines = body.split("\n");
+  let chunks: string[] = [];
+  let cur: string[] = [];
+  let size = 0;
+  let count = 0;
+  let part = "";
+  let section = "";
+  let hasQuestion = false;
+
+  const start = () => {
+    cur = [];
+    size = 0;
+    count = 0;
+    if (chunks.length) {
+      const context = [part, section].filter(Boolean);
+      if (context.length) {
+        cur.push(...context);
+        size = context.join("\n").length + 1;
+      }
+    }
+  };
+  const flush = () => {
+    const value = cur.join("\n").trim();
+    if (value) chunks.push(value);
+    cur = [];
+  };
+
+  start();
+  for (const line of lines) {
+    const isPart = PART.test(line);
+    const isSection = SECTION.test(line);
+    if ((isPart || isSection) && (count > 0 || size > 300)) {
+      flush();
+      cur = [];
+      size = 0;
+      count = 0;
+      if (isSection && !isPart && part) {
+        cur.push(part);
+        size = part.length + 1;
+      }
+    }
+    if (isPart) part = line.trim();
+    else if (isSection) section = line.trim();
+    const isQuestion = QUESTION.test(line);
+    if (isQuestion) {
+      hasQuestion = true;
+      if (count && (size >= AI_CHUNK_CHARS || count >= AI_CHUNK_QUESTIONS)) {
+        flush();
+        start();
+      }
+    }
+    cur.push(line);
+    size += line.length + 1;
+    if (isQuestion) count++;
+  }
+  flush();
+
+  if (!hasQuestion && body.length > AI_CHUNK_CHARS) {
+    chunks = [];
+    let block: string[] = [];
+    let len = 0;
+    const push = () => {
+      const value = block.join("\n").trim();
+      if (value) chunks.push(value);
+      block = [];
+      len = 0;
+    };
+    for (const para of body.split(/\n{2,}/)) {
+      if (para.length > AI_CHUNK_CHARS) {
+        if (len) push();
+        for (let i = 0; i < para.length; i += AI_CHUNK_CHARS) {
+          block.push(para.slice(i, i + AI_CHUNK_CHARS));
+          push();
+        }
+      } else {
+        if (len && len + para.length + 2 > AI_CHUNK_CHARS) push();
+        block.push(para);
+        len += para.length + 2;
+      }
+    }
+    push();
+  }
+  if (key?.tail)
+    chunks = chunks.map(
+      (chunk) => `${chunk}\n\n【全卷参考答案（按题号匹配）】\n${key.tail}`,
+    );
+  return chunks;
+}
+
+/** Extract the JSON array from an AI reply, tolerating fences and extra prose. */
+export function parseAiArray(raw: string): unknown[] {
+  let source = raw.trim();
+  const fence = source.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) source = fence[1].trim();
+  const start = source.indexOf("[");
+  const end = source.lastIndexOf("]");
+  if (start < 0 || end <= start)
+    throw Error("AI 返回内容不是题目 JSON，请重试");
+  let value: unknown;
+  try {
+    value = JSON.parse(source.slice(start, end + 1));
+  } catch {
+    throw Error("AI 返回内容不是有效的题目 JSON，请重试");
+  }
+  if (!Array.isArray(value)) throw Error("AI 返回内容不是题目 JSON，请重试");
+  return value;
+}
