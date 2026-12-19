@@ -1,0 +1,17 @@
+.env*
+!.env.example
+.build/
+.claude/
+.venv/
+__pycache__/
+node_modules/
+data/
+dist/
+*.db*
+*.zip
+*.log
+playwright-report/
+test-results/
+.DS_Store
+
+.ruff_cache/

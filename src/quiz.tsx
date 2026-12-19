@@ -1,0 +1,564 @@
+import { lazy, Suspense, useEffect, useState } from "react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  ChevronLeft,
+  Grid2x2,
+  MessageCircle,
+  Flag,
+  Star,
+  NotebookPen,
+  Check,
+  X,
+  Clock3,
+} from "lucide-react";
+import {
+  useHome,
+  change,
+  getState,
+  start,
+  build,
+  go,
+  pct,
+  record,
+  solve,
+  notify,
+  type Full,
+  type Run,
+  type Q,
+  type Result,
+} from "./store";
+import { Chat, Rich } from "./tutor";
+import { useFull, Wait, Line, Button, Popup } from "./common";
+const Notes = lazy(() => import("./notes"));
+const abc = "ABCDEFGH";
+function grade(q: Q, draft: string) {
+  if (!q.answer) return undefined;
+  if (q.options.length) return q.answer === draft;
+  if (q.kind === "填空题")
+    return q.answer
+      .split("|")
+      .some((v) => v.trim().toLowerCase() === draft.trim().toLowerCase());
+  return undefined;
+}
+function Timer({ end, finish }: { end: number; finish: () => void }) {
+  const [time, T] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => T(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const seconds = Math.max(0, Math.ceil((end - time) / 1000));
+  useEffect(() => {
+    if (!seconds) finish();
+  }, [seconds]);
+  return (
+    <strong className="row">
+      <Clock3 size={16} />
+      {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+    </strong>
+  );
+}
+export default function Quiz({ id }: { id: string }) {
+  const { course: c, error } = useFull(id);
+  const { state } = useHome(),
+    r = state.runs[id];
+  if (!c) return <Wait error={error} />;
+  if (
+    !r ||
+    r.rev !== c.rev ||
+    r.ids.some((id) => !c.index.some((q) => q.id === id))
+  )
+    return (
+      <div className="empty">
+        题库已更新，请重新开始。
+        <Button onClick={() => start(c, build(c))}>开始刷题</Button>
+      </div>
+    );
+  return <Player c={c} r={r} key={r.time} />;
+}
+function Player({ c, r }: { c: Full; r: Run }) {
+  const { state: s, ai } = useHome(),
+    [panel, P] = useState(""),
+    [chat, C] = useState(false),
+    [view, V] = useState(false),
+    [busy, B] = useState(false);
+  const lookup = new Map(
+    c.questions.map((q) => {
+      const cached = s.extra[q.id];
+      const use =
+        cached?.stem === q.stem &&
+        JSON.stringify(cached.options) === JSON.stringify(q.options) &&
+        (!q.answer || q.answer === cached.answer) &&
+        !q.explanation;
+      return [
+        q.id,
+        use
+          ? {
+              ...q,
+              ...cached,
+              source: q.answer ? q.source : cached.source || q.source,
+            }
+          : !q.answer &&
+              cached?.stem === q.stem &&
+              JSON.stringify(cached.options) === JSON.stringify(q.options)
+            ? { ...q, ...cached }
+            : q,
+      ];
+    }),
+  );
+  const qs = r.ids.map((id) => lookup.get(id)!),
+    q = qs[r.pos],
+    id = q.id,
+    a = r.res[id] || { draft: "" },
+    last = r.pos === qs.length - 1,
+    exam = !!r.end && !r.finished,
+    back = r.mode === "背题",
+    show = !exam && (a.done || a.shown || back || r.finished),
+    fav = s.favs.includes(id);
+  const progress = Object.values(r.res).filter((x) =>
+    exam ? x.draft : x.done,
+  ).length;
+  function update(p: Partial<Run>, extra: Parameters<typeof change>[0] = {}) {
+    change({ ...extra, runs: { ...s.runs, [c.id]: { ...r, ...p } } });
+  }
+  function put(o: Partial<Result>, extra: Parameters<typeof change>[0] = {}) {
+    update({ res: { ...r.res, [id]: { ...a, ...o } } }, extra);
+  }
+  function jump(pos: number) {
+    if (pos < 0 || pos >= qs.length) return;
+    update({ pos });
+    P("");
+    window.scrollTo(0, 0);
+  }
+  function submit(draft: string, ok = grade(q, draft)) {
+    if (exam || a.done || r.finished) return;
+    put(
+      { done: ok !== undefined, draft, shown: true, ok },
+      ok === undefined ? {} : record(s, [[id, ok]]),
+    );
+  }
+  function choose(i: number) {
+    if (show) return;
+    const val = abc[i];
+    if (q.kind === "多选题") {
+      put({
+        draft: a.draft.includes(val)
+          ? a.draft.replace(val, "")
+          : [...a.draft, val].sort().join(""),
+      });
+    } else if (exam) put({ draft: val });
+    else submit(val);
+  }
+  function finish() {
+    if (r.finished) {
+      V(false);
+      return;
+    }
+    const res = { ...r.res };
+    let total = 0,
+      score = 0;
+    const records: [string, boolean][] = [];
+    for (const item of qs) {
+      const x = res[item.id] || { draft: "" },
+        weight = r.points?.[item.kind] || 1;
+      total += weight;
+      if (exam) {
+        const ok = x.draft.trim() ? grade(item, x.draft) : false;
+        res[item.id] = { ...x, done: true, shown: true, ok };
+        if (ok !== undefined) records.push([item.id, ok]);
+        if (ok) score += weight;
+      }
+    }
+    update(
+      { res, finished: true },
+      exam
+        ? {
+            ...record(s, records),
+            history: [
+              { at: Date.now(), name: c.name, score, total },
+              ...s.history,
+            ].slice(0, 80),
+          }
+        : {},
+    );
+    V(false);
+    P("");
+    C(false);
+    window.scrollTo(0, 0);
+  }
+  function next() {
+    if (!last) jump(r.pos + 1);
+    else if ((!exam && progress === qs.length) || r.finished) finish();
+    else P("finish");
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        panel ||
+        chat ||
+        busy ||
+        r.finished ||
+        e.metaKey ||
+        e.ctrlKey ||
+        ["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName)
+      )
+        return;
+      if (e.key === "ArrowRight") next();
+      if (e.key === "ArrowLeft") jump(r.pos - 1);
+      if (/^[1-8]$/.test(e.key) && +e.key <= q.options.length)
+        choose(+e.key - 1);
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  useEffect(() => {
+    if (show && !q.answer && ai.ready && !busy && !r.finished && s.autoFill)
+      void fill();
+  }, [id, show]);
+  async function fill() {
+    if (!ai.ready) {
+      go("settings");
+      return;
+    }
+    B(true);
+    try {
+      const answer = await solve(q);
+      change({ extra: { ...getState().extra, [q.id]: answer } });
+      notify("已生成参考答案，请核对");
+    } catch (e) {
+      notify(e);
+    } finally {
+      B(false);
+    }
+  }
+  if (r.finished && !view) {
+    const wrong = r.ids.filter((k) => r.res[k]?.ok === false),
+      right = r.ids.filter((k) => r.res[k]?.ok === true),
+      scored = wrong.length + right.length;
+    const sum = (keys: string[]) =>
+      keys.reduce((n, k) => n + (r.points?.[lookup.get(k)!.kind] || 1), 0);
+    return (
+      <div className="results">
+        <small>
+          {c.name} · {r.mode}
+        </small>
+        <h1>{r.end ? "已交卷" : "本轮完成"}</h1>
+        <div className="score">
+          <b>{r.end ? sum(right) : pct(right.length, scored)}</b>
+          <small>{r.end ? `/ ${sum(r.ids)} 分` : "本轮正确率"}</small>
+        </div>
+        <Line n={right.length} total={qs.length} />
+        <p>
+          答对 {right.length} 题　答错 {wrong.length} 题　未判分{" "}
+          {qs.length - scored} 题
+        </p>
+        {r.end && qs.length > scored && (
+          <p className="muted">
+            主观题及缺少答案的题暂不计分，请对照解析复核。
+          </p>
+        )}
+        <div className="row wrap">
+          <Button
+            onClick={() => {
+              V(true);
+              jump(0);
+            }}
+          >
+            查看解析
+          </Button>
+          {wrong.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={() => start(c, build(c, "错题", wrong))}
+            >
+              只刷错题
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            onClick={() => start(c, build(c, "顺序", r.ids))}
+          >
+            再练一轮
+          </Button>
+          <Button variant="ghost" onClick={() => go("home")}>
+            返回首页
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  const grid = (
+    <div className="answerGrid">
+      {qs.map((v, i) => {
+        const x = r.res[v.id];
+        return (
+          <button
+            key={v.id}
+            title={`第 ${i + 1} 题${x?.ok === true ? "，答对" : x?.ok === false ? "，答错" : ""}`}
+            onClick={() => jump(i)}
+            aria-current={i === r.pos ? "step" : undefined}
+            className={
+              (x?.ok === true
+                ? "good"
+                : x?.ok === false
+                  ? "bad"
+                  : x?.draft
+                    ? "chosen"
+                    : "") + (x?.flag ? " flagged" : "")
+            }
+          >
+            {i + 1}
+          </button>
+        );
+      })}
+    </div>
+  );
+  return (
+    <div className={"quiz " + (chat ? "withChat" : "")}>
+      <div className="quizMain">
+        <div className="quizBar">
+          <button className="row min-w-0" onClick={() => go("home")}>
+            <ArrowLeft size={18} />
+            <strong className="truncate">{c.name}</strong>
+          </button>
+          <div className="row">
+            {exam && <Timer end={r.end!} finish={finish} />}
+            <button className="icon" title="答题卡" onClick={() => P("grid")}>
+              <Grid2x2 />
+            </button>
+            {exam ? (
+              <Button size="sm" onClick={() => P("finish")}>
+                交卷
+              </Button>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => C(!chat)}>
+                <MessageCircle />问 AI
+              </Button>
+            )}
+          </div>
+        </div>
+        <div className="quizMeta">
+          <small>
+            {q.kind} · {q.chapter} · {q.level}
+          </small>
+          <small>
+            {r.pos + 1} / {qs.length}
+          </small>
+        </div>
+        <Line n={r.pos + 1} total={qs.length} />
+        <div className="stem">
+          <Rich text={q.stem} />
+        </div>
+        {q.options.length ? (
+          <div className="options">
+            {q.options.map((o, i) => {
+              let v = abc[i],
+                picked = a.draft.includes(v),
+                right = show && q.answer.includes(v),
+                wrong = show && !!q.answer && !right && picked;
+              return (
+                <button
+                  key={i}
+                  disabled={!!show}
+                  aria-pressed={picked}
+                  className={
+                    right ? "good" : wrong ? "bad" : picked ? "chosen" : ""
+                  }
+                  onClick={() => choose(i)}
+                >
+                  <span>{v}</span>
+                  <Rich text={o} />
+                  {right ? <Check /> : wrong ? <X /> : null}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          !back && (
+            <textarea
+              className={q.kind === "编程题" ? "code" : ""}
+              aria-label="作答"
+              rows={q.kind === "填空题" ? 2 : 6}
+              readOnly={!!show}
+              placeholder={
+                q.kind === "填空题"
+                  ? "填入答案"
+                  : "写下你的思路，或直接对照答案自评…"
+              }
+              maxLength={5000}
+              value={a.draft}
+              onChange={(e) => put({ draft: e.target.value })}
+            />
+          )
+        )}
+        <div className="questionTools">
+          <button
+            title="标记待检查"
+            className={a.flag ? "marked" : ""}
+            onClick={() => put({ flag: !a.flag })}
+          >
+            <Flag fill={a.flag ? "currentColor" : "none"} />
+            标记
+          </button>
+          {!exam && (
+            <>
+              <button
+                className={fav ? "activeText" : ""}
+                onClick={() =>
+                  change({
+                    favs: fav
+                      ? s.favs.filter((k) => k !== id)
+                      : [...s.favs, id],
+                  })
+                }
+              >
+                <Star fill={fav ? "currentColor" : "none"} />
+                {fav ? "已收藏" : "收藏"}
+              </button>
+              <button onClick={() => P("notes")}>
+                <NotebookPen />
+                {s.notes[id] ? "查看笔记" : "笔记"}
+              </button>
+            </>
+          )}
+        </div>
+        {show && (
+          <div key={id} className="feedback">
+            <div className="sectionHead">
+              <strong
+                className={a.ok === true ? "yes" : a.ok === false ? "no" : ""}
+              >
+                {a.ok === true
+                  ? "答对了"
+                  : a.ok === false
+                    ? "答错了"
+                    : "参考答案"}
+              </strong>
+              <small>
+                {q.source}
+                {q.source === "AI 生成" ? " · 请核对" : ""}
+              </small>
+            </div>
+            {q.answer ? (
+              <Rich text={(q.options.length ? "正确答案：" : "") + q.answer} />
+            ) : (
+              <p>暂无参考答案，可先自行判断。</p>
+            )}
+            {!a.done && !r.finished && (
+              <div className="row my-4">
+                <Button
+                  variant="outline"
+                  onClick={() => submit(a.draft, false)}
+                >
+                  没掌握
+                </Button>
+                <Button onClick={() => submit(a.draft, true)}>掌握了</Button>
+              </div>
+            )}
+            <p>
+              <b>考点</b>　{q.chapter}
+            </p>
+            {q.explanation && (
+              <>
+                <h3>详细解析</h3>
+                <Rich text={q.explanation} />
+              </>
+            )}
+            {q.pitfall && (
+              <>
+                <h3>易错点</h3>
+                <Rich text={q.pitfall} />
+              </>
+            )}
+            {(!q.answer || !q.explanation) && (
+              <Button variant="outline" disabled={busy} onClick={fill}>
+                {busy
+                  ? "正在生成…"
+                  : ai.ready
+                    ? "AI 补充答案与解析"
+                    : "连接 AI 补充解析"}
+              </Button>
+            )}
+          </div>
+        )}
+        <div className="quizActions">
+          <Button
+            variant="outline"
+            disabled={!r.pos}
+            onClick={() => jump(r.pos - 1)}
+          >
+            <ChevronLeft />
+            上一题
+          </Button>
+          {!show && !exam && (q.kind === "多选题" || !q.options.length) ? (
+            <Button
+              disabled={q.kind === "多选题" && !a.draft}
+              onClick={() => submit(a.draft)}
+            >
+              {!q.options.length && q.kind !== "填空题"
+                ? "查看答案"
+                : "提交答案"}
+            </Button>
+          ) : (
+            <Button onClick={next}>
+              {last
+                ? exam
+                  ? "交卷"
+                  : r.finished
+                    ? "返回结果"
+                    : "完成本轮"
+                : "下一题"}
+              <ChevronRight />
+            </Button>
+          )}
+        </div>
+      </div>
+      {!chat ? (
+        <aside className="answerSide">
+          <h2>答题卡</h2>
+          <small>
+            已答 {progress} / {qs.length}
+          </small>
+          {grid}
+        </aside>
+      ) : (
+        <>
+          <button
+            className="sheetShade"
+            aria-label="收起问 AI"
+            onClick={() => C(false)}
+          />
+          <Chat
+            key={id}
+            pos={r.pos + 1}
+            submitted={!!show}
+            draft={a.draft}
+            q={q}
+            close={() => C(false)}
+          />
+        </>
+      )}
+      {panel === "grid" && (
+        <Popup title="答题卡" close={() => P("")}>
+          {grid}
+        </Popup>
+      )}
+      {panel === "notes" && (
+        <Popup title="本题笔记" close={() => P("")}>
+          <Suspense fallback="正在打开…">
+            <Notes id={id} close={() => P("")} />
+          </Suspense>
+        </Popup>
+      )}
+      {panel === "finish" && (
+        <Popup title={exam ? "确认交卷？" : "结束本轮？"} close={() => P("")}>
+          <p>
+            共 {qs.length} 题，已答 {progress} 题。
+            {exam ? "交卷后不能再改答案。" : ""}
+          </p>
+          <Button onClick={finish}>{exam ? "确认交卷" : "查看结果"}</Button>
+        </Popup>
+      )}
+    </div>
+  );
+}

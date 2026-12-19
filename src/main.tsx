@@ -1,0 +1,370 @@
+import { createRoot } from "react-dom/client";
+import { Suspense, lazy, useEffect, useState } from "react";
+import { MotionConfig, LazyMotion, domAnimation, m } from "motion/react";
+import {
+  House,
+  LibraryBig,
+  Files,
+  ClipboardList,
+  NotebookTabs,
+  Star,
+  ChartNoAxesCombined,
+  MessageCircle,
+  Search,
+  Settings as Gear,
+  ChevronRight,
+  BookOpenCheck,
+  Moon,
+  Sun,
+  CalendarDays,
+  UserRound,
+  PanelLeft,
+  NotebookPen,
+  Compass,
+  ChevronDown,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  SidebarHeader,
+  SidebarGroup,
+  SidebarFooter,
+  SidebarGroupLabel,
+  SidebarContent,
+} from "./components/ui/sidebar";
+import { Home, Courses } from "./home";
+import { useHome, notify, refresh, start, go, today, stat, ago } from "./store";
+import { Popup, Wait } from "./common";
+import { Avatar } from "./art";
+import "./style.css";
+const Quiz = lazy(() => import("./quiz")),
+  Tutor = lazy(() => import("./tutor")),
+  Bank = lazy(() => import("./bank"));
+const pages = () => import("./pages");
+const Settings = lazy(() => pages().then((p) => ({ default: p.Settings }))),
+  Login = lazy(() => pages().then((p) => ({ default: p.Login }))),
+  Setup = lazy(() => pages().then((p) => ({ default: p.Setup }))),
+  Review = lazy(() => pages().then((p) => ({ default: p.Review }))),
+  Stats = lazy(() => pages().then((p) => ({ default: p.Stats })));
+type Nav = [string, string, LucideIcon];
+const groups: [string, Nav[]][] = [
+  [
+    "学习空间",
+    [
+      ["home", "首页", House],
+      ["courses", "我的课程", LibraryBig],
+      ["quick", "刷题", BookOpenCheck],
+      ["exam", "模拟考试", ClipboardList],
+      ["tutor", "问 AI", MessageCircle],
+    ],
+  ],
+  [
+    "我的复习",
+    [
+      ["review", "错题本", NotebookTabs],
+      ["favorites", "收藏夹", Star],
+      ["notes", "笔记", NotebookPen],
+      ["stats", "学习统计", ChartNoAxesCombined],
+    ],
+  ],
+  ["发现", [["square", "题库广场", Compass]]],
+  ["系统", [["settings", "设置", Gear]]],
+];
+const mobile: Nav[] = [
+  ["home", "首页", House],
+  ["courses", "课程", LibraryBig],
+  ["quick", "刷题", BookOpenCheck],
+  ["review", "复习", NotebookTabs],
+  ["settings", "我的", UserRound],
+];
+const titles: Record<string, string> = {
+  ...Object.fromEntries(groups.flatMap((g) => g[1].map(([p, t]) => [p, t]))),
+  quiz: "刷题",
+  setup: "课程练习",
+  manage: "题库管理",
+  import: "导入题库",
+};
+function Notice() {
+  const [text, T] = useState("");
+  useEffect(() => {
+    let id: number;
+    const handler = (e: Event) => {
+      T((e as CustomEvent).detail);
+      clearTimeout(id);
+      id = window.setTimeout(() => T(""), 4200);
+    };
+    window.addEventListener("notice", handler);
+    return () => window.removeEventListener("notice", handler);
+  }, []);
+  return text ? (
+    <button className="notice" role="status" onClick={() => T("")}>
+      {text}
+    </button>
+  ) : null;
+}
+function App() {
+  const h = useHome(),
+    [hash, H] = useState(location.hash),
+    [search, S] = useState(false),
+    [query, Q] = useState(""),
+    [dark, D] = useState(localStorage.theme === "dark"),
+    [fold, F] = useState(false),
+    [err, E] = useState("");
+  const [, page = "home", id] = hash.split("/"),
+    quiz = page === "quiz",
+    title = titles[page] || "首页";
+  useEffect(() => {
+    document.title = title + " · DPPFFE · Whale Network Inc.";
+  }, [title]);
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.theme = dark ? "dark" : "light";
+    document
+      .querySelector("meta[name=theme-color]")
+      ?.setAttribute("content", dark ? "#111110" : "#ffffff");
+  }, [dark]);
+  useEffect(() => {
+    void refresh().catch((e) => E(e.message));
+    function hashchange() {
+      H(location.hash);
+      S(false);
+      Q("");
+      window.scrollTo(0, 0);
+    }
+    function keyboard(e: KeyboardEvent) {
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        S(true);
+      }
+    }
+    window.addEventListener("hashchange", hashchange);
+    window.addEventListener("keydown", keyboard);
+    return () => {
+      window.removeEventListener("hashchange", hashchange);
+      window.removeEventListener("keydown", keyboard);
+    };
+  }, []);
+  if (!h) return <Wait error={err} />;
+  if (h.login || page === "login")
+    return <Login invite={h.invite} guest={h.guest} />;
+  const { courses, state: s } = h,
+    count = courses.reduce((n, c) => n + stat(c, s).wrong, 0);
+  const active = quiz
+    ? "quick"
+    : ["import", "setup", "manage"].includes(page)
+      ? "courses"
+      : page;
+  function navigate(p: string) {
+    S(false);
+    Q("");
+    if (p === "quick") {
+      start(
+        courses.find((x) => x.id === s.last && x.count) ||
+          courses.find((x) => x.count)!,
+      );
+    } else go(p);
+  }
+  const toggle = () => D(!dark);
+  const link = ([p, t, Icon]: Nav, bar = false) => (
+    <button
+      key={p}
+      className={
+        "navlink " +
+        (p === active ||
+        (bar &&
+          p === "review" &&
+          ["favorites", "notes", "stats"].includes(page))
+          ? "active"
+          : "")
+      }
+      onClick={() => navigate(p)}
+    >
+      <Icon />
+      {t}
+      {!bar && p === "review" && count > 0 && <small>{count}</small>}
+    </button>
+  );
+  const content = () => {
+    switch (page) {
+      case "courses":
+      case "square":
+        return <Courses square={page === "square"} />;
+      case "setup":
+      case "exam":
+        return <Setup id={id} exam={page === "exam"} />;
+      case "favorites":
+      case "notes":
+      case "review":
+        return <Review page={page} />;
+      case "stats":
+        return <Stats />;
+      case "quiz":
+        return <Quiz id={id} />;
+      case "tutor":
+        return <Tutor />;
+      case "import":
+      case "manage":
+        return <Bank id={id} manage={page === "manage"} />;
+      case "settings":
+        return <Settings dark={dark} toggle={toggle} />;
+      default:
+        return <Home />;
+    }
+  };
+  return (
+    <div
+      className={
+        "shell " + (fold || quiz ? "fold " : "") + (quiz ? "practice" : "")
+      }
+    >
+      {!fold && !quiz && (
+        <aside className="sidebar">
+          <SidebarHeader className="sideHead">
+            <button onClick={() => go("home")} className="brand">
+              <img src="/icon.svg" alt="" />
+              DPPFFE
+            </button>
+            <button className="finder" onClick={() => S(true)}>
+              <Search />
+              搜索<kbd>⌘ K</kbd>
+            </button>
+          </SidebarHeader>
+          <SidebarContent className="sideContent">
+            {groups.map(([label, links]) => (
+              <SidebarGroup key={label} className="sideGroup">
+                <SidebarGroupLabel>{label}</SidebarGroupLabel>
+                {links.map((n) => link(n))}
+              </SidebarGroup>
+            ))}
+          </SidebarContent>
+          <SidebarFooter className="sideFoot">
+            <button className="row" onClick={() => go("settings")}>
+              <Avatar />
+              <div className="grow min-w-0 text-left">
+                <strong>{h.name}</strong>
+                <small>{h.guest ? "体验账号" : "个人账号"}</small>
+              </div>
+              <ChevronRight size={16} />
+            </button>
+            <small className="legal">Whale Network Inc.</small>
+          </SidebarFooter>
+        </aside>
+      )}
+      <div className="canvas">
+        {!quiz && (
+          <header>
+            <div className="row deskOnly">
+              <button
+                className="icon"
+                title="切换侧边栏"
+                onClick={() => F(!fold)}
+              >
+                <PanelLeft />
+              </button>
+              <span className="divide" />
+              <span>{title}</span>
+            </div>
+            <button className="brand mobileOnly" onClick={() => go("home")}>
+              <img src="/icon.svg" alt="" />
+              DPPFFE
+            </button>
+            <div className="headerRight">
+              <span className="row date">
+                <CalendarDays />
+                {new Date().toLocaleDateString("zh-CN", {
+                  month: "long",
+                  day: "numeric",
+                  weekday: "short",
+                })}
+              </span>
+              <button
+                className="icon mobileOnly"
+                title="搜索"
+                onClick={() => S(true)}
+              >
+                <Search />
+              </button>
+              <button
+                className="icon"
+                aria-label={dark ? "浅色模式" : "深色模式"}
+                onClick={toggle}
+              >
+                {dark ? <Sun /> : <Moon />}
+              </button>
+              <button
+                className="icon mobileOnly"
+                title="问 AI"
+                onClick={() => go("tutor")}
+              >
+                <MessageCircle />
+              </button>
+            </div>
+          </header>
+        )}
+        <main className={page === "tutor" ? "tutorPage" : ""}>
+          <Suspense fallback={<Wait />}>
+            <m.div
+              key={hash}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.16 }}
+            >
+              {content()}
+            </m.div>
+          </Suspense>
+        </main>
+        {!quiz && (
+          <footer className="mobileOnly">DPPFFE · Whale Network Inc.</footer>
+        )}
+      </div>
+      {!quiz && (
+        <nav className="bottomNav">{mobile.map((n) => link(n, true))}</nav>
+      )}
+      {search && (
+        <Popup title="搜索课程和功能" close={() => S(false)}>
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => Q(e.target.value)}
+            placeholder="课程名称、错题本、模拟考试…"
+          />
+          <div className="searchList">
+            {courses
+              .filter((c) => c.name.includes(query))
+              .map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => {
+                    S(false);
+                    start(c);
+                  }}
+                >
+                  <BookOpenCheck />
+                  {c.name}
+                  <small>直接练习</small>
+                </button>
+              ))}
+            {groups
+              .flatMap((g) => g[1])
+              .filter((x) => x[1].includes(query))
+              .map(([p, t, I]) => (
+                <button key={p} onClick={() => navigate(p)}>
+                  <I />
+                  {t}
+                </button>
+              ))}
+          </div>
+        </Popup>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <MotionConfig reducedMotion="user">
+    <LazyMotion features={domAnimation}>
+      <Notice />
+      <Suspense fallback={<Wait />}>
+        <App />
+      </Suspense>
+    </LazyMotion>
+  </MotionConfig>,
+);

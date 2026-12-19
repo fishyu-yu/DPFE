@@ -1,0 +1,210 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Dialog, DialogContent, DialogTitle } from "./components/ui/dialog";
+import { Button } from "./components/ui/button";
+import {
+  go,
+  api,
+  notify,
+  useHome,
+  start,
+  stat,
+  current,
+  type Course,
+  type Full,
+} from "./store";
+import { BookOpen, ChevronRight, Share2, Copy, Check } from "lucide-react";
+import { Subject } from "./art";
+export { Button };
+export function Popup({
+  title,
+  close,
+  children,
+  wide = false,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) close();
+      }}
+    >
+      <DialogContent
+        aria-describedby={undefined}
+        className={"popup " + (wide ? "wide" : "")}
+        onOpenAutoFocus={(e) => {
+          if (matchMedia("(pointer:coarse)").matches) e.preventDefault();
+        }}
+      >
+        <DialogTitle>{title}</DialogTitle>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+export function Line({ n, total }: { n: number; total: number }) {
+  return (
+    <div
+      className="progress"
+      role="progressbar"
+      aria-valuenow={n}
+      aria-valuemin={0}
+      aria-valuemax={Math.max(total, n)}
+    >
+      <i style={{ transform: `scaleX(${Math.min(1, n / (total || 1))})` }} />
+    </div>
+  );
+}
+export function useFull(id: string) {
+  const [course, set] = useState<Full>(),
+    [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    api<Full>("course/" + id)
+      .then((v) => {
+        if (active) set(v);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+  return { course: course?.id === id ? course : undefined, error, set };
+}
+export function Wait({ error }: { error?: string }) {
+  return (
+    <div className="empty">
+      {error || "正在打开…"}
+      {error && <Button onClick={() => go("courses")}>返回课程</Button>}
+    </div>
+  );
+}
+export function Empty({ children }: { children: ReactNode }) {
+  return (
+    <div className="empty">
+      <BookOpen />
+      {children}
+    </div>
+  );
+}
+export function Tabs({
+  items,
+  value,
+  onChange,
+}: {
+  items: string[];
+  value: string;
+  onChange: (s: string) => void;
+}) {
+  return (
+    <div className="tabs">
+      {items.map((x) => (
+        <button
+          key={x}
+          className={x === value ? "selected" : ""}
+          onClick={() => onChange(x)}
+        >
+          {x}
+        </button>
+      ))}
+    </div>
+  );
+}
+export function Share({ c, close }: { c: Course; close: () => void }) {
+  const [copied, copy] = useState(false);
+  return (
+    <Popup title={"分享「" + c.name + "」"} close={close}>
+      <p>同伴在课程页输入分享码即可加入。笔记和进度仅自己可见。</p>
+      <div className="row">
+        <input readOnly value={c.code} onFocus={(e) => e.target.select()} />
+        <Button
+          onClick={() =>
+            navigator.clipboard
+              ?.writeText(c.code)
+              .then(() => copy(true))
+              .catch(() => notify("请长按分享码复制")) ??
+            notify("请长按分享码复制")
+          }
+        >
+          {copied ? <Check /> : <Copy />}
+          {copied ? "已复制" : "复制"}
+        </Button>
+      </div>
+    </Popup>
+  );
+}
+export function CourseRow({ c, home = false }: { c: Course; home?: boolean }) {
+  const { state: s } = useHome(),
+    [share, set] = useState(false);
+  const a = stat(c, s),
+    r = current(c, s);
+  const item =
+    c.index.find((q) => q.id === r?.ids[r.pos]) ||
+    c.index.find((q) => !s.marks[q.id]) ||
+    c.index[0];
+  const t = Math.max(a.at, r?.time || 0);
+  return (
+    <div className="courseRow">
+      <button className="courseTitle" onClick={() => go("setup/" + c.id)}>
+        <Subject id={c.id} />
+        <div className="min-w-0">
+          <strong>{c.name}</strong>
+          <small>
+            {home
+              ? item?.chapter || "尚未添加题目"
+              : (c.description || "自建课程") + " · " + c.count + " 题"}
+          </small>
+        </div>
+      </button>
+      <div className="courseProgress">
+        <small>
+          {a.n} / {c.count} 题
+        </small>
+        <Line n={a.n} total={c.count} />
+      </div>
+      <small className="rowTime">
+        {t
+          ? Date.now() - t < 60e3
+            ? "刚刚"
+            : Date.now() - t < 36e5
+              ? Math.floor((Date.now() - t) / 60e3) + " 分钟前"
+              : Date.now() - t < 864e5
+                ? Math.floor((Date.now() - t) / 36e5) + " 小时前"
+                : new Date(t).toLocaleDateString()
+          : "未练习"}
+      </small>
+      <div className="row actions">
+        <Button variant="outline" size="sm" onClick={() => start(c)}>
+          {!c.count ? "导入" : t ? "继续" : "开始"}
+          <ChevronRight />
+        </Button>
+        {!home && c.code && (
+          <button className="icon" title="分享课程" onClick={() => set(true)}>
+            <Share2 />
+          </button>
+        )}
+      </div>
+      {share && <Share c={c} close={() => set(false)} />}
+    </div>
+  );
+}
+export function RouteButton({
+  path,
+  children,
+}: {
+  path: string;
+  children: ReactNode;
+}) {
+  return (
+    <button className="textlink" onClick={() => go(path)}>
+      {children}
+      <ChevronRight size={15} />
+    </button>
+  );
+}
