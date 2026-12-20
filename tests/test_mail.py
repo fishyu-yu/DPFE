@@ -51,7 +51,7 @@ class RegistrationTests(unittest.TestCase):
                 "/api/auth/login", json=dict(name="admin", password=password)
             ).is_success
         )
-        self.guest = self.client.get("/api/home").json()["user"]
+        self.guest = self.client.post("/api/demo").json()
         self.creds = dict(name="newuser", password=secrets.token_urlsafe(14))
         self.send = self.enterContext(patch.object(mail, "send"))
 

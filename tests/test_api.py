@@ -23,6 +23,7 @@ from backend.questions import parse, extract
 class Tests(unittest.TestCase):
     def setUp(self):
         self.c = TestClient(main.app, headers={"x-study": "1"})
+        self.c.post("/api/demo")
         self.home = self.c.get("/api/home").json()
 
     def post(self, path, **data):
@@ -44,7 +45,7 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.post("auth/register", **verified(main, login)).is_success)
         self.assertEqual(self.c.get("/api/home").json()["state"], {})
         self.post("auth/logout")
-        self.assertTrue(self.c.get("/api/home").json()["login"])
+        self.assertTrue(self.c.get("/api/home").json()["local"])
         self.assertTrue(self.post("auth/login", **login).is_success)
         self.assertEqual(self.c.get("/api/home").json()["name"], "student")
 
@@ -56,7 +57,7 @@ class Tests(unittest.TestCase):
         cid = self.post("course/new", name="练习", questions=qs).json()
         row = self.c.get("/api/course/" + cid).json()
         peer = TestClient(main.app, headers={"x-study": "1"})
-        peer.get("/api/home")
+        peer.post("/api/demo")
         url = "/api/course/" + cid
         self.assertEqual(peer.get(url).status_code, 404)
         self.assertTrue(peer.post("/api/join", json={"code": row["code"]}).is_success)

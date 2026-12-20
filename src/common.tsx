@@ -60,11 +60,15 @@ export function Line({ n, total }: { n: number; total: number }) {
   );
 }
 export function useFull(id: string, adminMode = false) {
+  const { local } = useHome();
   const [course, set] = useState<Full>(),
     [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    api<Full>((adminMode ? "admin/bank/" : "course/") + id)
+    api<Full>(
+      (adminMode ? "admin/bank/" : local ? "public/course/" : "course/") +
+        encodeURIComponent(id),
+    )
       .then((v) => {
         if (active) set(v);
       })
@@ -74,7 +78,7 @@ export function useFull(id: string, adminMode = false) {
     return () => {
       active = false;
     };
-  }, [id, adminMode]);
+  }, [id, adminMode, local]);
   return { course: course?.id === id ? course : undefined, error, set };
 }
 export function LoadingLine() {

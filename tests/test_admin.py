@@ -119,7 +119,7 @@ class AdminTests(unittest.TestCase):
 
     def test_policy(self):
         guest = TestClient(main.app, headers={"x-study": "1"})
-        guest.get("/api/home")
+        guest.post("/api/demo")
         self.assertTrue(
             self.admin.post(
                 "/api/admin/settings",

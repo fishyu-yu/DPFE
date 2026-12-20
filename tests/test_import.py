@@ -22,7 +22,7 @@ from backend.questions import InvalidQuestions, Question, parse
 class ImportTests(unittest.TestCase):
     def setUp(self):
         self.c = TestClient(main.app, headers={"x-study": "1"})
-        self.c.get("/api/home")
+        self.c.post("/api/demo")
 
     def upload(self, name, data, query=""):
         return self.c.post("/api/import" + query, files={"file": (name, data)})
