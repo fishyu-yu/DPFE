@@ -4,7 +4,7 @@ export const AI_WORKERS = 2;
 
 const PART = /^\s*第\s*[一二三四五六七八九十\d]+\s*部分[：:]?[^\n]*$/;
 const SECTION_KIND =
-  "单项选择题|多项选择题|不定项选择题|选择题|单选题|多选题|判断题|填空题|简答题|计算题|应用题|论述题|编程题|程序题|程序设计题";
+  "单项选择题|多项选择题|不定项选择题|选择题|单选题|多选题|判断题|填空题|问答题|简答题|计算题|应用题|论述题|编程题|程序题|程序设计题";
 const SECTION = new RegExp(
   "^(?:" +
     "\\s*(?:(?:[（(]?[一二三四五六七八九十]+[）)]?|[（(]\\d+[）)])\\s*[．.、:：]?\\s*)?" +
@@ -159,7 +159,11 @@ export function splitForAi(text: string): string[] {
       part = line.trim();
       section = "";
     } else if (isSection) section = line.trim();
-    const isQuestion = QUESTION.test(line);
+    const isPoint = /问答题/.test(section) && /^\s*\d+[)）]/.test(line);
+    const isQuestion =
+      !isPoint &&
+      !/^\s*\d+[、．.]\s*实现代码如下/.test(line) &&
+      QUESTION.test(line);
     if (isQuestion) {
       hasQuestion = true;
       if (count && (size >= AI_CHUNK_CHARS || count >= AI_CHUNK_QUESTIONS)) {
@@ -208,7 +212,7 @@ export function splitForAi(text: string): string[] {
 /** Extract the JSON array from an AI reply, tolerating fences and extra prose. */
 export function parseAiArray(raw: string): unknown[] {
   let source = raw.trim();
-  const fence = source.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const fence = source.match(/^```(?:json)?\s*([\s\S]*)```/i);
   if (fence) source = fence[1].trim();
   const start = source.indexOf("[");
   const end = source.lastIndexOf("]");

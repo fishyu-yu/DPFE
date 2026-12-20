@@ -1,0 +1,115 @@
+.codeLab {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #282c34;
+  color: #e1e6ed;
+  font-size: 14px;
+  line-height: 1.55;
+  color-scheme: dark;
+}
+.labBar,
+.labBar span,
+.labBar button,
+.labConsole > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.labBar {
+  justify-content: space-between;
+  padding: 9px 12px 9px 16px;
+  border-bottom: 1px solid #393f49;
+  background: #22262e;
+}
+.labBar span svg {
+  color: #e8ad74;
+}
+.labBar button {
+  color: #0d362b;
+  background: #87dcbd;
+  padding: 6px 11px;
+  border-radius: 5px;
+  font-weight: 600;
+}
+.labBar button:hover {
+  background: #acf0d6;
+}
+.labBar button.stop {
+  background: #ffb3aa;
+  color: #49221e;
+}
+.labBar kbd {
+  font-size: 12px;
+  font-weight: 400;
+}
+.codeLab .cm-scroller,
+.labConsole pre,
+.codeLab textarea {
+  font-family: Consolas, "Cascadia Code", monospace;
+}
+.codeLab .cm-scroller {
+  min-height: 218px;
+  max-height: 56vh;
+  line-height: 1.65;
+  overflow-wrap: normal;
+}
+.codeLab .cm-content {
+  padding: 10px 0;
+}
+.codeLab .cm-focused {
+  outline: 1px solid #87dcbd;
+  outline-offset: -1px;
+}
+.codeLab details,
+.labConsole {
+  border-top: 1px solid #404653;
+  padding: 10px 16px;
+  background: #20242b;
+}
+.codeLab summary {
+  cursor: pointer;
+}
+.codeLab textarea {
+  background: #282c34;
+  border-color: #4c5463;
+  color: inherit;
+  margin-block: 8px;
+}
+.codeLab details button,
+.labConsole .passed {
+  color: #87dcbd;
+}
+.labConsole .failed {
+  color: #ffada6;
+}
+.labConsole > div {
+  font-weight: 500;
+}
+.labConsole span {
+  margin-left: auto;
+}
+.labConsole p {
+  color: #bdc6d4;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.labConsole pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 200px;
+  overflow: auto;
+  margin-block: 8px;
+}
+@media (max-width: 520px) {
+  .labBar kbd {
+    display: none;
+  }
+  .codeLab .cm-scroller {
+    font-size: 16px;
+    min-height: 176px;
+  }
+  .labBar button {
+    min-height: 40px;
+  }
+}

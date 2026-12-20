@@ -202,7 +202,7 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
           }}
         >
           <p className="muted">
-            随机组卷，交卷后查看解析。主观题对照答案自评，不自动计分。
+            随机组卷，交卷后查看解析。编程题请先编译运行，有预期输出时按结果计分。其余主观题对照答案自评。
           </p>
           <label>
             时长（分钟）
