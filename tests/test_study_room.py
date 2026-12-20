@@ -91,7 +91,7 @@ class RoomTests(unittest.TestCase):
         ).json()
         self.pulse(cid).raise_for_status()
         self.assertEqual(
-            self.online(), [dict(name="alice", course="私密课程", me=False)]
+            self.online(), [dict(name="alice", course="私密题库", me=False)]
         )
         self.assertEqual(
             self.b.post(
@@ -110,7 +110,7 @@ class RoomTests(unittest.TestCase):
         self.assertEqual(self.online()[0]["course"], "私密科目")
         with self.site.db() as c:
             c.execute("INSERT INTO moderated VALUES(?)", (cid,))
-        self.assertEqual(self.online()[0]["course"], "私密课程")
+        self.assertEqual(self.online()[0]["course"], "私密题库")
         with self.site.db() as c:
             c.execute("UPDATE people SET disabled=1 WHERE id=?", (self.uid,))
         self.assertEqual(self.online(), [])

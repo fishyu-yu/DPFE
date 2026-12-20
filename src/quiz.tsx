@@ -378,11 +378,14 @@ function Player({ c, r }: { c: Full; r: Run }) {
               <Button size="sm" onClick={() => P("finish")}>
                 交卷
               </Button>
-            ) : local ? (
-              <Button variant="outline" size="sm" onClick={() => go("login")}>
-                登录同步
-              </Button>
             ) : (
+              local && (
+                <Button variant="outline" size="sm" onClick={() => go("login")}>
+                  登录同步
+                </Button>
+              )
+            )}
+            {!exam && (!local || ai.ready) && (
               <Button variant="outline" size="sm" onClick={() => C(!chat)}>
                 <MessageCircle />问 AI
               </Button>
@@ -551,7 +554,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
                 <Rich text={q.pitfall} />
               </>
             )}
-            {!local && (!q.answer || !q.explanation) && (
+            {(!local || ai.ready) && (!q.answer || !q.explanation) && (
               <Button variant="outline" disabled={busy} onClick={fill}>
                 {busy && <LoadingLine />}
                 {busy

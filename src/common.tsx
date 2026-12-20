@@ -89,7 +89,7 @@ export function Wait({ error }: { error?: string }) {
     return (
       <div className="empty" role="alert">
         {error}
-        <Button onClick={() => go("courses")}>返回课程</Button>
+        <Button onClick={() => go("courses")}>返回题库</Button>
       </div>
     );
   return (
@@ -148,7 +148,7 @@ export function Share({ c, close }: { c: Course; close: () => void }) {
   const [copied, copy] = useState(false);
   return (
     <Popup title={"分享「" + c.name + "」"} close={close}>
-      <p>同伴在课程页输入分享码即可加入。笔记和进度仅自己可见。</p>
+      <p>同伴在「添加题库」中选择「分享码」即可加入。笔记和进度仅自己可见。</p>
       <div className="row">
         <input readOnly value={c.code} onFocus={(e) => e.target.select()} />
         <Button
@@ -186,7 +186,7 @@ export function CourseRow({ c, home = false }: { c: Course; home?: boolean }) {
           <small>
             {home
               ? item?.chapter || "尚未添加题目"
-              : (c.description || "自建课程") + " · " + c.count + " 题"}
+              : (c.description || "自建题库") + " · " + c.count + " 题"}
           </small>
         </div>
       </button>
@@ -213,7 +213,7 @@ export function CourseRow({ c, home = false }: { c: Course; home?: boolean }) {
           <ChevronRight />
         </Button>
         {!home && c.code && (
-          <button className="icon" title="分享课程" onClick={() => set(true)}>
+          <button className="icon" title="分享题库" onClick={() => set(true)}>
             <Share2 />
           </button>
         )}

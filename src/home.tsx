@@ -5,7 +5,6 @@ import {
   ChevronDown,
   Plus,
   Upload,
-  UsersRound,
   Search,
   ChevronRight,
   SlidersHorizontal,
@@ -18,6 +17,7 @@ import {
   Button,
   Popup,
   Empty,
+  Wait,
   RouteButton,
   Tabs,
 } from "./common";
@@ -64,7 +64,7 @@ export function PublicCourses({ home = false }: { home?: boolean }) {
       {home && (
         <div className="hero guestIntro">
           <div className="welcome">
-            <h1>{last ? "接着上次练" : "今天练哪门课？"}</h1>
+            <h1>{last ? "接着上次练" : "今天练哪个题库？"}</h1>
             <p>进度保存在本机浏览器，登录后自动同步。</p>
           </div>
           <Illustration />
@@ -90,14 +90,14 @@ export function PublicCourses({ home = false }: { home?: boolean }) {
       <section className={home ? "continue" : ""}>
         <div className="sectionHead">
           {home ? <h2>公开题库</h2> : <h1>公开题库</h1>}
-          <small>{courses.length} 门课程</small>
+          <small>{courses.length} 个题库</small>
         </div>
         {!!courses.length && (
           <div className="search">
             <Search />
             <input
               type="search"
-              placeholder="搜索课程名称或简介"
+              placeholder="搜索题库名称或简介"
               aria-label="搜索公开题库"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -109,13 +109,13 @@ export function PublicCourses({ home = false }: { home?: boolean }) {
         ))}
         {!courses.length ? (
           <Empty>
-            暂时没有公开题库。登录后可以创建课程或用分享码加入。
+            暂时没有公开题库。登录后可以创建题库或用分享码加入。
             <Button onClick={() => go("login")}>登录</Button>
           </Empty>
         ) : (
           !filtered.length && (
             <Empty>
-              没有匹配的课程。
+              没有匹配的题库。
               <Button variant="outline" onClick={() => setQuery("")}>
                 清空搜索
               </Button>
@@ -171,7 +171,7 @@ export function Home() {
         )}
         <Empty>
           还没有可练习的题目。
-          <Button onClick={() => go("courses")}>加入或创建课程</Button>
+          <Button onClick={() => go("courses")}>加入或创建题库</Button>
         </Empty>
       </>
     );
@@ -228,7 +228,7 @@ export function Home() {
       <section className="continue">
         <div className="sectionHead">
           <h2>继续练习</h2>
-          <RouteButton path="courses">全部课程</RouteButton>
+          <RouteButton path="courses">全部题库</RouteButton>
         </div>
         {sorted.slice(0, 3).map((c) => (
           <CourseRow c={c} key={c.id} home />
@@ -317,20 +317,40 @@ export function Home() {
 }
 export function Courses({ square = false }: { square?: boolean }) {
   const { courses, state } = useHome();
-  const [tab, T] = useState("全部课程"),
+  const [tab, T] = useState("全部题库"),
     [search, S] = useState(""),
     [dialog, D] = useState(""),
-    [list, L] = useState<Course[]>([]),
+    [list, L] = useState<Course[]>(),
+    [query, setQuery] = useState(""),
+    [error, setError] = useState(""),
     [busy, B] = useState(false);
+  const showSquare = square || dialog === "题库广场";
   useEffect(() => {
-    if (square) api<Course[]>("square").then(L).catch(notify);
-  }, [square]);
-  const items = (square ? list : courses).filter(
+    if (!showSquare) return;
+    let active = true;
+    setError("");
+    L(undefined);
+    api<Course[]>("square")
+      .then((data) => {
+        if (active) L(data);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [showSquare]);
+  const joined = new Set(courses.map((c) => c.id));
+  const choices = list?.filter((c) =>
+    (c.name + c.description).toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const items = (square ? (list ?? []) : courses).filter(
     (c) =>
       (c.name + c.description)
         .toLowerCase()
         .includes(search.trim().toLowerCase()) &&
-      (tab === "全部课程" ||
+      (tab === "全部题库" ||
         (tab === "我创建的"
           ? c.mine
           : tab === "练习中"
@@ -338,17 +358,20 @@ export function Courses({ square = false }: { square?: boolean }) {
               !(!c.count || stat(c, state).n === c.count)
             : !c.mine)),
   );
-  async function submit(code: string) {
+  async function submit(value: string, fromSquare = false) {
     if (busy) return;
     B(true);
     try {
       const id =
-        dialog === "new"
-          ? await api<string>("course/new", { name: code, questions: [] })
-          : await api<string>("join", { code });
+        dialog === "新建题库"
+          ? await api<string>("course/new", { name: value, questions: [] })
+          : await api<string>(
+              "join",
+              fromSquare ? { id: value } : { code: value },
+            );
       await refresh();
       D("");
-      go((dialog === "new" ? "import/" : "setup/") + id);
+      go((dialog === "新建题库" ? "import/" : "setup/") + id);
     } catch (e) {
       notify(e);
     } finally {
@@ -358,17 +381,17 @@ export function Courses({ square = false }: { square?: boolean }) {
   return (
     <>
       <div className="pageHead">
-        <h1>{square ? "题库广场" : "我的课程"}</h1>
+        <h1>{square ? "题库广场" : "我的题库"}</h1>
         <div className="row wrap">
-          {!square && (
-            <Button variant="outline" onClick={() => D("new")}>
-              <Plus />
-              新建课程
-            </Button>
-          )}
-          <Button variant="outline" onClick={() => D("join")}>
-            <UsersRound />
-            加入课程
+          <Button
+            variant="outline"
+            onClick={() => {
+              setQuery("");
+              D(square ? "分享码" : "题库广场");
+            }}
+          >
+            <Plus />
+            {square ? "用分享码加入" : "添加题库"}
           </Button>
           {!square && (
             <Button onClick={() => go("import")}>
@@ -381,14 +404,14 @@ export function Courses({ square = false }: { square?: boolean }) {
       <div className="search">
         <Search />
         <input
-          placeholder="搜索课程"
+          placeholder="搜索题库"
           value={search}
           onChange={(e) => S(e.target.value)}
         />
       </div>
       {!square ? (
         <Tabs
-          items={["全部课程", "练习中", "我创建的", "共享课程"]}
+          items={["全部题库", "练习中", "我创建的", "共享题库"]}
           value={tab}
           onChange={T}
         />
@@ -398,43 +421,108 @@ export function Courses({ square = false }: { square?: boolean }) {
         </p>
       )}
       {items.map((c) =>
-        courses.some((x) => x.id === c.id) ? (
+        joined.has(c.id) ? (
           <CourseRow key={c.id} c={c} />
         ) : (
           <div className="listRow" key={c.id}>
             <strong>
               {c.name} · {c.count} 题
             </strong>
-            <Button disabled={busy} onClick={() => submit(c.code)}>
-              加入课程
+            <Button disabled={busy} onClick={() => submit(c.id, true)}>
+              加入题库
             </Button>
           </div>
         ),
       )}
-      {!items.length && (
-        <Empty>没有找到课程，换个关键词或导入自己的题库。</Empty>
+      {square && !list ? (
+        <Wait error={error} />
+      ) : (
+        !items.length && (
+          <Empty>没有找到题库，换个关键词或导入自己的题库。</Empty>
+        )
       )}
       {dialog && (
         <Popup
-          title={dialog === "new" ? "新建课程" : "加入共享课程"}
-          close={() => D("")}
+          title={square ? "用分享码加入" : "添加题库"}
+          close={() => !busy && D("")}
         >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit(
-                String(new FormData(e.currentTarget).get("value")).trim(),
-              );
-            }}
-          >
-            <label>
-              {dialog === "new" ? "课程名称" : "分享码"}
-              <input name="value" required maxLength={64} autoFocus />
-            </label>
-            <Button disabled={busy}>
-              {dialog === "new" ? "创建并添加题目" : "加入"}
-            </Button>
-          </form>
+          {!square && (
+            <Tabs
+              items={["题库广场", "分享码", "新建题库"]}
+              value={dialog}
+              onChange={(tab) => !busy && D(tab)}
+            />
+          )}
+          {dialog === "题库广场" ? (
+            <>
+              <div className="search">
+                <Search />
+                <input
+                  type="search"
+                  aria-label="搜索广场题库"
+                  placeholder="搜索题库名称或简介"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+              <div className="bankChoices">
+                {error ? (
+                  <p role="alert">{error}</p>
+                ) : !choices ? (
+                  <Wait />
+                ) : !choices.length ? (
+                  <p className="muted">
+                    {query.trim()
+                      ? "没有匹配的题库，请换个关键词。"
+                      : "广场暂无公开题库。"}
+                  </p>
+                ) : (
+                  choices.map((c) => (
+                    <div key={c.id} className="listRow">
+                      <div className="min-w-0">
+                        <strong>{c.name}</strong>
+                        <small className="block truncate">
+                          {c.count} 题{c.description && " · " + c.description}
+                        </small>
+                      </div>
+                      {joined.has(c.id) ? (
+                        <small className="row shrink-0">
+                          <Check size={16} />
+                          已加入
+                        </small>
+                      ) : (
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => submit(c.id, true)}
+                        >
+                          加入题库
+                        </Button>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          ) : (
+            <form
+              key={dialog}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit(
+                  String(new FormData(e.currentTarget).get("value")).trim(),
+                );
+              }}
+            >
+              <label>
+                {dialog === "新建题库" ? "题库名称" : "分享码"}
+                <input name="value" required maxLength={64} autoFocus />
+              </label>
+              <Button disabled={busy}>
+                {dialog === "新建题库" ? "创建并添加题目" : "加入"}
+              </Button>
+            </form>
+          )}
         </Popup>
       )}
     </>

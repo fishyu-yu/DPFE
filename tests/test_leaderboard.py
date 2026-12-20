@@ -45,7 +45,7 @@ class LeaderboardTests(unittest.TestCase):
         for status in (401, 403):
             if status == 403:
                 self.visitor.post("/api/demo").raise_for_status()
-            self.assertEqual(self.visitor.get("/api/leaderboard").status_code, status)
+            self.assertEqual(self.visitor.get("/api/leaderboard").json(), [])
             self.assertEqual(
                 self.visitor.post(
                     "/api/state/practice", json=dict(user=self.uid, milliseconds=0)
@@ -85,6 +85,48 @@ class LeaderboardTests(unittest.TestCase):
                     seconds=0,
                 ),
             )
+
+    def test_guest_ranking_hides_identities_and_preserves_stats(self):
+        with self.site.db() as c:
+            c.execute(
+                "INSERT INTO practice(user,attempts,correct,elapsed) VALUES(?,5,3,12345)",
+                (self.uid,),
+            )
+            c.execute(
+                "INSERT INTO people(id,name,password,state) VALUES('internal-id','another-name','hash','{}')"
+            )
+            c.execute("INSERT INTO practice(user,attempts) VALUES('internal-id',1)")
+        with patch.object(self.site, "PUBLIC_PRACTICE", False):
+            self.assertEqual(self.visitor.get("/api/leaderboard").status_code, 401)
+        for demo in (False, True):
+            if demo:
+                self.visitor.post("/api/demo").raise_for_status()
+            response = self.visitor.get("/api/leaderboard").raise_for_status()
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertEqual(
+                response.json(),
+                [
+                    dict(
+                        name="匿名同学 01",
+                        me=False,
+                        questions=0,
+                        attempts=5,
+                        correct=3,
+                        seconds=12,
+                    ),
+                    dict(
+                        name="匿名同学 02",
+                        me=False,
+                        questions=0,
+                        attempts=1,
+                        correct=0,
+                        seconds=0,
+                    ),
+                ],
+            )
+        self.assertEqual(
+            [row["name"] for row in self.board() if row["me"]], ["student"]
+        )
 
     def test_guest_merge_repeat_and_conflict(self):
         qid = "math-0"

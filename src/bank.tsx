@@ -206,7 +206,7 @@ function Existing({
   return course?.mine ? (
     <Workspace c={course} manage={manage} adminMode={adminMode} />
   ) : (
-    <Wait error={course ? "该课程仅创建者可编辑" : error} />
+    <Wait error={course ? "该题库仅创建者可编辑" : error} />
   );
 }
 function Workspace({
@@ -335,7 +335,7 @@ function Workspace({
       });
       await refresh();
       go(adminMode ? "admin/banks" : "setup/" + cid);
-      notify("已保存课程");
+      notify("已保存题库");
     } catch (e) {
       fail(e);
     } finally {
@@ -348,7 +348,7 @@ function Workspace({
       confirm(
         adminMode && c.builtIn
           ? "永久删除该内置题库及其中所有题目？删除后不会在重启时恢复。"
-          : "删除整门课程和其中的所有题目？其他人也将无法再练习。",
+          : "删除整个题库和其中的所有题目？其他人也将无法再练习。",
       )
     ) {
       await api(prefix + c.id, undefined, "DELETE");
@@ -439,14 +439,14 @@ function Workspace({
         ) : (
           c && (
             <Button variant="outline" onClick={() => go("setup/" + c.id)}>
-              返回课程
+              返回题库
             </Button>
           )
         )}
       </div>
       <div className="settingsBlock">
         <label>
-          课程名称
+          题库名称
           <input
             placeholder="例如：线性代数"
             maxLength={64}
@@ -486,10 +486,15 @@ function Workspace({
                 <input
                   type="checkbox"
                   checked={aiRead}
-                  disabled={!ai.ready}
+                  disabled={!ai.ready || (guest && ai.shared)}
                   onChange={(e) => A(e.target.checked)}
                 />{" "}
-                AI 识别{!ai.ready ? "（需配置）" : ""}
+                AI 识别
+                {guest && ai.shared
+                  ? "（需个人接口）"
+                  : !ai.ready
+                    ? "（需配置）"
+                    : ""}
               </label>
             </div>
             <small>
@@ -536,7 +541,8 @@ function Workspace({
             )}
             {!!qs.length &&
               qs.some((q) => !q.answer || !q.explanation) &&
-              ai.ready && (
+              ai.ready &&
+              !(guest && ai.shared) && (
                 <Button variant="outline" onClick={complete}>
                   AI 补充缺项
                 </Button>
@@ -592,7 +598,7 @@ function Workspace({
             </>
           )}
           <label>
-            课程简介
+            题库简介
             <input
               value={desc}
               maxLength={240}
@@ -624,7 +630,7 @@ function Workspace({
                 className="no"
                 onClick={() => remove().catch(fail)}
               >
-                删除课程
+                删除题库
               </Button>
             )}
           </div>

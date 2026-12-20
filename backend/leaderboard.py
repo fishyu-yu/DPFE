@@ -138,18 +138,23 @@ def tick(c, data):
 
 
 def entries(c, user):
+    # Number guest rows by score, never by username or a persistent user identifier.
+    rows = c.execute(
+        """
+            SELECT p.id,p.name,json_array_length(s.seen),s.attempts,s.correct,s.elapsed/1000
+            FROM practice s JOIN people p ON p.id=s.user
+            WHERE p.password IS NOT NULL AND p.disabled=0 AND (s.attempts>0 OR s.elapsed>=1000)
+            ORDER BY CASE WHEN ? THEN p.name END, 3 DESC, 4 DESC, 5 DESC, 6 DESC""",
+        (user is not None,),
+    )
     return [
         dict(
-            name=name,
-            me=uid == user,
+            name=name if user is not None else f"匿名同学 {i:02d}",
+            me=user is not None and uid == user,
             questions=questions,
             attempts=attempts,
             correct=correct,
             seconds=seconds,
         )
-        for uid, name, questions, attempts, correct, seconds in c.execute("""
-            SELECT p.id,p.name,json_array_length(s.seen),s.attempts,s.correct,s.elapsed/1000
-            FROM practice s JOIN people p ON p.id=s.user
-            WHERE p.password IS NOT NULL AND p.disabled=0 AND (s.attempts>0 OR s.elapsed>=1000)
-            ORDER BY p.name""")
+        for i, (uid, name, questions, attempts, correct, seconds) in enumerate(rows, 1)
     ]

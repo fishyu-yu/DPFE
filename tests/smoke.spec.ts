@@ -73,7 +73,7 @@ test("375px: resume, grade, ask, save notes and review", async ({
 test("paste import, matching, quiz and share", async ({ page: p }) => {
   await demo(p);
   await p.goto("/");
-  await btn(p, "课程").click();
+  await btn(p, "题库").click();
   await btn(p, "导入题库").click();
   await fits(p);
   await p.getByPlaceholder("例如：线性代数").fill("期末练习");
@@ -239,8 +239,8 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
   } finally {
     await peer.close();
   }
-  await btn(p, "导入课程").click();
-  const title = "课程_" + username;
+  await btn(p, "导入题库").click();
+  const title = "题库_" + username;
   await p.getByPlaceholder("例如：线性代数").fill(title);
   await p.locator("textarea").fill("1. 【判断题】测试导入\n答案：正确");
   await btn(p, "识别题目").click();
@@ -270,11 +270,18 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
   p.once("dialog", (dialog) => dialog.accept());
   await btn(p, "清除配置").click();
   await expect(btn(p, "发送测试邮件")).toBeDisabled();
+  await p.getByLabel("允许访客使用站点 AI").check();
+  await p.locator("[name=guest_quota]").fill("25");
   await p.locator("[name=quota]").fill("17");
   await btn(p, "保存站点设置").click();
   await expect(p.getByText("站点规则已保存")).toBeVisible();
   await p.reload();
   await expect(p.locator("[name=quota]")).toHaveValue("17");
+  await expect(p.getByLabel("允许访客使用站点 AI")).toBeChecked();
+  await expect(p.locator("[name=guest_quota]")).toHaveValue("25");
+  await p.getByLabel("允许访客使用站点 AI").uncheck();
+  await btn(p, "保存站点设置").click();
+  await expect(p.getByText("站点规则已保存")).toBeVisible();
   await fits(p);
   await btn(p, "备份恢复").click();
   await btn(p, "创建加密备份").click();

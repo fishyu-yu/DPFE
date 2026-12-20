@@ -28,6 +28,8 @@ type AdminData = {
   registration: boolean;
   quota: number;
   shared_ai: boolean;
+  guest_ai: boolean;
+  guest_quota: number;
   users: Member[];
   courses: Shared[];
 };
@@ -72,7 +74,7 @@ function Banks({
     if (
       !confirm(
         rotate
-          ? "撤销现有成员的共享权限并更换分享码？课程也将从广场下架。"
+          ? "撤销现有成员的共享权限并更换分享码？题库也将从广场下架。"
           : `${verb}「${c.name}」？${!c.disabled ? "不删除原题和个人记录。" : ""}`,
       )
     )
@@ -118,7 +120,7 @@ function Banks({
       <input
         type="search"
         aria-label="搜索题库"
-        placeholder="搜索课程或创建者"
+        placeholder="搜索题库或创建者"
         value={query}
         onChange={(e) => Q(e.target.value)}
       />
@@ -180,7 +182,7 @@ function Banks({
           </div>
         </div>
       ))}
-      {!entries.length && <Empty>没有匹配的课程。</Empty>}
+      {!entries.length && <Empty>没有匹配的题库。</Empty>}
     </section>
   );
 }
@@ -212,6 +214,8 @@ function Policy({
             registration: f.has("registration"),
             quota: Number(f.get("quota")),
             shared_ai: f.has("shared_ai"),
+            guest_ai: f.has("guest_ai"),
+            guest_quota: Number(f.get("guest_quota")),
           });
           await reload();
           notify("站点规则已保存");
@@ -252,6 +256,26 @@ function Policy({
         />
         <small>包括个人接口，填 0 暂停调用。额度按北京时间 0 点更新。</small>
       </label>
+      <label className="row">
+        <input name="guest_ai" type="checkbox" defaultChecked={data.guest_ai} />
+        允许访客使用站点 AI
+      </label>
+      <small>
+        访客和未配置个人接口的体验账号可以提问和补充解析，会消耗全局 AI
+        的额度。上方每人上限为 0 时，所有 AI 调用都会暂停。
+      </small>
+      <label>
+        全站访客每日共享请求上限
+        <input
+          name="guest_quota"
+          type="number"
+          required
+          min={0}
+          max={10000}
+          defaultValue={data.guest_quota}
+        />
+        <small>所有访客共用，填 0 暂停访客调用。北京时间 0 点重置。</small>
+      </label>
       <Button disabled={busy}>保存站点设置</Button>
     </form>
   );
@@ -276,7 +300,7 @@ export default function Admin({ tab = "overview" }: { tab?: string }) {
         <h1>管理后台</h1>
         <Button onClick={() => go("catalog")}>
           <Plus />
-          导入课程
+          导入题库
         </Button>
       </div>
       <Tabs

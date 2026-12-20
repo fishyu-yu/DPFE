@@ -54,7 +54,7 @@ class StudyRoom:
             """SELECT p.id,p.name,
                 CASE WHEN b.owner=? OR (m.course IS NULL AND (b.visible OR EXISTS
                   (SELECT 1 FROM joined WHERE course=b.id AND user=?)))
-                  THEN json_extract(b.body,'$.name') ELSE '私密课程' END
+                  THEN json_extract(b.body,'$.name') ELSE '私密题库' END
                FROM json_each(?) a
                JOIN sessions s ON s.token=json_extract(a.value,'$[0]')
                JOIN people p ON p.id=s.user

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ThemeMode } from "./main";
 import { PasswordChange } from "./members";
 import { useForm } from "react-hook-form";
 import {
@@ -22,8 +23,6 @@ import {
   BookOpen,
   Share2,
   ChevronRight,
-  Sun,
-  Moon,
 } from "lucide-react";
 import {
   api,
@@ -52,7 +51,7 @@ export function Setup({ id, exam = false }: { id: string; exam?: boolean }) {
   if (!c)
     return (
       <Empty>
-        请先加入课程。<Button onClick={() => go("courses")}>我的课程</Button>
+        请先加入题库。<Button onClick={() => go("courses")}>我的题库</Button>
       </Empty>
     );
   return (
@@ -60,7 +59,7 @@ export function Setup({ id, exam = false }: { id: string; exam?: boolean }) {
       <div className="pageHead">
         <h1>{exam ? "模拟考试" : "练习设置"}</h1>
         <select
-          aria-label="选择课程"
+          aria-label="选择题库"
           value={c.id}
           onChange={(e) => W(e.target.value)}
         >
@@ -327,23 +326,21 @@ export function Review({ page }: { page: string }) {
   );
 }
 export function Stats() {
-  const { courses, state: s, guest } = useHome();
+  const { courses, state: s } = useHome();
   return (
     <>
       <div className="sectionHead">
         <h1>学习统计</h1>
-        {!guest && (
-          <RouteButton path="leaderboard">
-            <Trophy />
-            排行榜
-          </RouteButton>
-        )}
+        <RouteButton path="leaderboard">
+          <Trophy />
+          排行榜
+        </RouteButton>
       </div>
       <section className="spaced">
         <h2>近 7 天刷题数</h2>
         <TrendBlock />
       </section>
-      <h2>课程掌握情况</h2>
+      <h2>题库掌握情况</h2>
       <p className="muted my-3">
         掌握率按已答题目最近一次的结果统计，首次正确率保留最初的作答结果。
       </p>
@@ -376,13 +373,7 @@ export function Stats() {
     </>
   );
 }
-export function Settings({
-  dark,
-  toggle,
-}: {
-  dark: boolean;
-  toggle: () => void;
-}) {
+export function Settings({ mode }: { mode: ThemeMode }) {
   const { guest, local, canDemo, name, ai, admin, state: s } = useHome(),
     [key, K] = useState(""),
     [model, M] = useState(ai.model),
@@ -434,13 +425,18 @@ export function Settings({
             清除浏览器数据会删除本机记录。登录或注册后，本机练习会自动合并到该账号。
           </p>
         )}
-        <div className="listRow">
-          深色模式
-          <Button variant="outline" onClick={toggle}>
-            {dark ? <Moon /> : <Sun />}
-            {dark ? "已开启" : "已关闭"}
-          </Button>
-        </div>
+        <label className="listRow">
+          外观
+          <select
+            style={{ width: "auto" }}
+            value={mode}
+            onChange={(e) => window.studyTheme.set(e.target.value as ThemeMode)}
+          >
+            <option value="system">跟随系统</option>
+            <option value="light">浅色</option>
+            <option value="dark">深色</option>
+          </select>
+        </label>
         {!guest && (
           <div className="listRow">
             <div>
@@ -484,13 +480,11 @@ export function Settings({
             <ChartNoAxesCombined />
             学习统计
           </RouteButton>
-          {!guest && (
-            <RouteButton path="leaderboard">
-              <Trophy />
-              排行榜
-            </RouteButton>
-          )}
-          {!local && (
+          <RouteButton path="leaderboard">
+            <Trophy />
+            排行榜
+          </RouteButton>
+          {(!local || ai.ready) && (
             <RouteButton path="tutor">
               <MessageCircle />问 AI
             </RouteButton>
@@ -541,7 +535,7 @@ export function Settings({
           <Button
             variant="outline"
             onClick={async () => {
-              if (!confirm("退出后将无法找回体验账号的自建课程，确定退出？"))
+              if (!confirm("退出后将无法找回体验账号的自建题库，确定退出？"))
                 return;
               await flush();
               await api("auth/logout", {});
@@ -551,6 +545,12 @@ export function Settings({
           >
             退出体验账号
           </Button>
+        )}
+        {guest && ai.shared && (
+          <p className="muted">
+            访客共用站点 AI，每天最多 {ai.limit}{" "}
+            次。提问时会将题目、草稿和近期对话发送给站点配置的 AI 服务。
+          </p>
         )}
         {!local && (
           <section className="spaced">
@@ -621,7 +621,7 @@ export function Settings({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={!ai.ready || busy}
+                  disabled={!ai.ready || (guest && ai.shared) || busy}
                   onClick={() => config("test")}
                 >
                   测试已存连接
@@ -833,7 +833,7 @@ export function Login({
             <small>本机游客练习将自动合并到此账号，保留较快的进度。</small>
           ) : (
             guest &&
-            reg && <small>注册后保留自建课程，清空体验数据和练习记录。</small>
+            reg && <small>注册后保留自建题库，清空体验数据和练习记录。</small>
           )}
           <Button disabled={busy || sending}>
             {reg ? "注册并开始" : "登录"}
