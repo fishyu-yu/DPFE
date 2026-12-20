@@ -215,6 +215,25 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(self.restore(self.changed(data, sql)).status_code, 400)
         self.assertEqual(len(self.admin.get(URL).json()), 1)
 
+    def test_restore_pre_leaderboard_snapshot(self):
+        with self.site.db() as c:
+            c.execute(
+                """UPDATE people SET state='{"days":{"2026-01-01":{"n":3,"right":2}}}' WHERE name='member'"""
+            )
+        legacy = self.changed(self.download(self.create()), "DROP TABLE practice")
+        with self.site.db() as c:
+            c.execute("INSERT INTO practice(user, attempts) VALUES('stale',42)")
+        self.restore(legacy).raise_for_status()
+        self.login()
+        board = self.admin.get("/api/leaderboard").json()
+        self.assertEqual(len(board), 1)
+        self.assertEqual(board[0]["attempts"], 3)
+        self.assertEqual(board[0]["correct"], 2)
+        with self.site.db() as c:
+            self.assertEqual(
+                c.execute("SELECT count(*) FROM practice").fetchone()[0], 1
+            )
+
     def test_multiframe_size_and_rollback(self):
         with self.site.db() as c:
             c.execute(

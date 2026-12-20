@@ -1,0 +1,204 @@
+.headerIdentity,
+.studyCount,
+.studyRoster li,
+.studyRoster li span {
+  display: flex;
+  align-items: center;
+}
+.headerIdentity {
+  min-width: 0;
+  gap: 14px;
+  margin-right: 6px;
+}
+.studyCount {
+  flex: none;
+  gap: 6px;
+  min-height: 34px;
+  font-size: 13px;
+  border-radius: 8px;
+  padding-inline: 8px;
+  white-space: nowrap;
+  color: var(--sub);
+}
+.studyDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sub);
+}
+.studyDot[data-active="true"] {
+  background: var(--teal);
+}
+.studyCount[data-state="open"],
+.settingsBlock [role="switch"][aria-checked="true"] {
+  background: var(--active);
+  color: var(--teal);
+  border-color: var(--teal);
+}
+.studyRoster {
+  width: min(310px, calc(100vw - 24px));
+  max-height: min(420px, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 6px 24px #0001;
+  z-index: 30;
+  font-size: 14px;
+}
+.studyRoster li {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  justify-content: space-between;
+  gap: 14px;
+}
+.studyRoster li:last-child {
+  padding-bottom: 2px;
+}
+.studyRoster li span {
+  color: var(--sub);
+  gap: 6px;
+  max-width: 60%;
+  font-size: 13px;
+}
+.studyRoster svg,
+.roomToggle svg:first-child {
+  color: var(--teal);
+  flex: none;
+}
+.quizMain:has(.studyChat) {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - env(safe-area-inset-top));
+}
+.studyChat {
+  margin: auto 0 12px auto;
+  padding-top: 8px;
+  width: min(100%, clamp(230px, 43%, 320px));
+  font-size: 13px;
+}
+.studyChat + .quizActions {
+  margin-top: 0;
+}
+.roomToggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  margin-left: auto;
+  color: var(--sub);
+}
+.roomToggle[aria-expanded="false"] svg:last-child {
+  transform: rotate(180deg);
+}
+.studyChat:has(.roomLog) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 150px;
+  min-height: 150px;
+  max-height: 210px;
+}
+.roomLog {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.roomLines {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 4px 2px 8px;
+  overflow-wrap: anywhere;
+}
+.roomLines small {
+  text-align: right;
+}
+.chatLine bdi:first-child {
+  color: var(--teal);
+  font-weight: 600;
+}
+.chatLine {
+  transition:
+    opacity var(--motion-fast) linear,
+    transform var(--motion-fade) var(--ease-out);
+}
+@starting-style {
+  .chatLine {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.studyChat form {
+  scroll-margin-bottom: calc(88px + env(safe-area-inset-bottom));
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  padding-left: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.studyChat form:focus-within {
+  border-color: var(--teal);
+}
+.studyChat input:not([type="checkbox"], [type="file"]) {
+  font-size: 14px;
+  border: none;
+  background: none;
+  outline: none;
+  padding: 0;
+  min-height: 38px;
+}
+.studyChat form button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  color: var(--teal);
+}
+.studyChat form button:disabled {
+  color: var(--sub);
+  opacity: 0.65;
+}
+@media (pointer: coarse) {
+  .studyChat input:not([type="checkbox"], [type="file"]) {
+    font-size: 16px;
+  }
+}
+@media (max-width: 767px) {
+  .headerIdentity {
+    gap: 6px;
+  }
+  .headerIdentity .studyCount {
+    padding-inline: 5px;
+    min-height: 40px;
+  }
+  .headerIdentity .brand.mobileOnly {
+    max-width: 100%;
+  }
+  header .headerRight {
+    flex: none;
+  }
+}
+@media (max-width: 374px) {
+  .headerIdentity .studyCount {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .headerIdentity .brand {
+    font-size: 17px;
+    gap: 5px;
+  }
+  header .headerRight {
+    gap: 0;
+  }
+}

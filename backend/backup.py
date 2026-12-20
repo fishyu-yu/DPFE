@@ -199,7 +199,9 @@ def _check_candidate(c, path):
         c.execute("PRAGMA trusted_schema=OFF")
         c.execute("ATTACH DATABASE ? AS incoming", (str(path),))
         live = _schema(c, "main")
-        if _schema(c, "incoming") != live:
+        incoming = _schema(c, "incoming")
+        # Snapshots immediately preceding the leaderboard have no practice table.
+        if incoming != live and incoming != [r for r in live if r[2] != "practice"]:
             _invalid()
         _validate(c, "incoming")
         return [
@@ -215,11 +217,20 @@ def _replace(c, tables):
     # Only copy data, never execute DDL from an uploaded database. Sessions are
     # deliberately discarded on BOTH sides, even for a valid old snapshot.
     c.execute("PRAGMA defer_foreign_keys=ON")
+    legacy = not c.execute(
+        "SELECT 1 FROM incoming.sqlite_schema WHERE type='table' AND name='practice'"
+    ).fetchone()
     for name in tables:
         table = '"' + name.replace('"', '""') + '"'
         c.execute(f"DELETE FROM main.{table}")
+        if legacy and name == "practice":
+            continue
         if name not in {"sessions", "registration_codes", "mail_requests"}:
             c.execute(f"INSERT INTO main.{table} SELECT * FROM incoming.{table}")
+    if legacy:
+        from . import leaderboard
+
+        leaderboard.initialize(c)
     _validate(c, "main")
 
 

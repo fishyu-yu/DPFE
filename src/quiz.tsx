@@ -29,6 +29,8 @@ import {
   type Result,
 } from "./store";
 import { Chat, Rich } from "./tutor";
+import { usePracticeClock } from "./practiceClock";
+import { StudyChat } from "./studyRoom";
 import {
   useFull,
   Wait,
@@ -111,11 +113,12 @@ export default function Quiz({ id }: { id: string }) {
   return <Player c={c} r={r} key={r.time} />;
 }
 function Player({ c, r }: { c: Full; r: Run }) {
-  const { state: s, ai, local } = useHome(),
+  const { state: s, ai, local, guest, user } = useHome(),
     [panel, P] = useState(""),
     [chat, C] = useState(false),
     [view, V] = useState(false),
     [busy, B] = useState(false);
+  usePracticeClock(guest || r.finished ? undefined : user, c.id);
   const lookup = new Map(
     c.questions.map((q) => {
       const cached = s.extra[q.id];
@@ -242,7 +245,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
         r.finished ||
         e.metaKey ||
         e.ctrlKey ||
-        (e.target as HTMLElement).closest?.(".codeLab, [contenteditable]") ||
+        (e.target as HTMLElement).closest?.(
+          ".codeLab, .studyChat, [contenteditable]",
+        ) ||
         ["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName)
       )
         return;
@@ -557,6 +562,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
               </Button>
             )}
           </div>
+        )}
+        {!guest && s.danmaku && !exam && !r.finished && (
+          <StudyChat user={user} />
         )}
         <div className="quizActions">
           <Button

@@ -18,7 +18,17 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import FastAPI, HTTPException, Request, Response, Depends, UploadFile
 from fastapi.responses import StreamingResponse, RedirectResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
-from . import members, site_settings, audit, backup, mail, updates, guest
+from . import (
+    members,
+    site_settings,
+    audit,
+    backup,
+    mail,
+    updates,
+    guest,
+    leaderboard,
+    study_room,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -96,6 +106,7 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS deleted_samples(id TEXT PRIMARY KEY);
     """)
     initialize(c)
+    leaderboard.initialize(c)
     seed(c)
 
 
@@ -147,7 +158,7 @@ async def protection(req, call):
         elif (
             not action
             and req.method != "GET"
-            and not route.startswith(("/api/ai/", "/api/state"))
+            and not route.startswith(("/api/ai/", "/api/state", "/api/study/"))
         ):
             action = "admin.change" if route.startswith("/api/admin") else "update"
         if action:
@@ -497,7 +508,64 @@ def store(body: dict, u=Depends(auth)):
             (state, u["id"], body["version"]),
         )
         check(result.rowcount, "另一台设备已更新进度，请刷新后继续", 409)
+        if u["password"]:
+            check(body["version"] == u["version"], "进度已更新，请刷新", 409)
+            leaderboard.record(c, u["id"], load(u["state"]), body["state"])
     return body["version"] + 1
+
+
+room = study_room.StudyRoom()
+
+
+def member(u=Depends(auth)):
+    check(u["password"], "请先登录正式账号", 403)
+    return u
+
+
+@app.post("/api/state/practice")
+def practice_time(data: leaderboard.Tick, req: Request, u=Depends(member)):
+    check(data.user == u["id"], "账号已变更，请刷新", 409)
+    with db() as c:
+        if data.course:
+            accessible(c, u["id"], data.course)
+        leaderboard.tick(c, data)
+    if data.tab:
+        room.heartbeat(token(req), data.tab, data.course)
+    return True
+
+
+@app.get("/api/study/online")
+def online(u=Depends(member)):
+    with db() as c:
+        return room.online(c, u["id"])
+
+
+def chat_member(u=Depends(member)):
+    check(
+        leaderboard.mapping(load(u["state"])).get("danmaku") is True,
+        "请先在设置中开启聊天弹幕",
+        403,
+    )
+    return u
+
+
+@app.get("/api/study/messages")
+def messages(after: int | None = None, u=Depends(chat_member)):
+    with db() as c:
+        return room.read(c, after)
+
+
+@app.post("/api/study/messages")
+def send_message(data: study_room.Message, u=Depends(chat_member)):
+    check(data.user == u["id"], "账号已变更，请刷新", 409)
+    mid, text = room.post(u["id"], data.text)
+    return dict(id=mid, text=text, name=u["name"])
+
+
+@app.get("/api/leaderboard")
+def rankings(u=Depends(member)):
+    with db() as c:
+        return leaderboard.entries(c, u["id"])
 
 
 @app.get("/api/public/course/{cid}")
@@ -535,6 +603,8 @@ def sync_guest(data: guest.Progress, u=Depends(auth)):
         encoded = dump(state)
         check(len(encoded) < 4_000_000, "个人记录过多，请清理对话")
         if encoded != row["state"]:
+            # Mark this account as tracked even if it has only imported guest work.
+            leaderboard.ensure(c, u["id"])
             c.execute(
                 "UPDATE people SET state=?,version=version+1 WHERE id=?",
                 (encoded, u["id"]),
