@@ -256,3 +256,98 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
   await expect(p.getByText("审计日志", { exact: true })).toBeVisible();
   await fits(p);
 });
+
+async function lab(p: Page, text: string) {
+  await p.goto("/#/import");
+  await p.getByPlaceholder("例如：线性代数").fill("Java 运行测试");
+  await p.locator("textarea").fill(text);
+  await btn(p, "识别题目").click();
+  await btn(p, "保存题库").click();
+  await expect(p).toHaveURL(/#\/setup\//);
+}
+async function enterCode(p: Page, code: string) {
+  const editor = p.getByRole("textbox", { name: "代码编辑器" });
+  await editor.click();
+  await p.keyboard.press("Control+a");
+  await p.keyboard.insertText(code);
+  await p.keyboard.press("Control+Enter");
+}
+test("Java Web: compile, correct, persist and submit JSP alongside written questions", async ({
+  page: p,
+}) => {
+  test.setTimeout(90000);
+  await lab(
+    p,
+    '编程题\n编写 JSP，输出字符串“hi”。\n[提示] 参考程序如下\n<% out.print("hi"); %>\n问答题\n1、简述作用？\n1）第一点\n2）第二点',
+  );
+  await btn(p, "开始练习 · 2 题").click();
+  const consoleBox = p.locator(".labConsole");
+  await enterCode(p, '<% out.print("hi") %>');
+  await expect(consoleBox).toContainText("第 1 行", { timeout: 25000 });
+  await enterCode(p, "<% out.print(3); %>");
+  await expect(consoleBox).toContainText("输出不匹配", { timeout: 25000 });
+  await enterCode(p, '<h2><%= "h" + "i" %></h2>');
+  await expect(consoleBox).toContainText("输出匹配", { timeout: 25000 });
+  await fits(p);
+  await p.keyboard.press("ArrowLeft");
+  await expect(p.locator(".quizMeta")).toContainText("1 / 2");
+  await p.keyboard.insertText(" ");
+  await expect(consoleBox).not.toContainText("输出匹配");
+  await p.keyboard.press("Control+z");
+  await p.keyboard.press("Control+Enter");
+  await expect(consoleBox).toContainText("输出匹配", { timeout: 25000 });
+  await btn(p, "提交结果").click();
+  await expect(p.locator(".feedback")).toContainText("答对了");
+  await expect(p.locator(".cm-content")).toHaveAttribute(
+    "contenteditable",
+    "false",
+  );
+  await btn(p, "下一题").click();
+  await expect(p.locator(".stem")).not.toContainText("第一点");
+  await p.getByLabel("作答").fill("我的回答");
+  await btn(p, "查看答案").click();
+  await expect(p.locator(".feedback")).toContainText("第二点");
+  await btn(p, "掌握了").click();
+  await btn(p, "上一题").click();
+  await expect(consoleBox).toContainText("<h2>hi</h2>");
+});
+
+test("Java stdin: exam hides the verdict and scores the last compiled draft", async ({
+  page: p,
+}) => {
+  test.setTimeout(45000);
+  await lab(p, "编程题\n1. 读整数加一\n标准输入：20\n预期输出：21");
+  await btn(p, "模拟考试").click();
+  await p.getByRole("button", { name: /开始考试/ }).click();
+  await enterCode(p, "System.out.println(new Scanner(System.in).nextInt()+1);");
+  await expect(p.locator(".labConsole")).toContainText("运行完成", {
+    timeout: 25000,
+  });
+  await expect(p.locator(".labConsole")).not.toContainText("匹配");
+  await expect(p.locator(".labConsole")).not.toContainText("预期输出");
+  await p.locator(".quizBar").getByRole("button", { name: "交卷" }).click();
+  await btn(p, "确认交卷").click();
+  await expect(p.locator(".results")).toContainText("答对 1 题");
+  await expect(p.locator(".score b")).toHaveText("5");
+});
+
+test("Servlet: execute a GET request and compare the page, not the source", async ({
+  page: p,
+}) => {
+  test.setTimeout(45000);
+  await lab(
+    p,
+    '编程题\n1. 编写 Servlet 的 doGet()，输出字符串“编译成功”。\n[提示] 参考程序如下\nout.print("编译成功");',
+  );
+  await btn(p, "开始练习 · 1 题").click();
+  await enterCode(
+    p,
+    '@Override protected void doGet(HttpServletRequest req, HttpServletResponse res) throws IOException { res.getWriter().println("<b>编译"+"成功</b>"); }',
+  );
+  await expect(p.locator(".labConsole")).toContainText("输出匹配", {
+    timeout: 25000,
+  });
+  await expect(p.locator(".labConsole b")).toHaveCount(0);
+  await btn(p, "提交结果").click();
+  await expect(p.locator(".feedback")).toContainText("答对了");
+});

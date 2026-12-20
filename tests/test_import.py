@@ -1,3 +1,5 @@
+import io
+import zipfile
 import json
 import os
 import tempfile
@@ -150,6 +152,62 @@ class ImportTests(unittest.TestCase):
         self.assertEqual([q["answer"] for q in qs], ["AC", "B", "A"])
         qs = parse("在类中定义的【      】用于描述行为。")
         self.assertEqual(qs[0]["kind"], "填空题")
+
+    def test_docx_web_questions_keep_markup_and_separate_solutions(self):
+        doc = io.BytesIO()
+        with zipfile.ZipFile(doc, "w") as z:
+            z.writestr(
+                "word/document.xml",
+                """<w:document xmlns:w="urn:word"><w:body>
+            <w:p><w:t>选择题</w:t></w:p><w:p><w:t>1. 选出对象。</w:t></w:p>
+            <w:p><w:pPr><w:numPr/></w:pPr><w:t>page</w:t><w:tab/><w:t>B. request</w:t><w:tab/><w:t>C. session</w:t><w:tab/><w:t>D. application</w:t></w:p>
+            <w:p><w:t>问答题</w:t></w:p><w:p><w:t>1、简述区别？</w:t></w:p>
+            <w:p><w:t>1) 要点甲</w:t><w:br/><w:t>2）要点乙</w:t></w:p>
+            <w:p><w:t>2、请编写 XML</w:t></w:p><w:p><w:t>&lt;?xml version="1.0"?&gt;</w:t></w:p>
+            <w:p><w:t>三、编程题</w:t></w:p><w:p><w:t>编写 JSP</w:t></w:p>
+            <w:p><w:t>[提示] 参考程序如下</w:t></w:p><w:p><w:t>&lt;% out.print(2); %&gt;</w:t></w:p>
+            <w:p><w:t>2．插入数据库</w:t></w:p>
+            <w:tbl><w:tr><w:tc><w:p><w:t>100</w:t></w:p></w:tc><w:tc><w:p><w:t>测试</w:t></w:p></w:tc></w:tr></w:tbl>
+            <w:p><w:t>[提示]</w:t></w:p><w:p><w:t>try {}</w:t></w:p>
+            </w:body></w:document>""",
+            )
+        r = self.upload("review.docx", doc.getvalue())
+        self.assertEqual(r.status_code, 200)
+        choice, brief, xml, jsp, db = r.json()
+        self.assertEqual(
+            choice["options"], ["page", "request", "session", "application"]
+        )
+        self.assertEqual(brief["kind"], "简答题")
+        self.assertEqual(brief["answer"], "1) 要点甲\n2）要点乙")
+        self.assertTrue(xml["answer"].startswith("<?xml"))
+        self.assertEqual(
+            (jsp["kind"], jsp["stem"], jsp["answer"]),
+            ("编程题", "编写 JSP", "<% out.print(2); %>"),
+        )
+        self.assertIn("100\t测试", db["stem"])
+        self.assertEqual(db["answer"], "try {}")
+
+    def test_web_config_is_not_an_answer_and_examples_roundtrip(self):
+        qs = parse(
+            "问答题\n1、作用？\n1. 甲\n2. 乙\n2、定义？\n答：略\n"
+            "编程题\n1、编写 Servlet\nweb.xml文件配置如下：\n<servlet/>\nDemo类如下：\nclass Demo {}\n"
+            "2、实现跳转\n3、实现代码如下：\nresponse.sendRedirect(path);\n"
+            "3、输出和\n标准输入：5 6\n预期输出：11\n答案：System.out.print(5+6);"
+        )
+        self.assertEqual(len(qs), 5)
+        self.assertEqual(qs[0]["answer"], "1. 甲\n2. 乙")
+        self.assertEqual(qs[1]["answer"], "略")
+        self.assertIn("<servlet/>", qs[2]["stem"])
+        self.assertEqual(qs[2]["answer"], "class Demo {}")
+        self.assertEqual(qs[3]["answer"], "response.sendRedirect(path);")
+        saved = self.c.post(
+            "/api/course/new", json={"name": "testing", "questions": qs}
+        ).json()
+        q = self.c.get("/api/course/" + saved).json()["questions"][-1]
+        self.assertEqual(
+            (q["stem"], q["stdin"], q["expected"]), ("输出和", "5 6", "11")
+        )
+        self.assertEqual(Question(kind="问答", stem="定义？").kind, "简答题")
 
     def test_missing_options_is_explained(self):
         with self.assertRaisesRegex(InvalidQuestions, "AI 识别"):

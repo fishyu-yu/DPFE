@@ -157,6 +157,11 @@ async def protection(req, call):
     r.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
     )
+    # TeaVM generates JS bindings inside its dedicated worker, never in the page.
+    if req.url.path == "/java-lab/worker-java.js":
+        r.headers["Content-Security-Policy"] = (
+            "default-src 'none'; script-src 'unsafe-eval'; connect-src 'self'; frame-ancestors 'none'"
+        )
     if req.url.path.startswith("/api/"):
         r.headers["Cache-Control"] = "no-store"
     return r
@@ -678,7 +683,8 @@ async def ai(action: str, body: dict, u=Depends(auth)):
             "explanation（详细解析，抄录并整理材料中的推导步骤）、"
             "source（选项和答案均来自材料填「题库原答」；材料未列出选项、由你根据题干与解析补全选项时填「AI 生成」）。"
             "仅抄录已有答案与解析，缺失留空，不得编造；文末答案按题号匹配。"
-            "材料按部分标题（如「单项选择题」「多项选择题」「三、判断题」「四、填空题」「六、程序题」）组织时，按所在部分确定 kind（程序题归为编程题）；"
+            "材料按部分标题（如「单项选择题」「多项选择题」「三、判断题」「四、填空题」「六、程序题」）组织时，按所在部分确定 kind（程序题归为编程题，问答题归为简答题）；"
+            "问答题的分点回答、XML 示例以及编程题的[提示]参考代码归入 answer，不拆为新题。保留题干中的表单、表格、配置，代码原样保留换行。仅在明确给出时用 stdin、expected 字符串保存标准输入、预期输出。"
             "即使材料没有列出答案，也要提取全部题目，缺少答案时 answer 留空，不得跳过。"
             "若选择题只有题干、答案字母和解析而没有印出选项，请根据解析补全 4 个合理选项，使 answer 指向正确选项。"
             "公式用 $...$ 或 $$...$$ 排版。材料可能是长文档的一个片段，只提取片段中出现的题目。"
@@ -714,7 +720,7 @@ async def ai(action: str, body: dict, u=Depends(auth)):
             q = Question(**body["q"])
             if not body.get("submitted"):
                 sys += "尚未提交，只给提示或引导式问题，绝不能报出答案或选项。"
-                q.answer = q.explanation = q.pitfall = ""
+                q.answer = q.expected = q.explanation = q.pitfall = ""
             sys += (
                 "\n当前题目："
                 + dump(q.model_dump())

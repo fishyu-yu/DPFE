@@ -1158,6 +1158,12 @@ main > .loadingRegion {
   border: 1px solid var(--line);
   padding: 6px;
 }
+.literalStem {
+  white-space: pre-wrap;
+  tab-size: 10;
+  font-size: 17px;
+  line-height: 1.75;
+}
 .code {
   font-family: monospace;
 }

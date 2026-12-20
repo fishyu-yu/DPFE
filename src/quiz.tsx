@@ -38,6 +38,8 @@ import {
   LoadingRegion,
   LoadingLine,
 } from "./common";
+import { modeFor, target, checkOutput } from "./program";
+const CodeLab = lazy(() => import("./codeLab"));
 const Notes = lazy(() => import("./notes"));
 const abc = "ABCDEFGH";
 function normFill(v: string) {
@@ -57,7 +59,8 @@ function normFill(v: string) {
     .replace(/[\s\u3000]+/g, "")
     .replace(/[。．]+$/g, "");
 }
-function grade(q: Q, draft: string) {
+function grade(q: Q, draft: string, output?: string) {
+  if (q.kind === "编程题") return checkOutput(q, output);
   if (!q.answer) return undefined;
   if (q.options.length) return q.answer === draft;
   if (q.kind === "填空题") {
@@ -118,6 +121,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
       const cached = s.extra[q.id];
       const use =
         cached?.stem === q.stem &&
+        cached.kind === q.kind &&
+        cached.stdin === q.stdin &&
+        cached.expected === q.expected &&
         JSON.stringify(cached.options) === JSON.stringify(q.options) &&
         (!q.answer || q.answer === cached.answer) &&
         !q.explanation;
@@ -131,6 +137,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
             }
           : !q.answer &&
               cached?.stem === q.stem &&
+              cached.kind === q.kind &&
+              cached.stdin === q.stdin &&
+              cached.expected === q.expected &&
               JSON.stringify(cached.options) === JSON.stringify(q.options)
             ? { ...q, ...cached }
             : q,
@@ -141,6 +150,8 @@ function Player({ c, r }: { c: Full; r: Run }) {
     q = qs[r.pos],
     id = q.id,
     a = r.res[id] || { draft: "" },
+    mode = q.kind === "编程题" ? modeFor(q) : undefined,
+    auto = mode && target(q),
     last = r.pos === qs.length - 1,
     exam = !!r.end && !r.finished,
     back = r.mode === "背题",
@@ -161,7 +172,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     P("");
     window.scrollTo(0, 0);
   }
-  function submit(draft: string, ok = grade(q, draft)) {
+  function submit(draft: string, ok = grade(q, draft, a.output)) {
     if (exam || a.done || r.finished) return;
     put(
       { done: ok !== undefined, draft, shown: true, ok },
@@ -194,7 +205,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
         weight = r.points?.[item.kind] || 1;
       total += weight;
       if (exam) {
-        const ok = x.draft.trim() ? grade(item, x.draft) : false;
+        const ok = x.draft.trim() ? grade(item, x.draft, x.output) : false;
         res[item.id] = { ...x, done: true, shown: true, ok };
         if (ok !== undefined) records.push([item.id, ok]);
         if (ok) score += weight;
@@ -231,6 +242,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
         r.finished ||
         e.metaKey ||
         e.ctrlKey ||
+        (e.target as HTMLElement).closest?.(".codeLab, [contenteditable]") ||
         ["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName)
       )
         return;
@@ -378,7 +390,11 @@ function Player({ c, r }: { c: Full; r: Run }) {
         </div>
         <Line n={r.pos + 1} total={qs.length} />
         <div className="stem">
-          <Rich text={q.stem} />
+          {q.kind === "编程题" || /<[%!?/A-Za-z][^>]*>/.test(q.stem) ? (
+            <div className="literalStem">{q.stem}</div>
+          ) : (
+            <Rich text={q.stem} />
+          )}
         </div>
         {q.options.length ? (
           <div className="options">
@@ -398,12 +414,24 @@ function Player({ c, r }: { c: Full; r: Run }) {
                   onClick={() => choose(i)}
                 >
                   <span>{v}</span>
-                  <Rich text={o} />
+                  {/<[^>]+>|\$\{/.test(o) ? <div>{o}</div> : <Rich text={o} />}
                   {right ? <Check /> : wrong ? <X /> : null}
                 </button>
               );
             })}
           </div>
+        ) : mode && !back ? (
+          <LoadingRegion>
+            <CodeLab
+              key={`${id}-${!!show}`}
+              q={q}
+              mode={mode}
+              answer={r.res[id] ?? {}}
+              locked={!!show}
+              exam={exam}
+              save={put}
+            />
+          </LoadingRegion>
         ) : (
           !back && (
             <textarea
@@ -470,9 +498,22 @@ function Player({ c, r }: { c: Full; r: Run }) {
                 {q.source === "AI 生成" ? " · 请核对" : ""}
               </small>
             </div>
-            {q.answer ? (
+            {auto && (
+              <div className="rich">
+                预期输出<pre>{auto}</pre>
+              </div>
+            )}
+            {q.answer &&
+            !q.answer.startsWith("```") &&
+            (q.kind === "编程题" ||
+              /<[^>]+>/.test(q.answer) ||
+              (q.kind === "简答题" && q.chapter.includes("问答题"))) ? (
+              <div className="rich">
+                <pre>{q.answer}</pre>
+              </div>
+            ) : q.answer ? (
               <Rich text={(q.options.length ? "正确答案：" : "") + q.answer} />
-            ) : (
+            ) : auto ? null : (
               <p>暂无参考答案，可先自行判断。</p>
             )}
             {!a.done && !r.finished && (
@@ -525,11 +566,23 @@ function Player({ c, r }: { c: Full; r: Run }) {
           {!show && !exam && (q.kind === "多选题" || !q.options.length) ? (
             <Button
               disabled={q.kind === "多选题" && !a.draft}
-              onClick={() => submit(a.draft)}
+              onClick={() => {
+                if (
+                  auto &&
+                  a.output === undefined &&
+                  !confirm(
+                    "当前代码还没有运行结果，查看参考答案后将改为自评。继续？",
+                  )
+                )
+                  return;
+                submit(a.draft);
+              }}
             >
-              {!q.options.length && q.kind !== "填空题"
-                ? "查看答案"
-                : "提交答案"}
+              {auto && a.output !== undefined
+                ? "提交结果"
+                : !q.options.length && q.kind !== "填空题"
+                  ? "查看答案"
+                  : "提交答案"}
             </Button>
           ) : (
             <Button onClick={next}>
@@ -587,6 +640,15 @@ function Player({ c, r }: { c: Full; r: Run }) {
           <p>
             共 {qs.length} 题，已答 {progress} 题。
             {exam ? "交卷后不能再改答案。" : ""}
+            {exam &&
+              qs.some(
+                (v) =>
+                  v.kind === "编程题" &&
+                  target(v) &&
+                  r.res[v.id]?.draft &&
+                  r.res[v.id].output === undefined,
+              ) &&
+              "有编程题已作答但未成功运行，将暂不判分。"}
           </p>
           <Button onClick={finish}>{exam ? "确认交卷" : "查看结果"}</Button>
         </Popup>

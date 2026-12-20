@@ -27,6 +27,7 @@ KIND_ALIASES = {
     "是非题": "判断题",
     "正误题": "判断题",
     "对错题": "判断题",
+    "问答题": "简答题",
     "程序题": "编程题",
     "程序设计题": "编程题",
     "代码题": "编程题",
@@ -45,6 +46,7 @@ SECTION_KINDS = {
     "应用题": "应用题",
     "论述题": "论述题",
     "编程题": "编程题",
+    "问答题": "简答题",
     "程序题": "编程题",
     "程序设计题": "编程题",
 }
@@ -93,6 +95,8 @@ class Question(BaseModel):
     chapter: str = Field(default="综合练习", max_length=80)
     level: str = "基础"
     options: list[str] = Field(default_factory=list, max_length=8)
+    stdin: str = Field(default="", max_length=2000)
+    expected: str = Field(default="", max_length=4000)
     answer: str = Field(default="", max_length=8000)
     source: str = "题库原答"
     explanation: str = Field(default="", max_length=10000)
@@ -142,11 +146,52 @@ class Question(BaseModel):
             self.options = []
         else:
             self.options = []
+        if self.kind != "编程题":
+            self.stdin = self.expected = ""
         if not self.answer:
             self.source = "待补充"
         elif self.source not in ("手动确认", "AI 生成", "题库原答"):
             self.source = "题库原答"
         return self
+
+
+def docx_text(root):
+    def paragraph(p):
+        parts = []
+        for node in p.iter():
+            tag = node.tag.split("}")[-1]
+            if tag == "t":
+                parts.append(node.text or "")
+            elif tag in ("tab", "br", "cr"):
+                parts.append("\t" if tag == "tab" else "\n")
+        text = "".join(parts)
+        # Word can number just the first option; B, C, D are literal text.
+        if (
+            p.find("./{*}pPr/{*}numPr") is not None
+            and re.match(r"^[^\t]+\t[ \t]*B[.．、:].*\t *C[.．、:]", text)
+            and not re.match(r"^\s*A[.．、:]", text)
+        ):
+            text = "A. " + text
+        return text
+
+    lines = []
+    body = root.find(".//{*}body")
+    if body is None:
+        body = root
+    for block in body:
+        if block.tag.split("}")[-1] == "tbl":
+            for row in block.findall("./{*}tr"):
+                lines.append(
+                    "\t".join(
+                        " ".join(paragraph(p) for p in cell.findall(".//{*}p"))
+                        for cell in row.findall("./{*}tc")
+                    )
+                )
+        else:
+            lines.extend(
+                paragraph(p) for p in block.iter() if p.tag.split("}")[-1] == "p"
+            )
+    return "\n".join(lines)
 
 
 def extract(name, raw, layout=False):
@@ -163,10 +208,7 @@ def extract(name, raw, layout=False):
                 from defusedxml.ElementTree import fromstring
 
                 root = fromstring(z.read("word/document.xml"))
-                return "\n".join(
-                    "".join(x.text or "" for x in p.findall(".//{*}t"))
-                    for p in root.findall(".//{*}p")
-                )
+                return docx_text(root)
         from openpyxl import load_workbook
 
         wb = load_workbook(buf, read_only=True, data_only=True, keep_links=False)
@@ -191,6 +233,8 @@ def extract(name, raw, layout=False):
                         d.get("章节", ""),
                         kind,
                         d.get("解析", ""),
+                        d.get("标准输入", ""),
+                        d.get("预期输出", ""),
                     )
                 )
             return a
@@ -213,7 +257,7 @@ def extract(name, raw, layout=False):
     return json.loads(text) if ext == "json" else text
 
 
-def make(stem, opts, answer, chapter, kind, exp):
+def make(stem, opts, answer, chapter, kind, exp, stdin="", expected=""):
     kind = normalize_kind(kind)
     probe = re.sub(ANSWER_TAIL, "", str(answer).strip())
     if (
@@ -246,7 +290,36 @@ def make(stem, opts, answer, chapter, kind, exp):
         kind=kind,
         answer=answer,
         explanation=exp,
+        stdin=stdin,
+        expected=expected,
     ).model_dump()
+
+
+CODE_ANSWER = re.compile(
+    r"(?m)^[ \t]*(?:\[提示\]|【提示】)?[ \t]*(?:\d+[、.．]\s*)?"
+    r"(?:参考(?:程序|代码)|实现代码|[A-Za-z_]\w*类)如下[：:]?[ \t]*$"
+    r"|^[ \t]*(?:\[提示\]|【提示】)[：:]?[ \t]*$"
+)
+
+
+def split_written(body, kind, chapter):
+    if kind == "编程题":
+        marker = CODE_ANSWER.search(body)
+        if marker:
+            return [body[: marker.start()], body[marker.end() :].strip(" \t\n：:")]
+    if kind == "简答题":
+        labeled = re.split(r"(?m)^[ \t]*答[：:]", body, maxsplit=1)
+        if len(labeled) == 2:
+            return labeled
+    if kind == "简答题" and "问答题" in chapter:
+        first, _, rest = body.partition("\n")
+        if rest.strip() and (
+            first.endswith(("?", "？"))
+            or first.startswith("简述")
+            or rest.lstrip().startswith("<?xml")
+        ):
+            return [first, rest]
+    return [body]
 
 
 def parse(text):
@@ -305,17 +378,45 @@ def parse(text):
             headed = True
             continue
         match = QUESTION_START.match(line)
+        if match and current:
+            delimiter = match[0].strip()[-1]
+            point = current["delimiter"] not in ")）" and delimiter in ")）"
+            sublist = (
+                "问答题" in chapter
+                and current["delimiter"] == "、"
+                and delimiter in ".．"
+            )
+            if kind == "简答题" and (point or sublist):
+                match = None
+            elif kind == "编程题" and CODE_ANSWER.fullmatch(stripped):
+                match = None
         if match:
             if not headed and not chapter and preamble:
                 chapter = preamble[-1][:80]
+            if (
+                current
+                and not current["delimiter"]
+                and match[1] == "1"
+                and not CODE_ANSWER.search("\n".join(current["lines"]))
+            ):
+                current = None
             close()
             current = {
                 "n": match[1],
+                "delimiter": match[0].strip()[-1],
                 "lines": [line[match.end() :]],
                 "chapter": chapter,
                 "kind": kind,
             }
             continue
+        if current is None and kind == "编程题":
+            current = {
+                "n": "1",
+                "lines": [],
+                "chapter": chapter,
+                "kind": kind,
+                "delimiter": "",
+            }
         if current is not None:
             current["lines"].append(line)
         else:
@@ -327,6 +428,10 @@ def parse(text):
     result = []
     for item in blocks:
         b = "\n".join(item["lines"]).strip()
+        m = re.match(r"^[【\[(（](" + KIND_WORDS + r")[】\])）]\s*", b)
+        kind = SECTION_KINDS[m[1]] if m else item["kind"]
+        if m:
+            b = b[m.end() :]
         detail = re.split(
             r"(?m)(?:^|[\s。；;，,])(?:答案解析|解析|详解)\s*[:：]", b, maxsplit=1
         )
@@ -335,6 +440,8 @@ def parse(text):
             detail[0],
             maxsplit=1,
         )
+        if len(pair) == 1:
+            pair = split_written(pair[0], kind, item["chapter"])
         answer = pair[1].strip() if len(pair) > 1 else answers.get(item["n"], "")
         explanation = detail[1].strip() if len(detail) > 1 else ""
         if not answer and explanation:
@@ -344,17 +451,31 @@ def parse(text):
             )
             if found:
                 answer = found[1].strip()
-        chunks = re.split(r"(?:^|\s)[A-H][.、．)）:：]\s*", pair[0])
+        chunks = (
+            [pair[0]]
+            if kind and kind not in KINDS[:2]
+            else re.split(r"(?:^|\s)[A-H][.、．)）:：]\s*", pair[0])
+        )
         stem = chunks[0].strip()
-        m = re.match(r"^[【\[(（](" + "|".join(KINDS) + r")[】\])）]\s*", stem)
+        fields = {}
+        if kind == "编程题":
+            parts = re.split(
+                r"(?m)^[ \t]*(标准输入|预期输出|期望输出|样例输入|样例输出)[：:]", stem
+            )
+            stem = parts[0].strip()
+            for label, value in zip(parts[1::2], parts[2::2]):
+                fields["stdin" if label.endswith("输入") else "expected"] = (
+                    value.strip()
+                )
         result.append(
             make(
-                stem[m.end() :] if m else stem,
+                stem,
                 [x.strip() for x in chunks[1:]],
                 answer,
                 item["chapter"],
-                m[1] if m else item["kind"],
+                kind,
                 explanation,
+                **fields,
             )
         )
     return result
