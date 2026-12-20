@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .questions import uid
-from . import audit, members, site_settings
+from . import audit, mail, members, site_settings
 
 
 def digest_password(password, user):
@@ -22,6 +22,7 @@ def initialize(c):
     CREATE TABLE IF NOT EXISTS moderated(course TEXT PRIMARY KEY);
     """)
     members.initialize(c)
+    mail.initialize(c)
     site_settings.initialize(c)
     audit.initialize(c)
     existing = {r[1] for r in c.execute("PRAGMA table_info(people)")}
@@ -68,7 +69,7 @@ class Action(BaseModel):
     disabled: bool
 
 
-def routes(db, admin, today, limit, invite):
+def routes(db, admin, today, limit):
     router = APIRouter(prefix="/api/admin", dependencies=[Depends(admin)])
 
     @router.get("")
@@ -111,7 +112,6 @@ def routes(db, admin, today, limit, invite):
                 users=users,
                 courses=courses,
                 registration=bool(cfg["registration"]),
-                invite=members.invite_required(c, invite),
                 quota=quota(c, limit),
                 shared_ai=bool(cfg["shared_ai"]),
             )
@@ -124,6 +124,7 @@ def routes(db, admin, today, limit, invite):
                 (data.registration, data.quota, data.shared_ai),
             )
             if not data.registration:
+                c.execute("DELETE FROM registration_codes")
                 c.execute(
                     "DELETE FROM sessions WHERE user IN (SELECT id FROM people WHERE password IS NULL)"
                 )

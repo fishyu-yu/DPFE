@@ -2,6 +2,7 @@ import secrets
 import sqlite3
 import tempfile
 import unittest
+from registration import verified
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -15,7 +16,7 @@ with patch.dict(
     "os.environ",
     DATA_DIR=_test_root.name,
     ADMIN_PASSWORD="",
-    INVITE_CODE="",
+    ALLOW_GUEST="1",
     AI_KEY="",
     COOKIE_SECURE="0",
 ):
@@ -38,7 +39,6 @@ class MemberTests(unittest.TestCase):
         with main.db() as source, closing(sqlite3.connect(root / "study.db")) as dest:
             source.backup(dest)
         self.enterContext(patch.object(main, "DATA", root))
-        self.enterContext(patch.object(main, "INVITE", ""))
         self.enterContext(patch.object(main, "attempts", defaultdict(list)))
         owner = account("owner-test")
         with (
@@ -58,7 +58,9 @@ class MemberTests(unittest.TestCase):
         self.creds = account("student-test")
         self.assertTrue(self.admin.post("/api/auth/login", json=owner).is_success)
         self.assertTrue(
-            self.peer.post("/api/auth/register", json=self.creds).is_success
+            self.peer.post(
+                "/api/auth/register", json=verified(main, self.creds)
+            ).is_success
         )
         self.owner = self.admin.get("/api/home").json()["user"]
         self.other = self.peer.get("/api/home").json()["user"]
@@ -74,7 +76,7 @@ class MemberTests(unittest.TestCase):
             guest.post("/api/password", json=account("guest")).status_code, 403
         )
         self.assertEqual(self.peer.get(BASE).status_code, 403)
-        for action in ("create", "reset", "role", "limit", "invite"):
+        for action in ("create", "reset", "role", "limit"):
             with self.subTest(action=action):
                 self.assertEqual(
                     self.peer.post(BASE + "/" + action, json={}).status_code, 403
@@ -211,7 +213,7 @@ class MemberTests(unittest.TestCase):
             ).is_success
         )
         self.assertEqual(self.peer.get("/api/admin").status_code, 403)
-        self.assertEqual(self.peer.post(BASE + "/invite", json={}).status_code, 403)
+        self.assertEqual(self.peer.post(BASE + "/limit", json={}).status_code, 403)
         new = secrets.token_urlsafe(18)
         self.assertTrue(
             self.peer.post(
@@ -239,46 +241,19 @@ class MemberTests(unittest.TestCase):
             self.assertEqual(self.peer.get(BASE).status_code, 200 if promote else 403)
         self.assertTrue(self.admin.get(BASE).is_success)
 
-    def test_invite_rotation_and_environment_fallback(self):
+    def test_guest_switch_and_old_invite_cannot_bypass_verification(self):
         guest = self.client()
         guest.get("/api/home")
-        env = secrets.token_urlsafe()
-        with patch.object(main, "INVITE", env):
-            data = account("invited")
+        with patch.object(main, "GUEST", False):
+            self.assertTrue(guest.get("/api/home").json()["login"])
+            self.assertEqual(guest.get("/api/square").status_code, 401)
+            self.assertTrue(self.peer.get("/api/square").is_success)
             self.assertEqual(
-                guest.post("/api/auth/register", json=data).status_code, 400
+                guest.post(
+                    "/api/auth/register", json={**account("invalid"), "invite": "old"}
+                ).status_code,
+                400,
             )
-            self.assertTrue(
-                self.client()
-                .post("/api/auth/register", json=dict(**data, invite=env))
-                .is_success
-            )
-            first = self.post("invite").json()["invite"]
-            second = self.post("invite").json()["invite"]
-            self.assertNotEqual(first, second)
-            with main.db() as c:
-                members.initialize(c)
-                self.assertTrue(members.invite_required(c, ""))
-                dump = "\n".join(c.iterdump())
-                self.assertNotIn(first, dump)
-                self.assertNotIn(second, dump)
-            for old in (env, first, None):
-                self.assertEqual(
-                    guest.post(
-                        "/api/auth/register",
-                        json=dict(**account("rejected"), invite=old),
-                    ).status_code,
-                    400,
-                )
-        self.assertTrue(guest.get("/api/home").json()["invite"])
-        self.assertEqual(guest.get("/api/square").status_code, 401)
-        self.assertEqual(self.admin.get(BASE).json(), {"generated": True, "limit": 0})
-        self.assertTrue(
-            guest.post(
-                "/api/auth/register", json=dict(**account("allowed"), invite=second)
-            ).is_success
-        )
-        self.assertTrue(self.peer.get("/api/square").is_success)
 
     def test_registration_limit(self):
         for limit in (-1, True, 1.2, 1_000_001):
@@ -294,7 +269,9 @@ class MemberTests(unittest.TestCase):
         def register(i):
             return (
                 guests[i]
-                .post("/api/auth/register", json=account(f"student-{i}"))
+                .post(
+                    "/api/auth/register", json=verified(main, account(f"student-{i}"))
+                )
                 .status_code
             )
 
@@ -313,6 +290,6 @@ class MemberTests(unittest.TestCase):
         self.assertTrue(self.post("limit", limit=0).is_success)
         self.assertTrue(
             self.client()
-            .post("/api/auth/register", json=account("unlimited"))
+            .post("/api/auth/register", json=verified(main, account("unlimited")))
             .is_success
         )

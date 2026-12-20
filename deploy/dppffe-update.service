@@ -1,0 +1,19 @@
+[Unit]
+Description=DPPFFE on-demand application updater
+Requires=docker.service
+After=docker.service network-online.target
+
+[Service]
+WorkingDirectory=/opt/dppffe
+ExecStart=/usr/bin/python3 -I /opt/dppffe/deploy/updater.py
+Restart=on-failure
+RestartSec=5
+UMask=0022
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/dppffe
+Environment=DOCKER_CONFIG=/tmp/dppffe-docker
+
+[Install]
+WantedBy=multi-user.target

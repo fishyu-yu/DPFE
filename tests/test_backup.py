@@ -4,6 +4,7 @@ import secrets
 import sqlite3
 import tempfile
 import unittest
+from registration import verified
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
@@ -26,7 +27,7 @@ class BackupTests(unittest.TestCase):
                 DATA_DIR=str(self.root),
                 ADMIN_USER=self.creds["name"],
                 ADMIN_PASSWORD=self.creds["password"],
-                INVITE_CODE="",
+                ALLOW_GUEST="1",
                 AI_KEY="",
                 COOKIE_SECURE="0",
             )
@@ -43,7 +44,9 @@ class BackupTests(unittest.TestCase):
         self.login()
         result = self.peer.post(
             "/api/auth/register",
-            json={"name": "member", "password": secrets.token_urlsafe(16)},
+            json=verified(
+                self.site, {"name": "member", "password": secrets.token_urlsafe(16)}
+            ),
         )
         self.assertTrue(result.is_success, result.text)
         with self.site.db() as c:
@@ -96,6 +99,7 @@ class BackupTests(unittest.TestCase):
         return result.getvalue()
 
     def test_protected_encrypted_download_and_retention(self):
+        verified(self.site, {"name": "pending"})
         first = self.create()
         path = URL + "/" + first["id"]
         for client, status in [(self.peer, 403), (self.client(), 401)]:
@@ -119,6 +123,9 @@ class BackupTests(unittest.TestCase):
         with closing(sqlite3.connect(self.unpack(data))) as c:
             self.assertEqual(
                 c.execute("SELECT count(*) FROM sessions").fetchone()[0], 0
+            )
+            self.assertEqual(
+                c.execute("SELECT count(*) FROM registration_codes").fetchone()[0], 0
             )
             self.assertEqual(c.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         with self.site.db() as c:

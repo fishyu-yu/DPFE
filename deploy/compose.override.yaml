@@ -1,0 +1,4 @@
+services:
+  dppffe:
+    volumes:
+      - ./.update:/run/dppffe-update:ro

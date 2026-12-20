@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 scratch = tempfile.TemporaryDirectory()
 os.environ.update(
     DATA_DIR=scratch.name,
-    INVITE_CODE="",
+    ALLOW_GUEST="1",
     AI_KEY="",
     COOKIE_SECURE="0",
 )

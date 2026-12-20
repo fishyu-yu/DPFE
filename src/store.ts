@@ -97,7 +97,6 @@ interface Home {
   user: string;
   name: string;
   guest: boolean;
-  invite?: boolean;
   login?: boolean;
   version: number;
   ai: {

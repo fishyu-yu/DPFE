@@ -164,7 +164,7 @@ function App() {
   if (!h) return <Wait error={err} />;
   if (h.reset) return <ResetPassword />;
   if (h.login || page === "login")
-    return <Login closed={h.closed} invite={h.invite} guest={h.guest} />;
+    return <Login closed={h.closed} guest={h.guest} />;
   const { courses, state: s } = h,
     count = courses.reduce((n, c) => n + stat(c, s).wrong, 0);
   const active = quiz
@@ -234,7 +234,7 @@ function App() {
         return h.admin ? (
           <Admin tab={id} />
         ) : h.guest ? (
-          <Login closed={h.closed} invite={h.invite} guest />
+          <Login closed={h.closed} guest />
         ) : (
           <Wait error="仅管理员可以访问" />
         );

@@ -1,6 +1,9 @@
 .env*
 !.env.example
 .build/
+/.update/
+/.update-backups/
+/compose.override.yaml
 .claude/
 .venv/
 __pycache__/
