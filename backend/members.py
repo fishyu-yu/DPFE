@@ -25,30 +25,18 @@ def initialize(c):
         )
 
 
-def _settings(c):
-    return c.execute(
-        "SELECT invite_hash,user_limit FROM member_settings WHERE id=1"
-    ).fetchone()
-
-
-def invite_required(c, env_invite) -> bool:
-    return bool(_settings(c)[0] or env_invite)
+def user_limit(c):
+    return c.execute("SELECT user_limit FROM member_settings WHERE id=1").fetchone()[0]
 
 
 def _hash(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def check_registration(c, body, env_invite):
-    # The caller holds BEGIN IMMEDIATE through the account insert, including guest upgrades.
-    generated, limit = _settings(c)
-    if generated or env_invite:
-        code = body.get("invite")
-        expected = generated or _hash(env_invite)
-        if not isinstance(code, str) or not secrets.compare_digest(
-            _hash(code), expected
-        ):
-            raise HTTPException(400, "邀请码有误")
+def check_registration(c):
+    if not c.execute("SELECT registration FROM settings WHERE id=1").fetchone()[0]:
+        raise HTTPException(403, "注册已关闭")
+    limit = user_limit(c)
     if (
         limit
         and c.execute(
@@ -112,8 +100,7 @@ def routes(db, admin, auth, digest_password):
     @router.get("/api/admin/members")
     def settings(actor: Annotated[sqlite3.Row, Depends(admin)]):
         with db() as c:
-            generated, limit = _settings(c)
-            return {"generated": bool(generated), "limit": limit}
+            return {"limit": user_limit(c)}
 
     @router.post("/api/admin/members/create")
     def create(body: dict, req: Request, actor: Annotated[sqlite3.Row, Depends(admin)]):
@@ -165,19 +152,6 @@ def routes(db, admin, auth, digest_password):
                 c.execute("UPDATE people SET admin=? WHERE id=?", (promote, user))
                 c.execute("DELETE FROM sessions WHERE user=?", (user,))
         return True
-
-    @router.post("/api/admin/members/invite")
-    def rotate(req: Request, actor: Annotated[sqlite3.Row, Depends(admin)]):
-        code = secrets.token_urlsafe(16)
-        with db() as c:
-            _begin(c, req, actor)
-            c.execute(
-                "UPDATE member_settings SET invite_hash=? WHERE id=1", (_hash(code),)
-            )
-            c.execute(
-                "DELETE FROM sessions WHERE user IN (SELECT id FROM people WHERE password IS NULL)"
-            )
-        return {"invite": code}
 
     @router.post("/api/admin/members/limit")
     def limit(body: dict, req: Request, actor: Annotated[sqlite3.Row, Depends(admin)]):

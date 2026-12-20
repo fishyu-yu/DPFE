@@ -2,6 +2,7 @@ import io
 import os
 import tempfile
 import unittest
+from registration import verified
 import zipfile
 from unittest.mock import patch
 
@@ -11,7 +12,7 @@ from openpyxl import Workbook
 scratch = tempfile.TemporaryDirectory()
 os.environ.update(
     DATA_DIR=scratch.name,
-    INVITE_CODE="",
+    ALLOW_GUEST="1",
     AI_KEY="",
     COOKIE_SECURE="0",
 )
@@ -39,16 +40,13 @@ class Tests(unittest.TestCase):
 
     def test_accounts(self):
         login = dict(name="student", password="only-for-tests")
-        with patch.object(main, "INVITE", "test"):
-            self.assertEqual(self.post("auth/register", **login).status_code, 400)
-            self.assertTrue(
-                self.post("auth/register", invite="test", **login).is_success
-            )
-            self.assertEqual(self.c.get("/api/home").json()["state"], {})
-            self.post("auth/logout")
-            self.assertTrue(self.c.get("/api/home").json()["login"])
-            self.assertTrue(self.post("auth/login", **login).is_success)
-            self.assertEqual(self.c.get("/api/home").json()["name"], "student")
+        self.assertEqual(self.post("auth/register", **login).status_code, 400)
+        self.assertTrue(self.post("auth/register", **verified(main, login)).is_success)
+        self.assertEqual(self.c.get("/api/home").json()["state"], {})
+        self.post("auth/logout")
+        self.assertTrue(self.c.get("/api/home").json()["login"])
+        self.assertTrue(self.post("auth/login", **login).is_success)
+        self.assertEqual(self.c.get("/api/home").json()["name"], "student")
 
     def test_bank(self):
         qs = parse(

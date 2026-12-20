@@ -155,6 +155,8 @@ def _snapshot(db, directory, work, cipher, kind):
         copy.execute("PRAGMA journal_mode=DELETE")
         copy.execute("PRAGMA secure_delete=ON")
         copy.execute("DELETE FROM sessions")
+        copy.execute("DELETE FROM registration_codes")
+        copy.execute("DELETE FROM mail_requests")
         copy.commit()
         _validate(copy, "main")
 
@@ -216,7 +218,7 @@ def _replace(c, tables):
     for name in tables:
         table = '"' + name.replace('"', '""') + '"'
         c.execute(f"DELETE FROM main.{table}")
-        if name != "sessions":
+        if name not in {"sessions", "registration_codes", "mail_requests"}:
             c.execute(f"INSERT INTO main.{table} SELECT * FROM incoming.{table}")
     _validate(c, "main")
 

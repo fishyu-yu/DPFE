@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PasswordChange } from "./members";
 import { useForm } from "react-hook-form";
 import {
@@ -579,11 +579,9 @@ export function ResetPassword() {
 }
 export function Login({
   closed,
-  invite,
   guest,
 }: {
   closed?: boolean;
-  invite?: boolean;
   guest?: boolean;
 }) {
   const { site } = useHome();
@@ -591,8 +589,35 @@ export function Login({
     [busy, B] = useState(false),
     [error, E] = useState("");
   const form = useForm({
-    defaultValues: { name: "", password: "", invite: "" },
+    defaultValues: { name: "", password: "", email: "", code: "" },
   });
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  const email = form.watch("email").trim().toLowerCase();
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = window.setTimeout(() => setSeconds(seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
+  async function sendCode() {
+    E("");
+    setSending(true);
+    try {
+      const { retryAfter } = await api<{ retryAfter: number }>(
+        "auth/send-code",
+        { email },
+      );
+      setSent(email);
+      setSeconds(retryAfter);
+      form.setValue("code", "");
+      form.setFocus("code");
+    } catch (e) {
+      E((e as Error).message);
+    } finally {
+      setSending(false);
+    }
+  }
   return (
     <div className="login">
       <div className="brand">
@@ -611,7 +636,10 @@ export function Login({
             B(true);
             try {
               await flush();
-              await api("auth/" + (reg ? "register" : "login"), data);
+              await api(
+                "auth/" + (reg ? "register" : "login"),
+                reg ? data : { name: data.name, password: data.password },
+              );
               history.replaceState(
                 null,
                 "",
@@ -625,49 +653,96 @@ export function Login({
             }
           })}
         >
-          {(["name", "password", "invite"] as const)
-            .filter((n) => n !== "invite" || (reg && invite))
-            .map((n) => (
-              <FormField
-                key={n}
-                control={form.control}
-                name={n}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>
-                      {
-                        {
-                          name: "用户名",
-                          password: "密码（至少 8 位）",
-                          invite: "邀请码",
-                        }[n]
+          {(["name", "password"] as const).map((n) => (
+            <FormField
+              key={n}
+              control={form.control}
+              name={n}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>
+                    {n === "name" ? "用户名" : "密码（至少 8 位）"}
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      {...field}
+                      required
+                      type={n === "password" ? "password" : "text"}
+                      minLength={n === "password" ? 8 : 2}
+                      maxLength={n === "password" ? 128 : 24}
+                      autoComplete={
+                        n === "name"
+                          ? "username"
+                          : reg
+                            ? "new-password"
+                            : "current-password"
                       }
-                    </FormLabel>
-                    <FormControl>
-                      <Input
-                        {...field}
-                        required
-                        type={n === "password" ? "password" : "text"}
-                        autoComplete={
-                          n === "password"
-                            ? reg
-                              ? "new-password"
-                              : "current-password"
-                            : n === "name"
-                              ? "username"
-                              : "off"
-                        }
-                      />
-                    </FormControl>
-                  </FormItem>
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+          ))}
+          {reg && (
+            <>
+              <label>
+                邮箱
+                <Input
+                  {...form.register("email")}
+                  type="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  maxLength={254}
+                  required
+                  readOnly={sending}
+                />
+              </label>
+              <div className="grid gap-2">
+                <label htmlFor="registration-code">邮箱验证码</label>
+                <div className="row">
+                  <Input
+                    {...form.register("code")}
+                    id="registration-code"
+                    required
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    placeholder="6 位数字"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      busy ||
+                      sending ||
+                      !email ||
+                      (sent === email && seconds > 0)
+                    }
+                    onClick={sendCode}
+                  >
+                    {sending
+                      ? "发送中…"
+                      : sent === email && seconds > 0
+                        ? seconds + " 秒后重发"
+                        : "发送验证码"}
+                  </Button>
+                </div>
+                {sent && sent === email && (
+                  <small role="status">验证码已发送，10 分钟内有效。</small>
                 )}
-              />
-            ))}
-          {error && <p className="no">{error}</p>}
+              </div>
+            </>
+          )}
+          {error && (
+            <p className="no" role="alert">
+              {error}
+            </p>
+          )}
           {guest && reg && (
             <small>注册后保留自建课程，清空体验数据和练习记录。</small>
           )}
-          <Button disabled={busy}>
+          <Button disabled={busy || sending}>
             {reg ? "注册并开始" : "登录"}
             <ArrowRight />
           </Button>
@@ -678,6 +753,7 @@ export function Login({
       ) : (
         <Button
           variant="outline"
+          disabled={busy || sending}
           onClick={() => {
             R(!reg);
             E("");

@@ -18,7 +18,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import FastAPI, HTTPException, Request, Response, Depends, UploadFile
 from fastapi.responses import StreamingResponse, RedirectResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
-from . import members, site_settings, audit, backup
+from . import members, site_settings, audit, backup, mail, updates
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -37,8 +37,8 @@ from .admin import initialize, routes, policy, quota, digest_password
 
 DATA = Path(os.getenv("DATA_DIR", "data"))
 DATA.mkdir(exist_ok=True, parents=True)
-INVITE = os.getenv("INVITE_CODE", "")
 SECURE = os.getenv("COOKIE_SECURE") == "1"
+GUEST = os.getenv("ALLOW_GUEST", "") == "1" if os.getenv("ALLOW_GUEST") else not SECURE
 LIMIT = int(os.getenv("DAILY_LIMIT", "60"))
 if not (DATA / "key").exists():
     with (DATA / "key").open("xb") as f:
@@ -185,7 +185,7 @@ def auth(req: Request):
     if not u["password"]:
         with db() as c:
             check(
-                not members.invite_required(c, INVITE) and policy(c)["registration"],
+                GUEST and policy(c)["registration"],
                 "请登录",
                 401,
             )
@@ -200,7 +200,9 @@ def admin(u=Depends(auth)):
     return u
 
 
-app.include_router(routes(db, admin, today, LIMIT, INVITE))
+app.include_router(routes(db, admin, today, LIMIT))
+app.include_router(mail.routes(db, admin, cipher))
+app.include_router(updates.routes(admin))
 app.include_router(members.routes(db, admin, auth, digest_password))
 app.include_router(
     site_settings.routes(db, admin, cipher, today, LIMIT), prefix="/api/admin"
@@ -333,11 +335,10 @@ def home(req: Request, res: Response):
     u = identify(req)
     with db() as c:
         closed = not policy(c)["registration"]
-        invite = members.invite_required(c, INVITE)
         site = site_settings.get_public(c)
-        if not u or ((closed or invite) and not u["password"]):
-            if closed or invite or req.cookies.get("loggedout"):
-                return dict(login=True, invite=invite, closed=closed, site=site)
+        if not u or ((closed or not GUEST) and not u["password"]):
+            if closed or not GUEST or req.cookies.get("loggedout"):
+                return dict(login=True, closed=closed, site=site)
             user = uid()
             c.execute("INSERT INTO people(id,state) VALUES(?,?)", (user, dump(demo())))
             session(c, res, user)
@@ -373,7 +374,6 @@ def home(req: Request, res: Response):
             guest=not u["password"],
             admin=bool(u["admin"]),
             closed=closed,
-            invite=invite,
             site=site,
             user=user,
             state=load(u["state"]),
@@ -422,18 +422,18 @@ def login(action: str, body: dict, req: Request, res: Response):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         if action == "register":
-            check(policy(c)["registration"], "注册已关闭", 403)
-            members.check_registration(c, body, INVITE)
+            members.check_registration(c)
+            email = mail.verify(c, cipher, body)
             old = identify(req)
             user = old["id"] if old and not old["password"] else uid()
             digest = digest_password(pwd, user)
             try:
                 c.execute(
-                    "INSERT INTO people(id,name,password,state) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,password=excluded.password,state=excluded.state,version=version+1",
-                    (user, name, digest, "{}"),
+                    "INSERT INTO people(id,name,password,state,email) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,password=excluded.password,state=excluded.state,email=excluded.email,version=version+1",
+                    (user, name, digest, "{}", email),
                 )
             except sqlite3.IntegrityError:
-                raise HTTPException(409, "用户名已被使用")
+                raise HTTPException(409, "用户名或邮箱已被使用")
             c.execute("DELETE FROM sessions WHERE user=?", (user,))
         else:
             u = c.execute("SELECT * FROM people WHERE name=?", (name,)).fetchone()
@@ -642,7 +642,6 @@ def validate_base(base):
 def set_config(data: dict, u=Depends(auth)):
     value = None
     if not data.get("clear"):
-        check(u["password"] or not INVITE, "请先登录", 401)
         check(
             all(isinstance(data.get(k), str) for k in ("base", "key", "model")),
             "请填写地址、密钥和模型",

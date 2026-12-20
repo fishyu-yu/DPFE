@@ -38,8 +38,8 @@ jobs:
         run: |
           python -m pip install -r requirements.lock ruff==0.17.8
           python -m pip check
-          ruff check --select F backend tests
-          ruff format --check backend tests
+          ruff check --select F backend tests deploy
+          ruff format --check backend tests deploy
           python -m unittest discover -s tests -v
       - name: Frontend typecheck and production build
         run: |
@@ -57,7 +57,7 @@ jobs:
           TEST_URL=http://127.0.0.1:8010 TEST_ADMIN_PASSWORD="$ADMIN_PASSWORD" npm test
       - name: Test small-server deployment bundle
         run: |
-          BUILD_TARGET=prebuilt docker compose up --build --force-recreate --wait --wait-timeout 90
+          APP_REVISION="$GITHUB_SHA" BUILD_TARGET=prebuilt docker compose up --build --force-recreate --wait --wait-timeout 90
           curl -fsS http://127.0.0.1:8010/api/health
           python -c 'import urllib.request; assert b"DPPFFE" in urllib.request.urlopen("http://127.0.0.1:8010/").read()'
           python - <<'PY'
@@ -68,6 +68,8 @@ jobs:
           mkdir -p bundle/backend
           cp -r docs public dist Dockerfile compose.yaml requirements.lock LICENSE NOTICE.md README.md bundle/
           cp backend/*.py bundle/backend/
+          mkdir bundle/deploy
+          cp deploy/*.py deploy/*.service deploy/*.yaml bundle/deploy/
           cp .dockerignore bundle/
           sed 's/^BUILD_TARGET=full/BUILD_TARGET=prebuilt/' .env.example > bundle/.env.example
           cp bundle/.env.example bundle/.env
@@ -77,9 +79,43 @@ jobs:
           name: dppffe-lite
           path: dppffe-lite.tar.gz
           retention-days: 14
+      - name: Export the tested amd64 image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          image="$(docker compose images -q dppffe)"
+          test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$GITHUB_SHA"
+          docker tag "$image" "dppffe-update:$GITHUB_SHA"
+          docker save "dppffe-update:$GITHUB_SHA" | gzip -1 > dppffe-amd64.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: tested-image
+          path: dppffe-amd64.tar.gz
+          compression-level: 0
+          retention-days: 1
       - name: Container diagnostics
         if: failure() && hashFiles('compose.yaml') != ''
         run: docker compose logs --tail=80
       - name: Stop test container
         if: always() && hashFiles('compose.yaml') != ''
         run: docker compose down
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-image
+      - name: Publish the verified main image for administrator-initiated updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="update-$GITHUB_SHA"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" dppffe-amd64.tar.gz --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --prerelease --title "DPPFFE ${GITHUB_SHA:0:8}" \
+              --notes "Linux amd64 · 管理后台一键更新镜像"
+          fi

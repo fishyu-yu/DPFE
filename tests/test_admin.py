@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from registration import verified
 import secrets
 from pathlib import Path
 from unittest.mock import patch
@@ -11,7 +12,7 @@ with patch.dict(
     "os.environ",
     DATA_DIR=_test_root.name,
     ADMIN_PASSWORD="",
-    INVITE_CODE="",
+    ALLOW_GUEST="1",
     AI_KEY="",
     COOKIE_SECURE="0",
 ):
@@ -24,7 +25,6 @@ class AdminTests(unittest.TestCase):
         path = self.enterContext(tempfile.TemporaryDirectory())
         old = main.DATA
         self.enterContext(patch.object(main, "DATA", Path(path)))
-        self.enterContext(patch.object(main, "INVITE", ""))
         with patch.object(main, "DATA", old), main.db() as source:
             import sqlite3
 
@@ -50,7 +50,9 @@ class AdminTests(unittest.TestCase):
         self.assertTrue(self.admin.post("/api/auth/login", json=self.creds).is_success)
         self.peer_creds = {"name": "peer", "password": secrets.token_urlsafe(16)}
         self.assertTrue(
-            self.peer.post("/api/auth/register", json=self.peer_creds).is_success
+            self.peer.post(
+                "/api/auth/register", json=verified(main, self.peer_creds)
+            ).is_success
         )
 
     def test_roles(self):

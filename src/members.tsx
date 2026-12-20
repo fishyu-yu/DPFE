@@ -9,7 +9,7 @@ type Member = {
   admin: boolean;
   used: number;
 };
-type Policy = { generated: boolean; limit: number };
+type Policy = { limit: number };
 const path = "admin/members";
 
 function Credentials({
@@ -156,18 +156,16 @@ export default function Members({
   users: Member[];
   reload: () => Promise<void>;
 }) {
-  const { user, invite } = useHome();
+  const { user } = useHome();
   const [policy, setPolicy] = useState<Policy>(),
-    [popup, show] = useState<"新增成员" | "邀请码" | "注册上限" | "重置密码">(),
+    [popup, show] = useState<"新增成员" | "注册上限" | "重置密码">(),
     [member, select] = useState<Member>(),
-    [code, setCode] = useState(""),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     api<Policy>(path).then(setPolicy).catch(notify);
   }, []);
   function close() {
     show(undefined);
-    setCode("");
   }
   async function save(action: string, body: unknown, message: string) {
     setBusy(true);
@@ -180,36 +178,11 @@ export default function Members({
       setBusy(false);
     }
   }
-  async function rotate() {
-    if (
-      !policy ||
-      !confirm("生成后仅新邀请码有效，所有体验账号将退出。确认生成？")
-    )
-      return;
-    setBusy(true);
-    try {
-      const result = await api<{ invite: string }>(path + "/invite", {});
-      setCode(result.invite);
-      setPolicy({ ...policy, generated: true });
-      await reload();
-    } catch (err) {
-      notify(err);
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <div className="settingsBlock mt-5">
       <div className="row wrap">
         <Button disabled={busy} onClick={() => show("新增成员")}>
           新增成员
-        </Button>
-        <Button
-          variant="outline"
-          disabled={busy || !policy}
-          onClick={() => show("邀请码")}
-        >
-          邀请码
         </Button>
         <Button
           variant="outline"
@@ -357,44 +330,6 @@ export default function Members({
               <Button disabled={busy}>保存上限</Button>
             </form>
           )}
-          {popup === "邀请码" &&
-            policy &&
-            (code ? (
-              <>
-                <p>新邀请码仅显示一次，请在关闭前复制。</p>
-                <input
-                  aria-label="新邀请码"
-                  readOnly
-                  value={code}
-                  onFocus={(e) => e.target.select()}
-                />
-                <Button
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(code);
-                      notify("已复制邀请码");
-                    } catch {
-                      notify("请长按邀请码复制");
-                    }
-                  }}
-                >
-                  复制邀请码
-                </Button>
-              </>
-            ) : (
-              <>
-                <p>
-                  {policy.generated
-                    ? "已启用后台邀请码，换码后旧码立即失效。"
-                    : invite
-                      ? "当前使用环境邀请码，生成后将改用后台邀请码。"
-                      : "生成后，注册需填写邀请码，访客将无法体验。"}
-                </p>
-                <Button disabled={busy} onClick={rotate}>
-                  {policy.generated ? "更换邀请码" : "生成邀请码"}
-                </Button>
-              </>
-            ))}
         </Popup>
       )}
     </div>

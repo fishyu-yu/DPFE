@@ -1,6 +1,7 @@
 import { useState, useEffect, lazy } from "react";
 import { Button, Tabs, Wait, Empty, LoadingRegion } from "./common";
 import { api, refresh, notify, go, type Full } from "./store";
+import { MailSettings, UpdateSettings } from "./maintenance";
 import { FileDown, Plus, Trash2 } from "lucide-react";
 const Members = lazy(() => import("./members"));
 const Backup = lazy(() => import("./backup"));
@@ -26,7 +27,6 @@ type Shared = {
 type AdminData = {
   registration: boolean;
   quota: number;
-  invite: boolean;
   shared_ai: boolean;
   users: Member[];
   courses: Shared[];
@@ -231,11 +231,7 @@ function Policy({
         />
         允许新用户注册
       </label>
-      <small>
-        {data.invite
-          ? "邀请码已启用，可在成员页更换。"
-          : "未设置邀请码，开放注册时允许访客体验。"}
-      </small>
+      <small>注册需验证邮箱。请在下方配置发信邮箱。</small>
       <label className="row">
         <input
           name="shared_ai"
@@ -295,7 +291,9 @@ export default function Admin({ tab = "overview" }: { tab?: string }) {
         {view === "banks" && <Banks courses={data.courses} reload={reload} />}
         {view === "site" && (
           <div className="settingsBlock">
+            <UpdateSettings />
             <Policy data={data} reload={reload} />
+            <MailSettings />
             <LoadingRegion>
               <SiteSettings reload={reload} />
             </LoadingRegion>

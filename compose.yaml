@@ -3,13 +3,15 @@ services:
     build:
       context: .
       target: ${BUILD_TARGET:-full}
+      labels:
+        org.opencontainers.image.revision: ${APP_REVISION:-unknown}
     restart: unless-stopped
     ports:
       - "${BIND_IP:-127.0.0.1}:${PORT:-8010}:8000"
     environment:
       ADMIN_USER: ${ADMIN_USER:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      INVITE_CODE: ${INVITE_CODE:-}
+      ALLOW_GUEST: ${ALLOW_GUEST:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
       AI_BASE: ${AI_BASE:-https://api.openai.com/v1}
       AI_KEY: ${AI_KEY:-}

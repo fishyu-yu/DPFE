@@ -136,32 +136,24 @@ test("desktop and phone pages in both themes", async ({ page: p }) => {
   await expect(p.locator("html")).toHaveClass(/dark/);
   expect(errors).toEqual([]);
 });
-test("register and sign in again without losing position", async ({
-  page: p,
-}) => {
-  const name = "test_" + Math.random().toString(36).slice(2),
-    pwd = crypto.randomUUID();
-  async function submit() {
-    await p.locator("input[name=name]").fill(name);
-    await p.locator("input[name=password]").fill(pwd);
-    await p.locator("form button").click();
-    await expect(p.locator(".primaryCta")).toBeVisible();
-  }
+test("registration requires a mailbox and a code", async ({ page: p }) => {
   await p.goto("/#/login");
-  await p.getByText("注册新账号").click();
-  await submit();
-  await expect(p.locator(".score b")).toHaveText("0");
-  await p.locator(".primaryCta").click();
-  await p.locator(".options button").first().click();
-  await expect(p.locator(".yes")).toBeVisible();
-  await btn(p, "下一题").click();
-  await p.locator(".quizBar > button").first().click();
-  await btn(p, "我的").click();
-  await btn(p, "退出登录").click();
-  await expect(p.getByText("注册新账号")).toBeVisible();
-  await submit();
-  await p.locator(".primaryCta").click();
-  await expect(p.locator(".quizMeta")).toContainText("2 / 12");
+  await btn(p, "注册新账号").click();
+  await expect(btn(p, "发送验证码")).toBeDisabled();
+  await p.locator("[name=email]").fill("student@example.org");
+  await p.route("**/api/auth/send-code", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      email: "student@example.org",
+    });
+    await route.fulfill({ json: { retryAfter: 60 } });
+  });
+  await btn(p, "发送验证码").click();
+  await expect(p.getByText(/验证码已发送/)).toBeVisible();
+  await expect(p.locator("[name=code]")).toBeFocused();
+  await expect(p.getByRole("button", { name: /秒后重发/ })).toBeDisabled();
+  await fits(p);
+  await btn(p, "已有账号，登录").click();
+  await expect(p.locator("[name=email]")).toHaveCount(0);
 });
 
 test("mobile admin: import, export, settings, backups and member onboarding", async ({
@@ -221,6 +213,19 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
     await peer.locator("form button").click();
     await expect(peer.locator(".primaryCta")).toBeVisible();
     expect((await peer.request.get("/api/admin")).status()).toBe(403);
+    await peer.locator(".primaryCta").click();
+    await peer.locator(".options button").first().click();
+    await expect(peer.locator(".yes")).toBeVisible();
+    await btn(peer, "下一题").click();
+    await peer.locator(".quizBar > button").first().click();
+    await btn(peer, "我的").click();
+    await btn(peer, "退出登录").click();
+    await expect(btn(peer, "注册新账号")).toBeVisible();
+    await peer.locator("[name=name]").fill(username);
+    await peer.locator("[name=password]").fill(permanent);
+    await btn(peer, "登录").click();
+    await peer.locator(".primaryCta").click();
+    await expect(peer.locator(".quizMeta")).toContainText("2 / 12");
   } finally {
     await peer.close();
   }
@@ -242,6 +247,19 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
   await actions.getByRole("button", { name: "删除题库" }).click();
   await expect(p.getByText(title, { exact: true })).toHaveCount(0);
   await btn(p, "站点设置").click();
+  await expect(btn(p, "一键更新")).toBeVisible();
+  await p.locator("[name=sender]").fill("sender@example.org");
+  await p.locator("[name=host]").fill("smtp.example.org");
+  await p.locator("[name=security]").selectOption("starttls");
+  await expect(p.locator("[name=port]")).toHaveValue("587");
+  await p.locator("[name=username]").fill("mailtest");
+  await p.locator("[name=password]").fill(crypto.randomUUID());
+  await btn(p, "保存发信邮箱").click();
+  await expect(btn(p, "发送测试邮件")).toBeEnabled();
+  await expect(p.locator("[name=password]")).toHaveValue("");
+  p.once("dialog", (dialog) => dialog.accept());
+  await btn(p, "清除配置").click();
+  await expect(btn(p, "发送测试邮件")).toBeDisabled();
   await p.locator("[name=quota]").fill("17");
   await btn(p, "保存站点设置").click();
   await expect(p.getByText("站点规则已保存")).toBeVisible();
