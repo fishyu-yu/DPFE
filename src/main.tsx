@@ -20,6 +20,7 @@ import {
   PanelLeft,
   NotebookPen,
   Compass,
+  Trophy,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -33,11 +34,13 @@ import { Home, Courses, PublicCourses } from "./home";
 import { useHome, notify, refresh, start, go, stat } from "./store";
 import { Button, LoadingRegion, Popup, Wait } from "./common";
 import { Avatar } from "./art";
+import { OnlineStudents } from "./studyRoom";
 import "./style.css";
 const ResetPassword = lazy(() =>
   pages().then((p) => ({ default: p.ResetPassword })),
 );
 const Admin = lazy(() => import("./admin"));
+const Leaderboard = lazy(() => import("./leaderboard"));
 const Quiz = lazy(() => import("./quiz")),
   Tutor = lazy(() => import("./tutor")),
   Bank = lazy(() => import("./bank"));
@@ -68,7 +71,13 @@ const groups: [string, Nav[]][] = [
       ["stats", "学习统计", ChartNoAxesCombined],
     ],
   ],
-  ["发现", [["square", "题库广场", Compass]]],
+  [
+    "发现",
+    [
+      ["square", "题库广场", Compass],
+      ["leaderboard", "排行榜", Trophy],
+    ],
+  ],
   ["系统", [["settings", "设置", Gear]]],
 ];
 const mobile: Nav[] = [
@@ -166,15 +175,22 @@ function App() {
   if (
     h.login ||
     page === "login" ||
+    (h.guest && page === "leaderboard") ||
     (h.local &&
       ["admin", "tutor", "import", "manage", "catalog"].includes(page))
   )
     return <Login closed={h.closed} guest={h.guest} />;
   const { courses, state: s } = h,
     count = courses.reduce((n, c) => n + stat(c, s).wrong, 0);
-  const visibleGroups = h.local
-    ? groups.filter(([label]) => label !== "发现")
-    : groups;
+  const visibleGroups = groups
+    .map<[string, Nav[]]>(([label, links]) => [
+      label,
+      links.filter(([p]) => {
+        if (p === "leaderboard") return !h.guest;
+        return !h.local || (p !== "tutor" && p !== "square");
+      }),
+    ])
+    .filter(([, links]) => links.length);
   const active = quiz
     ? "quick"
     : ["import", "setup", "manage"].includes(page)
@@ -229,6 +245,8 @@ function App() {
         return <Review page={page} />;
       case "stats":
         return <Stats />;
+      case "leaderboard":
+        return <Leaderboard />;
       case "quiz":
         return <Quiz id={id} />;
       case "tutor":
@@ -282,9 +300,7 @@ function App() {
             {visibleGroups.map(([label, links]) => (
               <SidebarGroup key={label} className="sideGroup">
                 <SidebarGroupLabel>{label}</SidebarGroupLabel>
-                {links
-                  .filter(([p]) => !h.local || p !== "tutor")
-                  .map((n) => link(n))}
+                {links.map((n) => link(n))}
                 {h.admin &&
                   label === "系统" &&
                   link(["admin", "管理后台", ShieldCheck])}
@@ -315,25 +331,30 @@ function App() {
       <div className="canvas">
         {!quiz && (
           <header>
-            <div className="row deskOnly">
-              <button
-                className="icon"
-                title="切换侧边栏"
-                onClick={() => F(!fold)}
-              >
-                <PanelLeft />
+            <div className="headerIdentity">
+              <div className="row deskOnly">
+                <button
+                  className="icon"
+                  title="切换侧边栏"
+                  onClick={() => F(!fold)}
+                >
+                  <PanelLeft />
+                </button>
+                <span className="divide" />
+                <span>
+                  {h.local && page === "courses" ? "公开题库" : title}
+                </span>
+              </div>
+              <button className="brand mobileOnly" onClick={() => go("home")}>
+                <img
+                  className={h.site.logo ? "customLogo" : ""}
+                  src={h.site.logo || "/icon.svg"}
+                  alt=""
+                />
+                <span className="truncate">{h.site.name}</span>
               </button>
-              <span className="divide" />
-              <span>{h.local && page === "courses" ? "公开题库" : title}</span>
+              {!h.guest && <OnlineStudents key={h.user} />}
             </div>
-            <button className="brand mobileOnly" onClick={() => go("home")}>
-              <img
-                className={h.site.logo ? "customLogo" : ""}
-                src={h.site.logo || "/icon.svg"}
-                alt=""
-              />
-              <span className="truncate">{h.site.name}</span>
-            </button>
             <div className="headerRight">
               <span className="row date">
                 <CalendarDays />
@@ -411,9 +432,7 @@ function App() {
               ))}
             {visibleGroups
               .flatMap((g) => g[1])
-              .filter(
-                ([p, t]) => (!h.local || p !== "tutor") && t.includes(query),
-              )
+              .filter(([, t]) => t.includes(query))
               .map(([p, t, I]) => (
                 <button key={p} onClick={() => navigate(p)}>
                   <I />

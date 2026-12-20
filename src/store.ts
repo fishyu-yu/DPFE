@@ -70,6 +70,7 @@ interface Mark {
   at: number;
 }
 interface State {
+  danmaku?: boolean;
   autoFill?: boolean;
   last?: string;
   goal: number;
@@ -151,9 +152,11 @@ export async function api<T = unknown>(
   url: string,
   data?: unknown,
   method?: string,
+  options?: Pick<RequestInit, "keepalive" | "signal">,
 ): Promise<T> {
   const form = data instanceof FormData;
   const r = await fetch("/api/" + url, {
+    ...options,
     method: method || (data === undefined ? "GET" : "POST"),
     headers: {
       "x-study": "1",
@@ -347,7 +350,9 @@ export function change(p: Partial<State>) {
   emit();
   saveLocal();
   clearTimeout(timer);
-  timer = window.setTimeout(() => void flush().catch(notify), 230);
+  // Save a scored round before a quick restart can replace its answers.
+  if (p.marks && !home.guest) void flush().catch(notify);
+  else timer = window.setTimeout(() => void flush().catch(notify), 230);
 }
 let timer: number;
 function saveLocal() {

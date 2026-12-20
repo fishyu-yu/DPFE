@@ -14,6 +14,7 @@ import {
   Settings2,
   CalendarDays,
   ChartNoAxesCombined,
+  Trophy,
   Compass,
   MessageCircle,
   ShieldCheck,
@@ -326,10 +327,18 @@ export function Review({ page }: { page: string }) {
   );
 }
 export function Stats() {
-  const { courses, state: s } = useHome();
+  const { courses, state: s, guest } = useHome();
   return (
     <>
-      <h1>学习统计</h1>
+      <div className="sectionHead">
+        <h1>学习统计</h1>
+        {!guest && (
+          <RouteButton path="leaderboard">
+            <Trophy />
+            排行榜
+          </RouteButton>
+        )}
+      </div>
       <section className="spaced">
         <h2>近 7 天刷题数</h2>
         <TrendBlock />
@@ -432,6 +441,30 @@ export function Settings({
             {dark ? "已开启" : "已关闭"}
           </Button>
         </div>
+        {!guest && (
+          <div className="listRow">
+            <div>
+              聊天弹幕
+              <p className="muted" id="danmakuInfo">
+                开启后，可在刷题页右下角与全站同学聊天。模考期间暂停。
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              role="switch"
+              aria-label="聊天弹幕"
+              aria-describedby="danmakuInfo"
+              aria-checked={!!s.danmaku}
+              onClick={() => {
+                change({ danmaku: !s.danmaku });
+                void flush().catch(notify);
+              }}
+            >
+              <MessageCircle />
+              {s.danmaku ? "已开启" : "已关闭"}
+            </Button>
+          </div>
+        )}
         <label>
           每日刷题目标
           <input
@@ -451,6 +484,12 @@ export function Settings({
             <ChartNoAxesCombined />
             学习统计
           </RouteButton>
+          {!guest && (
+            <RouteButton path="leaderboard">
+              <Trophy />
+              排行榜
+            </RouteButton>
+          )}
           {!local && (
             <RouteButton path="tutor">
               <MessageCircle />问 AI
