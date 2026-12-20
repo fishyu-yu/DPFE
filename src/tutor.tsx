@@ -25,7 +25,7 @@ import {
   type Q,
   type Msg,
 } from "./store";
-import { Button } from "./common";
+import { Button, LoadingLine } from "./common";
 export const Rich = memo(function Rich({ text }: { text: string }) {
   return (
     <div className="rich">
@@ -175,13 +175,20 @@ export function Chat({
           ...(busy
             ? [
                 { role: "user" as const, content: pending },
-                { role: "assistant" as const, content: reply || "正在思考…" },
+                { role: "assistant" as const, content: reply || null },
               ]
             : []),
         ].map((m, i) => (
           <Message key={i} from={m.role}>
             <MessageContent>
-              <Rich text={m.content} />
+              {m.content === null ? (
+                <span className="row muted" role="status">
+                  <LoadingLine />
+                  正在思考…
+                </span>
+              ) : (
+                <Rich text={m.content} />
+              )}
             </MessageContent>
           </Message>
         ))}

@@ -18,6 +18,7 @@ import {
   type Mode,
 } from "./program";
 import { type Q, type Result, notify } from "./store";
+import { LoadingLine } from "./common";
 import "./codeLab.css";
 
 const completions = completeFromList([
@@ -242,6 +243,7 @@ export default function CodeLab({
         <div>
           <Terminal size={16} />
           控制台
+          {phase && <LoadingLine />}
           <span
             className={error || ok === false ? "failed" : ok ? "passed" : ""}
           >

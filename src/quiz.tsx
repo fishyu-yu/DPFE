@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import {
   ArrowLeft,
   ChevronRight,
@@ -29,7 +29,15 @@ import {
   type Result,
 } from "./store";
 import { Chat, Rich } from "./tutor";
-import { useFull, Wait, Line, Button, Popup } from "./common";
+import {
+  useFull,
+  Wait,
+  Line,
+  Button,
+  Popup,
+  LoadingRegion,
+  LoadingLine,
+} from "./common";
 import { modeFor, target, checkOutput } from "./program";
 const CodeLab = lazy(() => import("./codeLab"));
 const Notes = lazy(() => import("./notes"));
@@ -413,7 +421,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
             })}
           </div>
         ) : mode && !back ? (
-          <Suspense fallback="正在打开代码编辑器…">
+          <LoadingRegion>
             <CodeLab
               key={`${id}-${!!show}`}
               q={q}
@@ -423,7 +431,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
               exam={exam}
               save={put}
             />
-          </Suspense>
+          </LoadingRegion>
         ) : (
           !back && (
             <textarea
@@ -536,6 +544,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
             )}
             {(!q.answer || !q.explanation) && (
               <Button variant="outline" disabled={busy} onClick={fill}>
+                {busy && <LoadingLine />}
                 {busy
                   ? "正在生成…"
                   : ai.ready
@@ -621,9 +630,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
       )}
       {panel === "notes" && (
         <Popup title="本题笔记" close={() => P("")}>
-          <Suspense fallback="正在打开…">
+          <LoadingRegion>
             <Notes id={id} close={() => P("")} />
-          </Suspense>
+          </LoadingRegion>
         </Popup>
       )}
       {panel === "finish" && (

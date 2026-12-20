@@ -158,9 +158,7 @@ export default function Members({
 }) {
   const { user, invite } = useHome();
   const [policy, setPolicy] = useState<Policy>(),
-    [popup, show] = useState<
-      "新增成员" | "邀请码" | "注册上限" | "管理成员" | "重置密码"
-    >(),
+    [popup, show] = useState<"新增成员" | "邀请码" | "注册上限" | "重置密码">(),
     [member, select] = useState<Member>(),
     [code, setCode] = useState(""),
     [busy, setBusy] = useState(false);
@@ -235,18 +233,48 @@ export default function Members({
               </small>
             </div>
             {user !== u.id && (
-              <div className="row">
+              <div
+                className="row wrap adminActions"
+                role="group"
+                aria-label={u.name}
+              >
                 <Button
+                  size="sm"
                   disabled={busy}
                   variant="outline"
                   onClick={() => {
                     select(u);
-                    show("管理成员");
+                    show("重置密码");
                   }}
                 >
-                  管理
+                  重置密码
                 </Button>
+                {u.disabled && !u.admin ? (
+                  <small>启用成员后才能设为管理员。</small>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      const verb = u.admin ? "撤销管理员权限" : "设为管理员";
+                      if (
+                        confirm(
+                          `确认对「${u.name}」${verb}？该成员需重新登录。`,
+                        )
+                      )
+                        void save(
+                          path + "/role",
+                          { id: u.id, admin: !u.admin },
+                          "成员权限已更新",
+                        ).catch(notify);
+                    }}
+                  >
+                    {u.admin ? "撤销管理员权限" : "设为管理员"}
+                  </Button>
+                )}
                 <Button
+                  size="sm"
                   disabled={busy}
                   variant="outline"
                   onClick={() => {
@@ -277,42 +305,8 @@ export default function Members({
             if (!busy) close();
           }}
         >
-          {(popup === "管理成员" || popup === "重置密码") && member && (
+          {popup === "重置密码" && member && (
             <strong className="break-all">{member.name}</strong>
-          )}
-          {popup === "管理成员" && member && (
-            <div className="settingsBlock">
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => show("重置密码")}
-              >
-                重置密码
-              </Button>
-              {member.disabled && !member.admin ? (
-                <small>启用成员后才能设为管理员。</small>
-              ) : (
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => {
-                    const verb = member.admin ? "撤销管理员权限" : "设为管理员";
-                    if (
-                      confirm(
-                        `确认对「${member.name}」${verb}？该成员需重新登录。`,
-                      )
-                    )
-                      void save(
-                        path + "/role",
-                        { id: member.id, admin: !member.admin },
-                        "成员权限已更新",
-                      ).catch(notify);
-                  }}
-                >
-                  {member.admin ? "撤销管理员权限" : "设为管理员"}
-                </Button>
-              )}
-            </div>
           )}
           {popup === "新增成员" && (
             <Credentials

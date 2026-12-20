@@ -14,6 +14,7 @@ import { Illustration } from "./art";
 import {
   CourseRow,
   Line,
+  LoadingLine,
   Button,
   Popup,
   Empty,
@@ -37,7 +38,13 @@ import {
 const Trend = lazy(() => import("./trend"));
 export function TrendBlock() {
   return (
-    <Suspense fallback={<div style={{ height: 140 }} />}>
+    <Suspense
+      fallback={
+        <div className="trend trendWait">
+          <LoadingLine />
+        </div>
+      }
+    >
       <Trend />
     </Suspense>
   );

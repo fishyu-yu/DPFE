@@ -5,6 +5,36 @@ const fits = async (p: Page) =>
   expect(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true);
+test("loading status settles into visible settings shortcuts, including reduced motion", async ({
+  page: p,
+}) => {
+  const gate = Promise.withResolvers<void>();
+  await p.route("**/api/home", async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  await p.goto("/#/settings", { waitUntil: "domcontentloaded" });
+  const indicator = p.locator("#root > .loadingRegion > .loadingIndicator");
+  await expect(indicator).toHaveCSS("opacity", "1");
+  const animation = () =>
+    indicator
+      .locator(".loadingLine")
+      .evaluate((line) => getComputedStyle(line, "::before").animationName);
+  await expect.poll(animation).toBe("loadingSweep");
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(animation).toBe("none");
+  await expect(indicator).toBeVisible();
+  gate.resolve();
+  await expect(indicator).toBeHidden();
+  const shortcuts = p.getByRole("navigation", { name: "快捷入口" });
+  for (const name of ["学习统计", "问 AI", "题库广场", "切换账号"]) {
+    await expect(shortcuts.getByRole("button", { name })).toBeVisible();
+  }
+  await shortcuts.getByRole("button", { name: "题库广场" }).click();
+  await expect(p).toHaveURL(/#\/square$/);
+  await fits(p);
+});
+
 test("375px: resume, grade, ask, save notes and review", async ({
   page: p,
 }) => {
@@ -164,6 +194,13 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
   await dialog.locator("[name=repeat]").fill(initial);
   await dialog.getByRole("button", { name: "新增成员" }).click();
   await expect(p.getByText(username, { exact: true })).toBeVisible();
+  const member = p.getByRole("group", { name: username, exact: true });
+  await expect(
+    member.getByRole("button", { name: "设为管理员" }),
+  ).toBeVisible();
+  await member.getByRole("button", { name: "重置密码" }).click();
+  await expect(dialog).toContainText(username);
+  await p.keyboard.press("Escape");
   await fits(p);
   const peer = await browser.newPage({
     baseURL: process.env.TEST_URL || "http://localhost:8010",
@@ -196,14 +233,13 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
   await btn(p, "保存题库").click();
   await expect(p.getByText(title, { exact: true })).toBeVisible();
   await fits(p);
-  await btn(p, title + "更多操作").click();
+  const actions = p.getByRole("group", { name: title, exact: true });
+  await expect(actions.getByRole("button")).toHaveCount(5);
   const downloaded = p.waitForEvent("download");
-  await btn(p, "导出 JSON 题库").click();
+  await actions.getByRole("button", { name: "导出 JSON 题库" }).click();
   expect((await downloaded).suggestedFilename()).toMatch(/\.json$/);
-  await p.keyboard.press("Escape");
   p.once("dialog", (dialog) => dialog.accept());
-  await btn(p, title + "更多操作").click();
-  await btn(p, "删除题库").click();
+  await actions.getByRole("button", { name: "删除题库" }).click();
   await expect(p.getByText(title, { exact: true })).toHaveCount(0);
   await btn(p, "站点设置").click();
   await p.locator("[name=quota]").fill("17");

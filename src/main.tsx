@@ -1,6 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { Suspense, lazy, useEffect, useState } from "react";
-import { MotionConfig, LazyMotion, domAnimation, m } from "motion/react";
+import { lazy, useEffect, useState } from "react";
 import {
   House,
   LibraryBig,
@@ -32,7 +31,7 @@ import {
 } from "./components/ui/sidebar";
 import { Home, Courses } from "./home";
 import { useHome, notify, refresh, start, go, stat } from "./store";
-import { Popup, Wait } from "./common";
+import { LoadingRegion, Popup, Wait } from "./common";
 import { Avatar } from "./art";
 import "./style.css";
 const ResetPassword = lazy(() =>
@@ -90,21 +89,31 @@ const titles: Record<string, string> = {
 };
 function Notice() {
   const [text, T] = useState("");
+  const [visible, setVisible] = useState(false);
   useEffect(() => {
     let id: number;
     const handler = (e: Event) => {
       T((e as CustomEvent).detail);
+      setVisible(true);
       clearTimeout(id);
-      id = window.setTimeout(() => T(""), 4200);
+      id = window.setTimeout(() => setVisible(false), 4200);
     };
     window.addEventListener("notice", handler);
-    return () => window.removeEventListener("notice", handler);
+    return () => {
+      window.removeEventListener("notice", handler);
+      clearTimeout(id);
+    };
   }, []);
-  return text ? (
-    <button className="notice" role="status" onClick={() => T("")}>
+  return (
+    <button
+      className="notice"
+      role="status"
+      inert={!visible}
+      onClick={() => setVisible(false)}
+    >
       {text}
     </button>
-  ) : null;
+  );
 }
 function App() {
   const h = useHome(),
@@ -339,16 +348,7 @@ function App() {
           </header>
         )}
         <main className={page === "tutor" ? "tutorPage" : ""}>
-          <Suspense fallback={<Wait />}>
-            <m.div
-              key={hash}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.16 }}
-            >
-              {content()}
-            </m.div>
-          </Suspense>
+          <LoadingRegion key={hash}>{content()}</LoadingRegion>
         </main>
         {!quiz && (
           <footer className="mobileOnly">
@@ -399,12 +399,10 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  <MotionConfig reducedMotion="user">
-    <LazyMotion features={domAnimation}>
-      <Notice />
-      <Suspense fallback={<Wait />}>
-        <App />
-      </Suspense>
-    </LazyMotion>
-  </MotionConfig>,
+  <>
+    <Notice />
+    <LoadingRegion>
+      <App />
+    </LoadingRegion>
+  </>,
 );

@@ -16,7 +16,7 @@ import {
   TableCell,
   type ColumnDef,
 } from "./components/ui/data-table";
-import { Button, Popup, Empty, Wait, useFull } from "./common";
+import { Button, Popup, Empty, Wait, LoadingLine, useFull } from "./common";
 import { AI_WORKERS, parseAiArray, splitForAi } from "./aiImport";
 import {
   api,
@@ -398,11 +398,18 @@ function Workspace({
         id: "edit",
         cell: ({ row: { original: q } }) => (
           <div className="row justify-end">
-            <button className="icon" title="编辑" onClick={() => I(q)}>
+            <Button
+              variant="outline"
+              size="icon"
+              title="编辑"
+              onClick={() => I(q)}
+            >
               <Pencil />
-            </button>
-            <button
-              className="icon"
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="no"
               title="移除"
               onClick={() => {
                 if (confirm("从当前草稿移除此题？"))
@@ -410,7 +417,7 @@ function Workspace({
               }}
             >
               <Trash2 />
-            </button>
+            </Button>
           </div>
         ),
       },
@@ -497,6 +504,7 @@ function Workspace({
         )}
         {busy && (
           <div className="row" role="status">
+            <LoadingLine />
             {busy}
             {busy.startsWith("生成") && (
               <Button
@@ -612,7 +620,7 @@ function Workspace({
             </Button>
             {c && (adminMode || !c.builtIn) && (
               <Button
-                variant="ghost"
+                variant="outline"
                 className="no"
                 onClick={() => remove().catch(fail)}
               >
