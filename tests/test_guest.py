@@ -76,6 +76,85 @@ class GuestTests(unittest.TestCase):
             last=self.cid,
         )
 
+    def test_public_join_rechecks_visibility(self):
+        path = "/api/join"
+        data = {"id": self.cid}
+        self.assertEqual(self.visitor.post(path, json=data).status_code, 401)
+        for _ in range(2):
+            self.assertEqual(self.student.post(path, json=data).json(), self.cid)
+        ids = [b["id"] for b in self.student.get("/api/home").json()["courses"]]
+        self.assertEqual(ids.count(self.cid), 1)
+        with self.site.db() as c:
+            c.execute("UPDATE courses SET visible=0 WHERE id=?", (self.cid,))
+        self.assertEqual(self.student.post(path, json=data).status_code, 404)
+        code = self.owner.get("/api/course/" + self.cid).json()["code"]
+        self.student.post(path, json={"code": code}).raise_for_status()
+
+    def test_guest_ai_policy_privacy_and_shared_cap(self):
+        site = self.site
+        client = self.visitor
+        cfg = dict(
+            base="https://private.example/v1", model="private-model", key="private-key"
+        )
+        self.owner.post("/api/admin/config/ai", json=cfg).raise_for_status()
+        policy = dict(
+            registration=True, quota=17, shared_ai=False, guest_ai=True, guest_quota=2
+        )
+        chat = dict(
+            messages=[dict(role="user", content="提示")],
+            q=dict(stem="问题", answer="隐藏答案"),
+        )
+        url = "/api/ai/chat"
+        self.assertFalse(self.owner.get("/api/admin").json()["guest_ai"])
+        self.assertEqual(client.post(url, json=chat).status_code, 403)
+        self.assertEqual(
+            self.student.post("/api/admin/settings", json=policy).status_code, 403
+        )
+        self.owner.post("/api/admin/settings", json=policy).raise_for_status()
+        self.assertFalse(self.student.get("/api/home").json()["ai"]["ready"])
+        home = client.get("/api/home")
+        self.assertTrue(home.json()["ai"]["ready"])
+        self.assertNotIn("private", home.text)
+        self.assertFalse(client.cookies)
+        with patch.object(site, "PUBLIC_PRACTICE", False):
+            self.assertEqual(client.post(url, json=chat).status_code, 401)
+        for action in ["parse", "test"]:
+            self.assertEqual(client.post("/api/ai/" + action, json={}).status_code, 403)
+        self.assertEqual(client.post(url, json={"messages": [None]}).status_code, 400)
+        self.assertEqual(client.post("/api/ai/solve", json={}).status_code, 400)
+        calls = []
+
+        def answer(request):
+            calls.append(request.read().decode())
+            self.assertEqual(request.headers["authorization"], "Bearer private-key")
+            return site.httpx.Response(
+                200,
+                text='data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n',
+            )
+
+        constructor = site.httpx.AsyncClient
+        transport = site.httpx.MockTransport(answer)
+        with patch.object(
+            site.httpx,
+            "AsyncClient",
+            side_effect=lambda **k: constructor(transport=transport, **k),
+        ):
+            self.assertIn("[DONE]", client.post(url, json=chat).text)
+            self.assertNotIn("隐藏答案", calls[0])
+            self.assertIn(
+                "[DONE]",
+                client.post("/api/ai/solve", json={"q": {"stem": "问题"}}).text,
+            )
+            other = self.enterContext(TestClient(site.app, headers={"x-study": "1"}))
+            self.assertEqual(other.post(url, json=chat).status_code, 429)
+            self.assertEqual(other.get("/api/home").json()["ai"]["used"], 2)
+            self.owner.post(
+                "/api/admin/settings", json={**policy, "guest_ai": False}
+            ).raise_for_status()
+            self.assertEqual(client.post(url, json=chat).status_code, 403)
+            self.assertFalse(client.get("/api/home").json()["ai"]["ready"])
+        self.assertEqual(len(calls), 2)
+
     def test_no_account_or_code_and_revocation(self):
         with self.site.db() as c:
             c.execute("UPDATE settings SET registration=0")

@@ -43,7 +43,7 @@ from .questions import (
     uid,
 )
 from .sample import samples
-from .admin import initialize, routes, policy, quota, digest_password
+from .admin import initialize, routes, policy, quota, digest_password, guest_policy
 
 DATA = Path(os.getenv("DATA_DIR", "data"))
 DATA.mkdir(exist_ok=True, parents=True)
@@ -191,9 +191,10 @@ def identify(req: Request):
         ).fetchone()
 
 
-def auth(req: Request):
+def viewer(req: Request):
     u = identify(req)
-    check(u, "请重新登录", 401)
+    if not u:
+        return None
     if not u["password"]:
         with db() as c:
             check(
@@ -204,6 +205,18 @@ def auth(req: Request):
     req.state.actor = u
     if u["password_reset"] and req.url.path != "/api/password":
         raise HTTPException(403, "请先修改初始密码")
+    return u
+
+
+def auth(req: Request):
+    u = viewer(req)
+    check(u, "请重新登录", 401)
+    return u
+
+
+def public_viewer(req: Request):
+    u = viewer(req)
+    check(u or PUBLIC_PRACTICE, "请先登录", 401)
     return u
 
 
@@ -293,18 +306,39 @@ def demo():
     )
 
 
-def config(u):
+GUEST_POOL = "guest-ai"
+
+
+def ai_access(c, u):
+    cap = quota(c, LIMIT)
+    if not u or (not u["password"] and not u["config"]):
+        enabled, guest_cap = guest_policy(c)
+        conf = site_settings.get_ai(c, cipher, os.environ) if enabled else {}
+        return conf, GUEST_POOL, guest_cap if enabled and cap > 0 else cap
     if u["config"]:
         try:
-            return load(cipher.decrypt(u["config"]))
+            return load(cipher.decrypt(u["config"])), u["id"], cap
         except InvalidToken:
-            return {}
-    with db() as c:
-        if policy(c)["shared_ai"] and u["password"]:
-            shared = site_settings.get_ai(c, cipher, os.environ)
-            if shared:
-                return {**shared, "shared": True}
-    return {}
+            return {}, u["id"], cap
+    conf = site_settings.get_ai(c, cipher, os.environ) if policy(c)["shared_ai"] else {}
+    return conf, u["id"], cap
+
+
+def ai_status(c, u):
+    conf, account, cap = ai_access(c, u)
+    used = c.execute(
+        "SELECT n FROM usage WHERE user=? AND day=?", (account, str(today()))
+    ).fetchone()
+    pooled = account == GUEST_POOL
+    ready = bool(conf.get("key")) and (not pooled or cap > 0)
+    return dict(
+        base="" if pooled else conf.get("base", ""),
+        model="" if pooled else conf.get("model", ""),
+        ready=ready,
+        shared=ready and (pooled or not u["config"]),
+        used=used[0] if used else 0,
+        limit=cap,
+    )
 
 
 def accessible(c, user, cid):
@@ -312,7 +346,7 @@ def accessible(c, user, cid):
         "SELECT * FROM courses WHERE id=? AND (owner=? OR (id NOT IN (SELECT course FROM moderated) AND (visible OR id IN (SELECT course FROM joined WHERE user=?))))",
         (cid, user, user),
     ).fetchone()
-    check(b, "未找到课程", 404)
+    check(b, "未找到题库", 404)
     return b
 
 
@@ -380,14 +414,7 @@ def home(req: Request):
                 courses=courses,
                 state={},
                 version=0,
-                ai=dict(
-                    ready=False,
-                    model="",
-                    base="",
-                    shared=False,
-                    used=0,
-                    limit=quota(c, LIMIT),
-                ),
+                ai=ai_status(c, None),
             )
         user = u["id"]
         if u["password_reset"]:
@@ -411,10 +438,6 @@ def home(req: Request):
         courses.sort(
             key=lambda b: ["math", "ds", "eng"].index(b["id"]) if b["builtIn"] else -1
         )
-        ai = config(u)
-        used = c.execute(
-            "SELECT n FROM usage WHERE user=? AND day=?", (user, str(today()))
-        ).fetchone()
         return dict(
             name=u["name"] or "林同学",
             guest=not u["password"],
@@ -425,14 +448,7 @@ def home(req: Request):
             state=load(u["state"]),
             version=u["version"],
             courses=courses,
-            ai=dict(
-                base=ai.get("base", ""),
-                model=ai.get("model", ""),
-                ready=bool(ai.get("key")),
-                shared=ai.get("shared", False),
-                used=used[0] if used else 0,
-                limit=quota(c, LIMIT),
-            ),
+            ai=ai_status(c, u),
         )
 
 
@@ -563,9 +579,9 @@ def send_message(data: study_room.Message, u=Depends(chat_member)):
 
 
 @app.get("/api/leaderboard")
-def rankings(u=Depends(member)):
+def rankings(u=Depends(public_viewer)):
     with db() as c:
-        return leaderboard.entries(c, u["id"])
+        return leaderboard.entries(c, u["id"] if u and u["password"] else None)
 
 
 @app.get("/api/public/course/{cid}")
@@ -626,11 +642,17 @@ def square(u=Depends(auth)):
 @app.post("/api/join")
 def join(data: dict, u=Depends(auth)):
     with db() as c:
-        b = c.execute(
-            "SELECT id FROM courses WHERE code=? AND id NOT IN (SELECT course FROM moderated)",
-            (data.get("code", "").strip(),),
-        ).fetchone()
-        check(b, "分享码不存在")
+        if isinstance(data.get("id"), str):
+            b = c.execute(
+                f"SELECT id FROM courses WHERE id=? AND {guest.PUBLIC}", (data["id"],)
+            ).fetchone()
+            check(b, "该题库已停止公开", 404)
+        else:
+            b = c.execute(
+                "SELECT id FROM courses WHERE code=? AND id NOT IN (SELECT course FROM moderated)",
+                (data.get("code", "").strip(),),
+            ).fetchone()
+            check(b, "分享码不存在")
         c.execute("INSERT OR IGNORE INTO joined VALUES(?,?)", (u["id"], b[0]))
         return b[0]
 
@@ -643,7 +665,7 @@ def course(cid: str, u=Depends(auth)):
 
 def for_management(c, cid):
     row = c.execute("SELECT * FROM courses WHERE id=?", (cid,)).fetchone()
-    check(row, "课程不存在", 404)
+    check(row, "题库不存在", 404)
     return row
 
 
@@ -674,7 +696,7 @@ def edit(cid: str, data: Course, u=Depends(auth)):
 
 def write_course(cid, data, u, as_admin):
     user = u["id"]
-    check(not data.public or u["password"], "请先注册再公开课程")
+    check(not data.public or u["password"], "请先注册再公开题库")
     with db() as c:
         if cid == "new":
             cid = uid()
@@ -717,8 +739,8 @@ def remove(cid: str, u=Depends(auth)):
 def remove_course(cid, u, as_admin):
     with db() as c:
         row = c.execute("SELECT owner FROM courses WHERE id=?", (cid,)).fetchone()
-        check(row, "课程不存在", 404)
-        check(as_admin or row["owner"] == u["id"], "不能删除他人的课程", 403)
+        check(row, "题库不存在", 404)
+        check(as_admin or row["owner"] == u["id"], "不能删除他人的题库", 403)
         if row["owner"] == "system":
             c.execute("INSERT OR IGNORE INTO deleted_samples VALUES(?)", (cid,))
         c.execute("DELETE FROM courses WHERE id=?", (cid,))
@@ -810,9 +832,14 @@ ai_lock = asyncio.Semaphore(3)
 
 
 @app.post("/api/ai/{action}")
-async def ai(action: str, body: dict, u=Depends(auth)):
+async def ai(action: str, body: dict, u=Depends(public_viewer)):
     check(action in ("parse", "solve", "test", "chat"), "不支持的请求", 404)
-    conf = config(u)
+    with db() as c:
+        conf, account, cap = ai_access(c, u)
+    pooled = account == GUEST_POOL
+    if pooled:
+        check(action in ("chat", "solve"), "访客仅可使用答疑和解析", 403)
+        check(conf, "站点未开放访客 AI", 403)
     check(conf.get("key"), "尚未连接 AI，请先在设置中配置接口")
     validate_base(conf["base"])
     image = body.pop("image", None) if action == "parse" else None
@@ -857,13 +884,17 @@ async def ai(action: str, body: dict, u=Depends(auth)):
             msgs = [dict(role="user", content=body["text"])]
     elif action == "solve":
         sys += "解答此题。只输出 JSON 对象，字段 answer（选择题用字母，判断题正确A错误B）、explanation、pitfall。保留已有答案。条件不足时 answer 留空。"
+        check(isinstance(body.get("q"), dict) and body["q"].get("stem"), "请提供题目")
         msgs = [dict(role="user", content=dump(body["q"]))]
     elif action == "test":
         msgs = [dict(role="user", content="仅答：连接正常")]
     else:
         sys += "回答简洁、给出可复习的关键步骤。"
         if body.get("q"):
-            q = Question(**body["q"])
+            try:
+                q = Question.model_validate(body["q"])
+            except ValueError:
+                raise HTTPException(422, "题目格式不正确") from None
             if not body.get("submitted"):
                 sys += "尚未提交，只给提示或引导式问题，绝不能报出答案或选项。"
                 q.answer = q.expected = q.explanation = q.pitfall = ""
@@ -873,19 +904,27 @@ async def ai(action: str, body: dict, u=Depends(auth)):
                 + "\n学生作答："
                 + dump(body.get("draft", ""))
             )
+        history = body.get("messages")
+        check(isinstance(history, list), "请提供对话")
         msgs = [
-            dict(role=m["role"], content=str(m["content"])[:8000])
-            for m in body["messages"][-10:]
-            if m.get("role") in ("user", "assistant")
+            dict(role=m["role"], content=m["content"][:8000])
+            for m in history[-10:]
+            if isinstance(m, dict)
+            and m.get("role") in ("user", "assistant")
+            and isinstance(m.get("content"), str)
         ]
+        check(
+            msgs and msgs[-1]["role"] == "user" and msgs[-1]["content"].strip(),
+            "请输入问题",
+        )
     with db() as c:
         check(
-            c.execute(
+            cap > 0
+            and c.execute(
                 "INSERT INTO usage VALUES(?,?,1) ON CONFLICT(user,day) DO UPDATE SET n=n+1 WHERE n<?",
-                (u["id"], str(today()), quota(c, LIMIT)),
-            ).rowcount
-            and quota(c, LIMIT) > 0,
-            "今日额度已用完",
+                (account, str(today()), cap),
+            ).rowcount,
+            "今日访客 AI 额度已用完" if pooled else "今日额度已用完",
             429,
         )
 
@@ -901,6 +940,8 @@ async def ai(action: str, body: dict, u=Depends(auth)):
                     stream=True,
                     messages=[dict(role="system", content=sys), *msgs],
                 )
+                if pooled:
+                    payload["max_tokens"] = 2048
                 async with client.stream(
                     "POST",
                     conf["base"] + "/chat/completions",
@@ -934,7 +975,9 @@ async def ai(action: str, body: dict, u=Depends(auth)):
             )
 
         finally:
-            await asyncio.to_thread(log_event, u, "ai.call", action + " " + result)
+            await asyncio.to_thread(
+                log_event, u or {"name": "访客"}, "ai.call", action + " " + result
+            )
 
     return StreamingResponse(
         stream(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"}

@@ -73,7 +73,7 @@ export function Chat({
   draft?: string;
   close?: () => void;
 }) {
-  const { ai, state: s } = useHome(),
+  const { ai, guest, state: s } = useHome(),
     key = q?.id || "general",
     history = s.chats[key] || [];
   const [text, T] = useState(""),
@@ -263,7 +263,11 @@ export function Chat({
             </Button>
           )}
         </form>
-        <small>AI 可能出错，请核对关键结论。</small>
+        <small>
+          {guest && ai.shared
+            ? "提问会将对话及相关题目、草稿发给站点 AI。请核对回答。"
+            : "AI 可能出错，请核对关键结论。"}
+        </small>
       </div>
     </div>
   );

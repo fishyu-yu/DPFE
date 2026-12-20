@@ -215,6 +215,14 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(self.restore(self.changed(data, sql)).status_code, 400)
         self.assertEqual(len(self.admin.get(URL).json()), 1)
 
+    def test_restore_before_guest_ai_disables_sharing(self):
+        legacy = self.changed(self.download(self.create()), "DROP TABLE guest_ai")
+        with self.site.db() as c:
+            c.execute("INSERT INTO guest_ai VALUES(1,1,75)")
+        self.restore(legacy).raise_for_status()
+        self.login()
+        self.assertFalse(self.admin.get("/api/admin").json()["guest_ai"])
+
     def test_restore_pre_leaderboard_snapshot(self):
         with self.site.db() as c:
             c.execute(

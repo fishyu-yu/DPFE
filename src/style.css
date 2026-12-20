@@ -890,6 +890,17 @@ main > .loadingRegion {
   padding: 28px;
   gap: 20px;
 }
+.popup .tabs {
+  margin: 0;
+}
+.bankChoices {
+  max-height: 42dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bankChoices .listRow:first-child {
+  padding-top: 0;
+}
 .popup.wide {
   max-width: 640px;
 }

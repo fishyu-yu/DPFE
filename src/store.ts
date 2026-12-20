@@ -285,7 +285,7 @@ async function syncGuest(next: Home) {
   const fresh = await api<Home>("home");
   notify(
     skipped
-      ? `${skipped} 门课程已停止公开，记录保留在本机`
+      ? `${skipped} 个题库已停止公开，记录保留在本机`
       : "游客记录已同步，已保留较快的进度",
   );
   return fresh;

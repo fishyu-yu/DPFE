@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { lazy, useEffect, useState } from "react";
+import { lazy, useEffect, useState, useSyncExternalStore } from "react";
 import {
   House,
   LibraryBig,
@@ -50,13 +50,23 @@ const Settings = lazy(() => pages().then((p) => ({ default: p.Settings }))),
   Setup = lazy(() => pages().then((p) => ({ default: p.Setup }))),
   Review = lazy(() => pages().then((p) => ({ default: p.Review }))),
   Stats = lazy(() => pages().then((p) => ({ default: p.Stats })));
+export type ThemeMode = "system" | "light" | "dark";
+declare global {
+  interface Window {
+    studyTheme: {
+      subscribe: (listener: () => void) => () => void;
+      getSnapshot: () => { mode: ThemeMode; dark: boolean };
+      set: (mode: ThemeMode) => void;
+    };
+  }
+}
 type Nav = [string, string, LucideIcon];
 const groups: [string, Nav[]][] = [
   [
     "学习空间",
     [
       ["home", "首页", House],
-      ["courses", "我的课程", LibraryBig],
+      ["courses", "我的题库", LibraryBig],
       ["quick", "刷题", BookOpenCheck],
       ["exam", "模拟考试", ClipboardList],
       ["tutor", "问 AI", MessageCircle],
@@ -82,7 +92,7 @@ const groups: [string, Nav[]][] = [
 ];
 const mobile: Nav[] = [
   ["home", "首页", House],
-  ["courses", "课程", LibraryBig],
+  ["courses", "题库", LibraryBig],
   ["quick", "刷题", BookOpenCheck],
   ["review", "复习", NotebookTabs],
   ["settings", "我的", UserRound],
@@ -91,7 +101,7 @@ const titles: Record<string, string> = {
   ...Object.fromEntries(groups.flatMap((g) => g[1].map(([p, t]) => [p, t]))),
   admin: "管理后台",
   quiz: "刷题",
-  setup: "课程练习",
+  setup: "题库练习",
   manage: "题库管理",
   catalog: "管理题库",
   import: "导入题库",
@@ -129,7 +139,10 @@ function App() {
     [hash, H] = useState(location.hash),
     [search, S] = useState(false),
     [query, Q] = useState(""),
-    [dark, D] = useState(localStorage.theme === "dark"),
+    { dark, mode } = useSyncExternalStore(
+      window.studyTheme.subscribe,
+      window.studyTheme.getSnapshot,
+    ),
     [fold, F] = useState(false),
     [err, E] = useState("");
   const [, page = "home", id] = hash.split("/"),
@@ -142,13 +155,6 @@ function App() {
       .querySelector("link[rel=icon]")
       ?.setAttribute("href", h?.site.logo || "/icon.svg");
   }, [title, h?.site]);
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    localStorage.theme = dark ? "dark" : "light";
-    document
-      .querySelector("meta[name=theme-color]")
-      ?.setAttribute("content", dark ? "#111110" : "#ffffff");
-  }, [dark]);
   useEffect(() => {
     void refresh().catch((e) => E(e.message));
     function hashchange() {
@@ -175,9 +181,9 @@ function App() {
   if (
     h.login ||
     page === "login" ||
-    (h.guest && page === "leaderboard") ||
     (h.local &&
-      ["admin", "tutor", "import", "manage", "catalog"].includes(page))
+      ((page === "tutor" && !h.ai.ready) ||
+        ["admin", "import", "manage", "catalog"].includes(page)))
   )
     return <Login closed={h.closed} guest={h.guest} />;
   const { courses, state: s } = h,
@@ -186,8 +192,7 @@ function App() {
     .map<[string, Nav[]]>(([label, links]) => [
       label,
       links.filter(([p]) => {
-        if (p === "leaderboard") return !h.guest;
-        return !h.local || (p !== "tutor" && p !== "square");
+        return !h.local || (p !== "square" && (p !== "tutor" || h.ai.ready));
       }),
     ])
     .filter(([, links]) => links.length);
@@ -207,7 +212,7 @@ function App() {
       else go("courses");
     } else go(p);
   }
-  const toggle = () => D(!dark);
+  const toggle = () => window.studyTheme.set(dark ? "light" : "dark");
   const link = ([p, t, Icon]: Nav, bar = false) => (
     <button
       key={p}
@@ -269,7 +274,7 @@ function App() {
           <Wait error="仅管理员可以访问" />
         );
       case "settings":
-        return <Settings dark={dark} toggle={toggle} />;
+        return <Settings mode={mode} />;
       default:
         return h.local ? <PublicCourses home /> : <Home />;
     }
@@ -378,11 +383,7 @@ function App() {
               >
                 {dark ? <Sun /> : <Moon />}
               </button>
-              {h.local ? (
-                <Button size="sm" onClick={() => go("login")}>
-                  登录
-                </Button>
-              ) : (
+              {(!h.local || h.ai.ready) && (
                 <button
                   className="icon mobileOnly"
                   title="问 AI"
@@ -390,6 +391,11 @@ function App() {
                 >
                   <MessageCircle />
                 </button>
+              )}
+              {h.local && (
+                <Button size="sm" onClick={() => go("login")}>
+                  登录
+                </Button>
               )}
             </div>
           </header>
@@ -407,12 +413,12 @@ function App() {
         <nav className="bottomNav">{mobile.map((n) => link(n, true))}</nav>
       )}
       {search && (
-        <Popup title="搜索课程和功能" close={() => S(false)}>
+        <Popup title="搜索题库和功能" close={() => S(false)}>
           <input
             autoFocus
             value={query}
             onChange={(e) => Q(e.target.value)}
-            placeholder="课程名称、错题本、模拟考试…"
+            placeholder="题库名称、错题本、模拟考试…"
           />
           <div className="searchList">
             {courses

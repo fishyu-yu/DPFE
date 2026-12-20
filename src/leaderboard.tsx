@@ -24,7 +24,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
-import { api, flush, go } from "./store";
+import { api, flush, go, useHome } from "./store";
 import { flushClock } from "./practiceClock";
 import { Button, Empty, Popup, Wait } from "./common";
 import "./leaderboard.css";
@@ -172,6 +172,7 @@ function RankHighlights({
 }
 
 export default function Leaderboard() {
+  const { guest } = useHome();
   const [entries, setEntries] = useState<Entry[]>(),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0),
@@ -250,7 +251,11 @@ export default function Leaderboard() {
           )}
         </div>
         <div className="rankInfo">
-          <span>共 {rows.length} 名注册用户参与排名</span>
+          <span>
+            {guest
+              ? `共 ${rows.length} 人 · 用户名已隐藏`
+              : `共 ${rows.length} 名注册用户参与排名`}
+          </span>
           <button onClick={() => setRules(true)}>
             <Info size={14} />
             排名规则
@@ -281,7 +286,7 @@ export default function Leaderboard() {
               <Search size={16} />
               <input
                 aria-label="搜索榜单用户"
-                placeholder="搜索用户"
+                placeholder={guest ? "搜索匿名编号" : "搜索用户"}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
@@ -352,7 +357,9 @@ export default function Leaderboard() {
         </>
       ) : (
         <Empty>
-          还没有人上榜。开始练习，留下第一条记录。
+          {guest
+            ? "还没有人上榜。仅统计正式账号的练习。"
+            : "还没有人上榜。开始练习，留下第一条记录。"}
           <Button onClick={() => go("courses")}>去练习</Button>
         </Empty>
       )}

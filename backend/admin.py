@@ -20,6 +20,7 @@ def initialize(c):
     CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1), registration INTEGER NOT NULL DEFAULT 1, quota INTEGER, shared_ai INTEGER NOT NULL DEFAULT 1);
     INSERT OR IGNORE INTO settings(id) VALUES(1);
     CREATE TABLE IF NOT EXISTS moderated(course TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS guest_ai(id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, quota INTEGER NOT NULL);
     """)
     members.initialize(c)
     mail.initialize(c)
@@ -58,9 +59,16 @@ def quota(c, default):
     return default if value is None else value
 
 
+def guest_policy(c):
+    row = c.execute("SELECT enabled,quota FROM guest_ai WHERE id=1").fetchone()
+    return (bool(row[0]), row[1]) if row else (False, 60)
+
+
 class Policy(BaseModel):
     registration: bool
     shared_ai: bool
+    guest_ai: bool | None = None
+    guest_quota: int | None = Field(default=None, ge=0, le=10000)
     quota: int = Field(ge=0, le=10000)
 
 
@@ -76,6 +84,7 @@ def routes(db, admin, today, limit):
     def index():
         with db() as c:
             cfg = policy(c)
+            enabled, cap = guest_policy(c)
             users = [
                 dict(
                     id=r["id"],
@@ -114,6 +123,8 @@ def routes(db, admin, today, limit):
                 registration=bool(cfg["registration"]),
                 quota=quota(c, limit),
                 shared_ai=bool(cfg["shared_ai"]),
+                guest_ai=enabled,
+                guest_quota=cap,
             )
 
     @router.post("/settings")
@@ -123,6 +134,15 @@ def routes(db, admin, today, limit):
                 "UPDATE settings SET registration=?,quota=?,shared_ai=? WHERE id=1",
                 (data.registration, data.quota, data.shared_ai),
             )
+            if data.guest_ai is not None or data.guest_quota is not None:
+                enabled, cap = guest_policy(c)
+                c.execute(
+                    "INSERT OR REPLACE INTO guest_ai(id,enabled,quota) VALUES(1,?,?)",
+                    (
+                        enabled if data.guest_ai is None else data.guest_ai,
+                        cap if data.guest_quota is None else data.guest_quota,
+                    ),
+                )
             if not data.registration:
                 c.execute("DELETE FROM registration_codes")
                 c.execute(

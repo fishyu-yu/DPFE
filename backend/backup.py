@@ -200,8 +200,9 @@ def _check_candidate(c, path):
         c.execute("ATTACH DATABASE ? AS incoming", (str(path),))
         live = _schema(c, "main")
         incoming = _schema(c, "incoming")
-        # Snapshots immediately preceding the leaderboard have no practice table.
-        if incoming != live and incoming != [r for r in live if r[2] != "practice"]:
+        # Older snapshots can predate either of these independent tables.
+        missing = {"practice", "guest_ai"} - {row[2] for row in incoming}
+        if incoming != [r for r in live if r[2] not in missing]:
             _invalid()
         _validate(c, "incoming")
         return [
@@ -217,17 +218,20 @@ def _replace(c, tables):
     # Only copy data, never execute DDL from an uploaded database. Sessions are
     # deliberately discarded on BOTH sides, even for a valid old snapshot.
     c.execute("PRAGMA defer_foreign_keys=ON")
-    legacy = not c.execute(
-        "SELECT 1 FROM incoming.sqlite_schema WHERE type='table' AND name='practice'"
-    ).fetchone()
+    present = {
+        row[0]
+        for row in c.execute(
+            "SELECT name FROM incoming.sqlite_schema WHERE type='table'"
+        )
+    }
     for name in tables:
         table = '"' + name.replace('"', '""') + '"'
         c.execute(f"DELETE FROM main.{table}")
-        if legacy and name == "practice":
+        if name not in present:
             continue
         if name not in {"sessions", "registration_codes", "mail_requests"}:
             c.execute(f"INSERT INTO main.{table} SELECT * FROM incoming.{table}")
-    if legacy:
+    if "practice" not in present:
         from . import leaderboard
 
         leaderboard.initialize(c)
