@@ -1,7 +1,7 @@
-import { useState, useEffect, lazy, Suspense } from "react";
-import { Button, Tabs, Wait, Empty, Popup } from "./common";
+import { useState, useEffect, lazy } from "react";
+import { Button, Tabs, Wait, Empty, LoadingRegion } from "./common";
 import { api, refresh, notify, go, type Full } from "./store";
-import { Ellipsis, FileDown, Plus, Trash2 } from "lucide-react";
+import { FileDown, Plus, Trash2 } from "lucide-react";
 const Members = lazy(() => import("./members"));
 const Backup = lazy(() => import("./backup"));
 const Audit = lazy(() => import("./audit"));
@@ -62,8 +62,7 @@ function Banks({
   courses: Shared[];
   reload: () => Promise<void>;
 }) {
-  const [selected, select] = useState<Shared>(),
-    [query, Q] = useState(""),
+  const [query, Q] = useState(""),
     [busy, B] = useState(false);
   const entries = courses.filter((c) =>
     (c.name + c.author).toLowerCase().includes(query.toLowerCase()),
@@ -85,7 +84,6 @@ function Banks({
         disabled: !c.disabled,
       });
       await reload();
-      select(undefined);
       notify("共享权限已更新");
     } catch (e) {
       notify(e);
@@ -108,7 +106,6 @@ function Banks({
     try {
       await api("admin/bank/" + c.id, undefined, "DELETE");
       await reload();
-      select(undefined);
       notify("题库已删除");
     } catch (e) {
       notify(e);
@@ -126,70 +123,64 @@ function Banks({
         onChange={(e) => Q(e.target.value)}
       />
       {entries.map((c) => (
-        <div className="listRow" key={c.id}>
-          <button
-            className="text-left min-w-0"
-            onClick={() => go("catalog/" + c.id)}
-          >
+        <div className="listRow wrap" key={c.id}>
+          <div>
             <strong>{c.name}</strong>
             <small className="block">
               {c.author} · {c.count} 题 ·{" "}
               {c.disabled ? "共享已暂停" : c.public ? "站内公开" : "非公开"}
             </small>
-          </button>
-          <div className="row">
+          </div>
+          <div
+            className="row wrap adminActions"
+            role="group"
+            aria-label={c.name}
+          >
             <Button
-              size="sm"
               variant="outline"
+              size="sm"
+              disabled={busy}
               onClick={() => go("catalog/" + c.id)}
             >
               编辑
             </Button>
-            <button
-              className="icon"
-              aria-label={c.name + "更多操作"}
-              onClick={() => select(c)}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => download(c).catch(notify)}
             >
-              <Ellipsis />
-            </button>
+              <FileDown /> 导出 JSON 题库
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => restrict(c)}
+            >
+              {c.disabled ? "恢复共享" : "暂停共享"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => restrict(c, true)}
+            >
+              撤销共享并更换分享码
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="no"
+              disabled={busy}
+              onClick={() => remove(c)}
+            >
+              <Trash2 /> 删除题库
+            </Button>
           </div>
         </div>
       ))}
       {!entries.length && <Empty>没有匹配的课程。</Empty>}
-      {selected && (
-        <Popup title={selected.name} close={() => select(undefined)}>
-          <Button
-            variant="outline"
-            onClick={() => download(selected).catch(notify)}
-          >
-            <FileDown />
-            导出 JSON 题库
-          </Button>
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => restrict(selected)}
-          >
-            {selected.disabled ? "恢复共享" : "暂停共享"}
-          </Button>
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => restrict(selected, true)}
-          >
-            撤销共享并更换分享码
-          </Button>
-          <Button
-            variant="ghost"
-            className="no"
-            disabled={busy}
-            onClick={() => remove(selected)}
-          >
-            <Trash2 />
-            删除题库
-          </Button>
-        </Popup>
-      )}
     </section>
   );
 }
@@ -299,20 +290,22 @@ export default function Admin({ tab = "overview" }: { tab?: string }) {
           go("admin/" + Object.keys(labels).find((k) => labels[k] === v))
         }
       />
-      <Suspense fallback={<Wait />}>
+      <LoadingRegion>
         {view === "members" && <Members users={data.users} reload={reload} />}
         {view === "banks" && <Banks courses={data.courses} reload={reload} />}
         {view === "site" && (
           <div className="settingsBlock">
             <Policy data={data} reload={reload} />
-            <SiteSettings reload={reload} />
+            <LoadingRegion>
+              <SiteSettings reload={reload} />
+            </LoadingRegion>
           </div>
         )}
         {view === "backup" && <Backup />}
         {(view === "overview" || view === "logs") && (
           <Audit overview={view === "overview"} />
         )}
-      </Suspense>
+      </LoadingRegion>
     </div>
   );
 }

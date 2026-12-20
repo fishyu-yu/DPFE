@@ -28,6 +28,9 @@
   --yellow: #b87a07;
   --active: #e5f0ed;
   --side: 232px;
+  --motion-fast: 150ms;
+  --motion-fade: 200ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: light;
 }
 :root.dark {
@@ -82,13 +85,11 @@ h2 {
   line-height: 1.6;
 }
 small,
-.muted,
-.textlink {
+.muted {
   font-size: 13px;
   color: var(--sub);
 }
 .row,
-.textlink,
 .headerRight,
 .sectionHead,
 .pageHead,
@@ -125,10 +126,6 @@ small,
   min-height: 28px;
   margin-bottom: 8px;
 }
-.textlink {
-  gap: 2px;
-  min-height: 32px;
-}
 .listRow {
   border-bottom: 1px solid var(--line);
   padding: 16px 0;
@@ -145,10 +142,17 @@ a {
 button {
   user-select: none;
   -webkit-user-select: none;
+}
+button,
+[data-slot="button"],
+.courseTitle strong,
+.task i {
   transition:
-    background-color 0.16s,
-    color 0.16s,
-    transform 0.15s ease-out;
+    background-color var(--motion-fast) linear,
+    border-color var(--motion-fast) linear,
+    color var(--motion-fast) linear,
+    opacity var(--motion-fast) linear,
+    transform var(--motion-fast) var(--ease-out);
 }
 button:disabled {
   cursor: default;
@@ -193,10 +197,6 @@ select:focus-visible,
   border-radius: 8px;
   font-weight: 500;
   min-height: 40px;
-  transition:
-    background-color 0.15s,
-    transform 0.15s ease-out,
-    opacity 0.15s;
 }
 [data-slot="button"][data-variant="outline"] {
   border: 1px solid var(--line);
@@ -432,7 +432,7 @@ main {
   width: 100%;
   height: 100%;
   transform-origin: left;
-  transition: transform 0.2s ease-out;
+  transition: transform var(--motion-fade) linear;
   background: var(--teal);
   border-radius: 4px;
 }
@@ -601,6 +601,34 @@ fieldset {
 .settingsBlock {
   max-width: 740px;
 }
+.settingsLinks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.settingsLinks button[data-slot="button"] {
+  min-height: 48px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding-inline: 14px;
+  font-size: 15px;
+  border-color: color-mix(in srgb, var(--sub) 20%, var(--line));
+}
+.settingsLinks svg:first-child {
+  width: 18px;
+  height: 18px;
+  color: var(--teal);
+}
+.settingsLinks svg:last-child {
+  margin-left: auto;
+  color: var(--sub);
+}
+.settingsLinks button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.settingsLinks + .spaced {
+  margin-top: 12px;
+}
 .settingsBlock form,
 .settingsBlock fieldset {
   align-items: stretch;
@@ -669,19 +697,23 @@ textarea {
 }
 .tabs {
   display: flex;
-  gap: 24px;
-  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 20px 0 4px;
-  overflow: auto;
-  scrollbar-width: none;
 }
 .tabs button {
   white-space: nowrap;
-  color: var(--sub);
-  padding: 10px 0 12px;
-  border-bottom: 2px solid transparent;
+  color: var(--ink);
+  padding: 6px 14px;
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
-.tabs .selected,
+.tabs button[aria-pressed="true"] {
+  background: var(--active);
+  font-weight: 600;
+}
+.tabs button[aria-pressed="true"],
 .activeText {
   color: var(--teal);
   border-color: var(--teal);
@@ -701,6 +733,100 @@ textarea {
 }
 .spaced h2 {
   margin-bottom: 12px;
+}
+.loadingRegion {
+  --wait-size: 160px;
+  position: relative;
+  min-width: 0;
+}
+.regionContent {
+  transition: opacity var(--motion-fade) linear;
+}
+.regionContent:has(> .wait) {
+  opacity: 0;
+  transition: none;
+}
+.wait,
+.loadingIndicator {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.wait {
+  min-height: var(--wait-size);
+}
+#root > .loadingRegion {
+  --wait-size: 100dvh;
+}
+main > .loadingRegion {
+  --wait-size: 55dvh;
+}
+.loadingIndicator {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--wait-size) / 2);
+  translate: 0 -50%;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-fast) linear,
+    visibility 0s var(--motion-fast);
+}
+.regionContent:has(> .wait) + .loadingIndicator {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: var(--motion-fast);
+}
+.loadingLine {
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 3px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--line);
+}
+.loadingLine::before {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--teal) 70%);
+  border-radius: inherit;
+  animation: loadingSweep 1s linear infinite;
+}
+.loadingIndicator .loadingLine {
+  width: 120px;
+}
+.loadingIndicator .loadingLine::before {
+  animation-play-state: paused;
+}
+.regionContent:has(> .wait) + .loadingIndicator .loadingLine::before {
+  animation-play-state: running;
+}
+@keyframes loadingSweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+.trendWait {
+  display: grid;
+  place-items: center;
+  animation: appear var(--motion-fast) linear var(--motion-fast) backwards;
+}
+.popup .regionContent {
+  display: grid;
+  gap: 20px;
+}
+.popup .loadingRegion {
+  --wait-size: 236px;
 }
 .empty {
   padding: 56px 16px;
@@ -744,6 +870,13 @@ textarea {
 .notice:active:not(:disabled) {
   transform: translateX(-50%);
 }
+.notice[inert] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-fast) linear,
+    visibility 0s var(--motion-fast);
+}
 .login {
   display: flex;
   flex-direction: column;
@@ -769,7 +902,7 @@ textarea {
   width: 100%;
 }
 .bankTable td:first-child {
-  width: calc(100% - 92px);
+  width: calc(100% - 108px);
 }
 .bankstem {
   text-align: left;
@@ -863,6 +996,10 @@ textarea {
   background: var(--surface);
   border-radius: 8px;
 }
+[data-slot="button"][data-variant="outline"].no {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 32%, var(--line));
+}
 .good,
 .bad {
   border-radius: 8px;
@@ -902,7 +1039,6 @@ textarea {
 .feedback {
   border-top: 1px solid var(--line);
   padding-top: 24px;
-  animation: appear 0.16s ease-out;
   line-height: 1.8;
 }
 .feedback h3,
@@ -1121,6 +1257,38 @@ textarea {
 .tutorPage {
   padding-bottom: 24px;
 }
+.feedback,
+.chat.attached,
+.sheetShade,
+.results,
+[data-slot="dialog-overlay"] {
+  transition: opacity var(--motion-fade) linear;
+}
+.popup,
+[data-slot="dropdown-menu-content"] {
+  transition:
+    opacity var(--motion-fade) linear,
+    scale var(--motion-fade) var(--ease-out);
+}
+@starting-style {
+  .regionContent,
+  .feedback,
+  .chat.attached,
+  .sheetShade,
+  .results,
+  [data-slot="dialog-overlay"] {
+    opacity: 0;
+  }
+  .popup,
+  [data-slot="dropdown-menu-content"] {
+    opacity: 0;
+    scale: 0.97;
+  }
+  .regionContent:has(> .wait) + .loadingIndicator {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
 @keyframes appear {
   from {
     opacity: 0;
@@ -1130,6 +1298,11 @@ textarea {
   }
 }
 @media (hover: hover) and (pointer: fine) {
+  .settingsLinks button[data-slot="button"]:hover,
+  .tabs button[aria-pressed="false"]:hover {
+    border-color: var(--teal);
+    background: var(--surface);
+  }
   .navlink:not(.active):hover,
   .icon:hover,
   .searchList button:hover,
@@ -1143,7 +1316,6 @@ textarea {
     background: var(--line);
   }
   .courseTitle:hover strong,
-  .textlink:hover,
   .questionTools button:hover,
   .inlineStats button:hover {
     color: var(--teal);
@@ -1444,8 +1616,13 @@ textarea {
     margin-bottom: 20px;
   }
   .tabs {
-    gap: 20px;
+    gap: 6px;
     font-size: 13px;
+  }
+  .tabs button {
+    flex: 1;
+    padding-inline: 6px;
+    min-height: 40px;
   }
   .cols {
     gap: 12px;
@@ -1515,7 +1692,6 @@ textarea {
     max-width: none;
     border-radius: 12px 12px 0 0;
     padding: 16px 20px calc(12px + env(safe-area-inset-bottom));
-    animation: appear 0.16s ease-out;
   }
   .sheetShade {
     display: block;
@@ -1570,8 +1746,13 @@ textarea {
     padding: 0 8px;
     gap: 4px;
   }
-  .tabs {
-    gap: 16px;
+  .settingsLinks {
+    gap: 8px;
+  }
+  .settingsLinks button[data-slot="button"] {
+    padding-inline: 10px;
+    gap: 6px;
+    font-size: 14px;
   }
   .courseProgress {
     margin-left: 0;
@@ -1594,6 +1775,9 @@ textarea {
   }
 }
 @media (max-width: 350px) {
+  .settingsLinks {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .inlineStats > * {
     flex-direction: column;
   }
@@ -1633,10 +1817,7 @@ textarea {
     transition: none !important;
     scroll-behavior: auto !important;
   }
-  main > div {
-    opacity: 1 !important;
-  }
-  button:active {
+  button:active:not(.notice) {
     transform: none !important;
   }
 }
@@ -1660,10 +1841,14 @@ textarea {
   filter: none;
 }
 .admin .tabs {
-  gap: 24px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 .admin .tabs button {
-  flex-shrink: 0;
+  padding-inline: 4px;
+}
+.adminActions [data-slot="button"] {
+  min-height: 38px;
 }
 .admin .row {
   min-width: 0;
@@ -1712,22 +1897,17 @@ textarea {
 }
 @media (max-width: 767px) {
   .admin .tabs {
-    gap: 4px 16px;
-    flex-wrap: wrap;
-    overflow: visible;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .admin .tabs button {
-    padding-block: 8px;
+  .adminActions [data-slot="button"][data-size="sm"] {
+    min-height: 40px;
+    padding-inline: 10px;
   }
   .brand.mobileOnly {
     max-width: 55%;
   }
   .admin .listRow > .row {
     flex-wrap: wrap;
-  }
-  .admin .listRow > .row:has(.icon) {
-    flex-wrap: nowrap;
-    flex-shrink: 0;
   }
   .admin .settingsBlock {
     gap: 16px;

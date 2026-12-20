@@ -13,6 +13,11 @@ import {
   ArrowRight,
   Settings2,
   CalendarDays,
+  ChartNoAxesCombined,
+  Compass,
+  MessageCircle,
+  ShieldCheck,
+  UsersRound,
   BookOpen,
   Share2,
   ChevronRight,
@@ -435,12 +440,30 @@ export function Settings({
             }}
           />
         </label>
-        {admin && <RouteButton path="admin">管理后台</RouteButton>}
-        <RouteButton path="stats">学习统计</RouteButton>
-        <RouteButton path="tutor">问 AI</RouteButton>
-        <RouteButton path="square">题库广场</RouteButton>
+        <nav className="settingsLinks" aria-label="快捷入口">
+          <RouteButton path="stats">
+            <ChartNoAxesCombined />
+            学习统计
+          </RouteButton>
+          <RouteButton path="tutor">
+            <MessageCircle />问 AI
+          </RouteButton>
+          <RouteButton path="square">
+            <Compass />
+            题库广场
+          </RouteButton>
+          <RouteButton path="login">
+            <UsersRound />
+            切换账号
+          </RouteButton>
+          {admin && (
+            <RouteButton path="admin">
+              <ShieldCheck />
+              管理后台
+            </RouteButton>
+          )}
+        </nav>
         {!guest && <PasswordChange />}
-        <RouteButton path="login">切换账号</RouteButton>
         <section className="spaced">
           <h2>AI 接口</h2>
           <p className="muted my-3">
@@ -517,10 +540,11 @@ export function Settings({
               {ai.ready && !ai.shared && (
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
+                  className="no"
                   onClick={() => confirm("移除个人密钥？") && config("clear")}
                 >
-                  移除
+                  移除密钥
                 </Button>
               )}
             </div>
@@ -539,8 +563,8 @@ export function ResetPassword() {
         {name}，你正在使用管理员提供的临时密码。先设置自己的密码，再重新登录。
       </p>
       <PasswordChange />
-      <button
-        className="textlink"
+      <Button
+        variant="outline"
         onClick={async () => {
           await api("auth/logout", {});
           history.replaceState(null, "", "/#/login");
@@ -548,7 +572,7 @@ export function ResetPassword() {
         }}
       >
         退出登录
-      </button>
+      </Button>
       <small>Whale Network Inc.</small>
     </div>
   );
@@ -652,20 +676,20 @@ export function Login({
       {closed ? (
         <small>注册已关闭，请联系管理员。</small>
       ) : (
-        <button
-          className="textlink"
+        <Button
+          variant="outline"
           onClick={() => {
             R(!reg);
             E("");
           }}
         >
           {reg ? "已有账号，登录" : "注册新账号"}
-        </button>
+        </Button>
       )}
       {guest && (
-        <button className="textlink" onClick={() => go("home")}>
+        <Button variant="outline" onClick={() => go("home")}>
           返回体验
-        </button>
+        </Button>
       )}
       <small>Whale Network Inc.</small>
     </div>

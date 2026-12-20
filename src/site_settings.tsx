@@ -160,7 +160,8 @@ export default function SiteSettings({
             />
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
+              className="no"
               onClick={() => setSite({ ...site, logo: "" })}
             >
               移除 Logo
@@ -233,7 +234,8 @@ export default function SiteSettings({
           </Button>
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
+            className="no"
             onClick={(event) => {
               const form = event.currentTarget.form;
               if (

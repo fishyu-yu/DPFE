@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogTitle } from "./components/ui/dialog";
 import { Button } from "./components/ui/button";
 import {
@@ -77,11 +77,34 @@ export function useFull(id: string, adminMode = false) {
   }, [id, adminMode]);
   return { course: course?.id === id ? course : undefined, error, set };
 }
+export function LoadingLine() {
+  return <span className="loadingLine" aria-hidden="true" />;
+}
 export function Wait({ error }: { error?: string }) {
+  if (error)
+    return (
+      <div className="empty" role="alert">
+        {error}
+        <Button onClick={() => go("courses")}>返回课程</Button>
+      </div>
+    );
   return (
-    <div className="empty">
-      {error || "正在打开…"}
-      {error && <Button onClick={() => go("courses")}>返回课程</Button>}
+    <div className="wait" role="status">
+      正在加载…
+    </div>
+  );
+}
+export function LoadingRegion({ children }: { children: ReactNode }) {
+  return (
+    <div className="loadingRegion">
+      <div className="regionContent">
+        <Suspense fallback={<Wait />}>{children}</Suspense>
+      </div>
+      {/* Keep the track mounted across the lazy module and its data request. */}
+      <div className="loadingIndicator" aria-hidden="true">
+        <LoadingLine />
+        正在加载…
+      </div>
     </div>
   );
 }
@@ -107,7 +130,8 @@ export function Tabs({
       {items.map((x) => (
         <button
           key={x}
-          className={x === value ? "selected" : ""}
+          type="button"
+          aria-pressed={x === value}
           onClick={() => onChange(x)}
         >
           {x}
@@ -202,9 +226,9 @@ export function RouteButton({
   children: ReactNode;
 }) {
   return (
-    <button className="textlink" onClick={() => go(path)}>
+    <Button type="button" variant="outline" size="sm" onClick={() => go(path)}>
       {children}
-      <ChevronRight size={15} />
-    </button>
+      <ChevronRight aria-hidden="true" />
+    </Button>
   );
 }
