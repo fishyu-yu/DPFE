@@ -107,7 +107,8 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
           <div>
             <strong>{c.name}</strong>
             <small className="block">
-              {c.count} 题 · {c.description || "个人题库"}
+              {c.count} 题 ·{" "}
+              {c.description || (c.public ? "公开题库" : "个人题库")}
             </small>
           </div>
         </div>
@@ -373,7 +374,7 @@ export function Settings({
   dark: boolean;
   toggle: () => void;
 }) {
-  const { guest, name, ai, admin, state: s } = useHome(),
+  const { guest, local, canDemo, name, ai, admin, state: s } = useHome(),
     [key, K] = useState(""),
     [model, M] = useState(ai.model),
     [base, B] = useState(ai.base || "https://api.openai.com/v1"),
@@ -402,7 +403,7 @@ export function Settings({
       <div className="settingsBlock">
         <div className="listRow wrap">
           <strong>
-            {name} {guest ? "· 体验账号" : ""}
+            {name} {local ? "· 本机保存" : guest ? "· 体验账号" : ""}
           </strong>
           <Button
             variant="outline"
@@ -411,7 +412,7 @@ export function Settings({
               else {
                 await flush();
                 await api("auth/logout", {});
-                history.replaceState(null, "", "/");
+                history.replaceState(null, "", "/#/login");
                 location.reload();
               }
             }}
@@ -419,6 +420,11 @@ export function Settings({
             {guest ? "登录 / 注册" : "退出登录"}
           </Button>
         </div>
+        {local && (
+          <p className="muted">
+            清除浏览器数据会删除本机记录。登录或注册后，本机练习会自动合并到该账号。
+          </p>
+        )}
         <div className="listRow">
           深色模式
           <Button variant="outline" onClick={toggle}>
@@ -445,17 +451,21 @@ export function Settings({
             <ChartNoAxesCombined />
             学习统计
           </RouteButton>
-          <RouteButton path="tutor">
-            <MessageCircle />问 AI
-          </RouteButton>
+          {!local && (
+            <RouteButton path="tutor">
+              <MessageCircle />问 AI
+            </RouteButton>
+          )}
           <RouteButton path="square">
             <Compass />
             题库广场
           </RouteButton>
-          <RouteButton path="login">
-            <UsersRound />
-            切换账号
-          </RouteButton>
+          {!local && (
+            <RouteButton path="login">
+              <UsersRound />
+              切换账号
+            </RouteButton>
+          )}
           {admin && (
             <RouteButton path="admin">
               <ShieldCheck />
@@ -464,92 +474,133 @@ export function Settings({
           )}
         </nav>
         {!guest && <PasswordChange />}
-        <section className="spaced">
-          <h2>AI 接口</h2>
-          <p className="muted my-3">
-            {ai.ready
-              ? ai.shared
-                ? "使用站点配置"
-                : "已配置个人接口"
-              : "未连接"}{" "}
-            · 今日已调用 {ai.used} / {ai.limit} 次
-          </p>
-          <label className="row my-4">
-            <input
-              type="checkbox"
-              checked={!!s.autoFill}
-              onChange={(e) => change({ autoFill: e.target.checked })}
-            />
-            练习时遇到无答案题，自动请求 AI 补全
-          </label>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void config("save");
+        {canDemo && (
+          <div className="listRow wrap">
+            <small>
+              体验账号使用独立的模拟记录，可试用题库导入。游客进度仍保留在本机。
+            </small>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={async () => {
+                L(true);
+                try {
+                  await api("demo", {});
+                  history.replaceState(null, "", "/");
+                  location.reload();
+                } catch (e) {
+                  notify(e);
+                  L(false);
+                }
+              }}
+            >
+              进入体验账号
+            </Button>
+          </div>
+        )}
+        {guest && !local && (
+          <Button
+            variant="outline"
+            onClick={async () => {
+              if (!confirm("退出后将无法找回体验账号的自建课程，确定退出？"))
+                return;
+              await flush();
+              await api("auth/logout", {});
+              history.replaceState(null, "", "/");
+              location.reload();
             }}
           >
-            <label>
-              接口地址
+            退出体验账号
+          </Button>
+        )}
+        {!local && (
+          <section className="spaced">
+            <h2>AI 接口</h2>
+            <p className="muted my-3">
+              {ai.ready
+                ? ai.shared
+                  ? "使用站点配置"
+                  : "已配置个人接口"
+                : "未连接"}{" "}
+              · 今日已调用 {ai.used} / {ai.limit} 次
+            </p>
+            <label className="row my-4">
               <input
-                required
-                type="url"
-                value={base}
-                onChange={(e) => B(e.target.value)}
+                type="checkbox"
+                checked={!!s.autoFill}
+                onChange={(e) => change({ autoFill: e.target.checked })}
               />
+              练习时遇到无答案题，自动请求 AI 补全
+            </label>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void config("save");
+              }}
+            >
+              <label>
+                接口地址
+                <input
+                  required
+                  type="url"
+                  value={base}
+                  onChange={(e) => B(e.target.value)}
+                />
+                <small>
+                  兼容 Chat Completions，可填写任意接口地址，例如
+                  https://api.openai.com/v1
+                </small>
+              </label>
+              <label>
+                模型名称
+                <input
+                  required
+                  placeholder="填写服务商提供的模型 ID"
+                  value={model}
+                  onChange={(e) => M(e.target.value)}
+                />
+              </label>
+              <label>
+                API Key
+                <input
+                  type="password"
+                  autoComplete="off"
+                  placeholder={
+                    ai.ready ? "已保存，修改时请重新填写" : "仅保存在服务端"
+                  }
+                  required
+                  value={key}
+                  onChange={(e) => K(e.target.value)}
+                />
+              </label>
               <small>
-                兼容 Chat Completions，可填写任意接口地址，例如
-                https://api.openai.com/v1
+                使用 AI
+                时会将相关题目、作答或选定的导入内容发送给该服务，可能产生费用。
               </small>
-            </label>
-            <label>
-              模型名称
-              <input
-                required
-                placeholder="填写服务商提供的模型 ID"
-                value={model}
-                onChange={(e) => M(e.target.value)}
-              />
-            </label>
-            <label>
-              API Key
-              <input
-                type="password"
-                autoComplete="off"
-                placeholder={
-                  ai.ready ? "已保存，修改时请重新填写" : "仅保存在服务端"
-                }
-                required
-                value={key}
-                onChange={(e) => K(e.target.value)}
-              />
-            </label>
-            <small>
-              使用 AI
-              时会将相关题目、作答或选定的导入内容发送给该服务，可能产生费用。
-            </small>
-            <div className="row wrap">
-              <Button disabled={busy}>保存配置</Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!ai.ready || busy}
-                onClick={() => config("test")}
-              >
-                测试已存连接
-              </Button>
-              {ai.ready && !ai.shared && (
+              <div className="row wrap">
+                <Button disabled={busy}>保存配置</Button>
                 <Button
                   type="button"
                   variant="outline"
-                  className="no"
-                  onClick={() => confirm("移除个人密钥？") && config("clear")}
+                  disabled={!ai.ready || busy}
+                  onClick={() => config("test")}
                 >
-                  移除密钥
+                  测试已存连接
                 </Button>
-              )}
-            </div>
-          </form>
-        </section>
+                {ai.ready && !ai.shared && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="no"
+                    onClick={() => confirm("移除个人密钥？") && config("clear")}
+                  >
+                    移除密钥
+                  </Button>
+                )}
+              </div>
+            </form>
+          </section>
+        )}
       </div>
     </>
   );
@@ -584,7 +635,7 @@ export function Login({
   closed?: boolean;
   guest?: boolean;
 }) {
-  const { site } = useHome();
+  const { site, local } = useHome();
   const [reg, R] = useState(false),
     [busy, B] = useState(false),
     [error, E] = useState("");
@@ -739,8 +790,11 @@ export function Login({
               {error}
             </p>
           )}
-          {guest && reg && (
-            <small>注册后保留自建课程，清空体验数据和练习记录。</small>
+          {local ? (
+            <small>本机游客练习将自动合并到此账号，保留较快的进度。</small>
+          ) : (
+            guest &&
+            reg && <small>注册后保留自建课程，清空体验数据和练习记录。</small>
           )}
           <Button disabled={busy || sending}>
             {reg ? "注册并开始" : "登录"}
@@ -764,7 +818,7 @@ export function Login({
       )}
       {guest && (
         <Button variant="outline" onClick={() => go("home")}>
-          返回体验
+          {local ? "返回公开题库" : "返回体验"}
         </Button>
       )}
       <small>Whale Network Inc.</small>

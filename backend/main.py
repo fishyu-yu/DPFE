@@ -18,7 +18,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import FastAPI, HTTPException, Request, Response, Depends, UploadFile
 from fastapi.responses import StreamingResponse, RedirectResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
-from . import members, site_settings, audit, backup, mail, updates
+from . import members, site_settings, audit, backup, mail, updates, guest
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -39,6 +39,7 @@ DATA = Path(os.getenv("DATA_DIR", "data"))
 DATA.mkdir(exist_ok=True, parents=True)
 SECURE = os.getenv("COOKIE_SECURE") == "1"
 GUEST = os.getenv("ALLOW_GUEST", "") == "1" if os.getenv("ALLOW_GUEST") else not SECURE
+PUBLIC_PRACTICE = os.getenv("ALLOW_PUBLIC_PRACTICE", "1") == "1"
 LIMIT = int(os.getenv("DAILY_LIMIT", "60"))
 if not (DATA / "key").exists():
     with (DATA / "key").open("xb") as f:
@@ -315,7 +316,7 @@ def output(b, user, full=False):
         public=bool(b["visible"]),
         builtIn=b["owner"] == "system",
         rev=b["rev"],
-        code=b["code"] if mine or b["visible"] else "",
+        code=b["code"] if user and (mine or b["visible"]) else "",
         index=[dict(id=q["id"], chapter=q["chapter"], kind=q["kind"]) for q in qs],
     )
     if full:
@@ -330,19 +331,53 @@ def health():
     return {"ok": True}
 
 
+@app.post("/api/demo")
+def start_demo(req: Request, res: Response):
+    with db() as c:
+        check(GUEST and policy(c)["registration"], "体验账号已关闭", 403)
+        check(not identify(req), "账号已变更，请刷新", 409)
+        user = uid()
+        c.execute("INSERT INTO people(id,state) VALUES(?,?)", (user, dump(demo())))
+        session(c, res, user)
+    return user
+
+
 @app.get("/api/home")
-def home(req: Request, res: Response):
+def home(req: Request):
     u = identify(req)
     with db() as c:
         closed = not policy(c)["registration"]
         site = site_settings.get_public(c)
         if not u or ((closed or not GUEST) and not u["password"]):
-            if closed or not GUEST or req.cookies.get("loggedout"):
+            if not PUBLIC_PRACTICE:
                 return dict(login=True, closed=closed, site=site)
-            user = uid()
-            c.execute("INSERT INTO people(id,state) VALUES(?,?)", (user, dump(demo())))
-            session(c, res, user)
-            u = c.execute("SELECT * FROM people WHERE id=?", (user,)).fetchone()
+            courses = [
+                output(b, None)
+                for b in c.execute(
+                    f"SELECT * FROM courses WHERE {guest.PUBLIC} AND json_array_length(body,'$.questions') > 0 ORDER BY owner='system', rowid DESC"
+                )
+            ]
+            return dict(
+                local=True,
+                guest=True,
+                admin=False,
+                name="游客",
+                user="",
+                canDemo=GUEST and not closed,
+                closed=closed,
+                site=site,
+                courses=courses,
+                state={},
+                version=0,
+                ai=dict(
+                    ready=False,
+                    model="",
+                    base="",
+                    shared=False,
+                    used=0,
+                    limit=quota(c, LIMIT),
+                ),
+            )
         user = u["id"]
         if u["password_reset"]:
             return dict(
@@ -465,13 +500,55 @@ def store(body: dict, u=Depends(auth)):
     return body["version"] + 1
 
 
+@app.get("/api/public/course/{cid}")
+def public_course(cid: str):
+    with db() as c:
+        row = c.execute(
+            f"SELECT * FROM courses WHERE id=? AND {guest.PUBLIC}", (cid,)
+        ).fetchone()
+        check(PUBLIC_PRACTICE and row, "题库不存在或已停止公开", 404)
+        return output(row, None, True)
+
+
+@app.post("/api/state/guest")
+def sync_guest(data: guest.Progress, u=Depends(auth)):
+    check(u["password"], "请先登录正式账号", 403)
+    check(data.user == u["id"], "账号已变更，请刷新", 409)
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute("SELECT state FROM people WHERE id=?", (u["id"],)).fetchone()
+        state = load(row["state"])
+        allowed = []
+        for cid, run in data.runs.items():
+            if cid != run.cid:
+                continue
+            bank = c.execute(
+                f"SELECT * FROM courses WHERE id=? AND {guest.PUBLIC}", (cid,)
+            ).fetchone()
+            if not bank:
+                continue
+            allowed.append(cid)
+            guest.merge_course(state, data, load(bank["body"]), bank["rev"])
+            if bank["owner"] not in (u["id"], "system"):
+                c.execute("INSERT OR IGNORE INTO joined VALUES(?,?)", (u["id"], cid))
+        guest.merge_history(state, data, allowed)
+        encoded = dump(state)
+        check(len(encoded) < 4_000_000, "个人记录过多，请清理对话")
+        if encoded != row["state"]:
+            c.execute(
+                "UPDATE people SET state=?,version=version+1 WHERE id=?",
+                (encoded, u["id"]),
+            )
+    return {"synced": allowed}
+
+
 @app.get("/api/square")
 def square(u=Depends(auth)):
     with db() as c:
         return [
             output(b, u["id"])
             for b in c.execute(
-                "SELECT * FROM courses WHERE visible AND id NOT IN (SELECT course FROM moderated) ORDER BY rowid DESC"
+                f"SELECT * FROM courses WHERE {guest.PUBLIC} ORDER BY rowid DESC"
             )
         ]
 

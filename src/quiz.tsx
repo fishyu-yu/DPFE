@@ -111,7 +111,7 @@ export default function Quiz({ id }: { id: string }) {
   return <Player c={c} r={r} key={r.time} />;
 }
 function Player({ c, r }: { c: Full; r: Run }) {
-  const { state: s, ai } = useHome(),
+  const { state: s, ai, local } = useHome(),
     [panel, P] = useState(""),
     [chat, C] = useState(false),
     [view, V] = useState(false),
@@ -217,7 +217,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
         ? {
             ...record(s, records),
             history: [
-              { at: Date.now(), name: c.name, score, total },
+              { cid: c.id, at: Date.now(), name: c.name, score, total },
               ...s.history,
             ].slice(0, 80),
           }
@@ -372,6 +372,10 @@ function Player({ c, r }: { c: Full; r: Run }) {
             {exam ? (
               <Button size="sm" onClick={() => P("finish")}>
                 交卷
+              </Button>
+            ) : local ? (
+              <Button variant="outline" size="sm" onClick={() => go("login")}>
+                登录同步
               </Button>
             ) : (
               <Button variant="outline" size="sm" onClick={() => C(!chat)}>
@@ -542,7 +546,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
                 <Rich text={q.pitfall} />
               </>
             )}
-            {(!q.answer || !q.explanation) && (
+            {!local && (!q.answer || !q.explanation) && (
               <Button variant="outline" disabled={busy} onClick={fill}>
                 {busy && <LoadingLine />}
                 {busy

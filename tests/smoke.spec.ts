@@ -1,6 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 const btn = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
+async function demo(page: Page) {
+  const response = await page.request.post("/api/demo", {
+    headers: { "x-study": "1" },
+  });
+  expect(response.ok()).toBeTruthy();
+}
 const fits = async (p: Page) =>
   expect(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -13,6 +19,7 @@ test("loading status settles into visible settings shortcuts, including reduced 
     await gate.promise;
     await route.continue();
   });
+  await demo(p);
   await p.goto("/#/settings", { waitUntil: "domcontentloaded" });
   const indicator = p.locator("#root > .loadingRegion > .loadingIndicator");
   await expect(indicator).toHaveCSS("opacity", "1");
@@ -38,6 +45,7 @@ test("loading status settles into visible settings shortcuts, including reduced 
 test("375px: resume, grade, ask, save notes and review", async ({
   page: p,
 }) => {
+  await demo(p);
   await p.goto("/");
   await btn(p, "继续刷题").click();
   await expect(p.locator(".quizMeta")).toContainText("6 / 12");
@@ -63,6 +71,7 @@ test("375px: resume, grade, ask, save notes and review", async ({
   await fits(p);
 });
 test("paste import, matching, quiz and share", async ({ page: p }) => {
+  await demo(p);
   await p.goto("/");
   await btn(p, "课程").click();
   await btn(p, "导入题库").click();
@@ -108,6 +117,7 @@ test("exam hides feedback until submission", async ({ page: p }) => {
 test("desktop and phone pages in both themes", async ({ page: p }) => {
   let errors: string[] = [];
   p.on("pageerror", (e) => errors.push(e.message));
+  await demo(p);
   await p.goto("/");
   await expect(p.locator("h1")).toBeVisible();
   await btn(p, "深色模式").click();
@@ -276,6 +286,7 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
 });
 
 async function lab(p: Page, text: string) {
+  await demo(p);
   await p.goto("/#/import");
   await p.getByPlaceholder("例如：线性代数").fill("Java 运行测试");
   await p.locator("textarea").fill(text);

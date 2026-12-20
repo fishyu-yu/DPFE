@@ -71,7 +71,7 @@ class MemberTests(unittest.TestCase):
     def test_permissions_and_targets(self):
         guest = self.client()
         self.assertEqual(guest.get(BASE).status_code, 401)
-        guest_id = guest.get("/api/home").json()["user"]
+        guest_id = guest.post("/api/demo").json()
         self.assertEqual(
             guest.post("/api/password", json=account("guest")).status_code, 403
         )
@@ -132,7 +132,7 @@ class MemberTests(unittest.TestCase):
         )
         for client in (first, second):
             self.assertEqual(client.get("/api/square").status_code, 401)
-        self.assertTrue(first.get("/api/home").json()["login"])
+        self.assertTrue(first.get("/api/home").json()["local"])
         self.assertFalse(first.post("/api/auth/login", json=data).is_success)
         self.assertTrue(
             first.post(
@@ -243,9 +243,9 @@ class MemberTests(unittest.TestCase):
 
     def test_guest_switch_and_old_invite_cannot_bypass_verification(self):
         guest = self.client()
-        guest.get("/api/home")
+        guest.post("/api/demo")
         with patch.object(main, "GUEST", False):
-            self.assertTrue(guest.get("/api/home").json()["login"])
+            self.assertTrue(guest.get("/api/home").json()["local"])
             self.assertEqual(guest.get("/api/square").status_code, 401)
             self.assertTrue(self.peer.get("/api/square").is_success)
             self.assertEqual(

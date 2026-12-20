@@ -395,6 +395,50 @@ main {
   color: var(--sub);
   margin-top: 8px;
 }
+.guestIntro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(30%, 264px);
+  align-items: center;
+  gap: 20px;
+}
+.guestIntro .illustration {
+  position: static;
+  width: 100%;
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+.guestIntro .welcome {
+  align-self: end;
+}
+.guestStart {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: 12px;
+}
+.guestStart small {
+  flex: none;
+}
+@media (max-width: 767px) {
+  .guestIntro {
+    grid-template-columns: minmax(0, 1fr) 32%;
+    gap: 12px;
+  }
+  .guestIntro .illustration {
+    grid-row: 1;
+  }
+  .guestStart {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .guestStart span {
+    flex: 1;
+  }
+  .guestStart button {
+    order: 1;
+  }
+}
 .goal {
   width: 56%;
   max-width: 536px;

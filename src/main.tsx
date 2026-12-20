@@ -29,9 +29,9 @@ import {
   SidebarGroupLabel,
   SidebarContent,
 } from "./components/ui/sidebar";
-import { Home, Courses } from "./home";
+import { Home, Courses, PublicCourses } from "./home";
 import { useHome, notify, refresh, start, go, stat } from "./store";
-import { LoadingRegion, Popup, Wait } from "./common";
+import { Button, LoadingRegion, Popup, Wait } from "./common";
 import { Avatar } from "./art";
 import "./style.css";
 const ResetPassword = lazy(() =>
@@ -163,10 +163,18 @@ function App() {
   }, []);
   if (!h) return <Wait error={err} />;
   if (h.reset) return <ResetPassword />;
-  if (h.login || page === "login")
+  if (
+    h.login ||
+    page === "login" ||
+    (h.local &&
+      ["admin", "tutor", "import", "manage", "catalog"].includes(page))
+  )
     return <Login closed={h.closed} guest={h.guest} />;
   const { courses, state: s } = h,
     count = courses.reduce((n, c) => n + stat(c, s).wrong, 0);
+  const visibleGroups = h.local
+    ? groups.filter(([label]) => label !== "发现")
+    : groups;
   const active = quiz
     ? "quick"
     : ["import", "setup", "manage"].includes(page)
@@ -199,7 +207,7 @@ function App() {
       onClick={() => navigate(p)}
     >
       <Icon />
-      {t}
+      {h.local && p === "courses" && !bar ? "公开题库" : t}
       {!bar && p === "review" && count > 0 && <small>{count}</small>}
     </button>
   );
@@ -207,7 +215,11 @@ function App() {
     switch (page) {
       case "courses":
       case "square":
-        return <Courses square={page === "square"} />;
+        return h.local ? (
+          <PublicCourses />
+        ) : (
+          <Courses square={page === "square"} />
+        );
       case "setup":
       case "exam":
         return <Setup id={id} exam={page === "exam"} />;
@@ -241,7 +253,7 @@ function App() {
       case "settings":
         return <Settings dark={dark} toggle={toggle} />;
       default:
-        return <Home />;
+        return h.local ? <PublicCourses home /> : <Home />;
     }
   };
   return (
@@ -267,10 +279,12 @@ function App() {
             </button>
           </SidebarHeader>
           <SidebarContent className="sideContent">
-            {groups.map(([label, links]) => (
+            {visibleGroups.map(([label, links]) => (
               <SidebarGroup key={label} className="sideGroup">
                 <SidebarGroupLabel>{label}</SidebarGroupLabel>
-                {links.map((n) => link(n))}
+                {links
+                  .filter(([p]) => !h.local || p !== "tutor")
+                  .map((n) => link(n))}
                 {h.admin &&
                   label === "系统" &&
                   link(["admin", "管理后台", ShieldCheck])}
@@ -283,7 +297,13 @@ function App() {
               <div className="grow min-w-0 text-left">
                 <strong>{h.name}</strong>
                 <small>
-                  {h.guest ? "体验账号" : h.admin ? "管理员" : "个人账号"}
+                  {h.local
+                    ? "仅保存在本机"
+                    : h.guest
+                      ? "体验账号"
+                      : h.admin
+                        ? "管理员"
+                        : "个人账号"}
                 </small>
               </div>
               <ChevronRight size={16} />
@@ -304,7 +324,7 @@ function App() {
                 <PanelLeft />
               </button>
               <span className="divide" />
-              <span>{title}</span>
+              <span>{h.local && page === "courses" ? "公开题库" : title}</span>
             </div>
             <button className="brand mobileOnly" onClick={() => go("home")}>
               <img
@@ -337,13 +357,19 @@ function App() {
               >
                 {dark ? <Sun /> : <Moon />}
               </button>
-              <button
-                className="icon mobileOnly"
-                title="问 AI"
-                onClick={() => go("tutor")}
-              >
-                <MessageCircle />
-              </button>
+              {h.local ? (
+                <Button size="sm" onClick={() => go("login")}>
+                  登录
+                </Button>
+              ) : (
+                <button
+                  className="icon mobileOnly"
+                  title="问 AI"
+                  onClick={() => go("tutor")}
+                >
+                  <MessageCircle />
+                </button>
+              )}
             </div>
           </header>
         )}
@@ -383,9 +409,11 @@ function App() {
                   <small>直接练习</small>
                 </button>
               ))}
-            {groups
+            {visibleGroups
               .flatMap((g) => g[1])
-              .filter((x) => x[1].includes(query))
+              .filter(
+                ([p, t]) => (!h.local || p !== "tutor") && t.includes(query),
+              )
               .map(([p, t, I]) => (
                 <button key={p} onClick={() => navigate(p)}>
                   <I />

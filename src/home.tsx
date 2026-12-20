@@ -33,6 +33,7 @@ import {
   refresh,
   notify,
   build,
+  current,
   type Course,
 } from "./store";
 const Trend = lazy(() => import("./trend"));
@@ -47,6 +48,82 @@ export function TrendBlock() {
     >
       <Trend />
     </Suspense>
+  );
+}
+export function PublicCourses({ home = false }: { home?: boolean }) {
+  const { courses, state, site } = useHome();
+  const [query, setQuery] = useState("");
+  const last = courses.find((c) => c.id === state.last);
+  const featured = last || courses[0];
+  const run = last && current(last, state);
+  const filtered = courses.filter((c) =>
+    (c.name + c.description).toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  return (
+    <>
+      {home && (
+        <div className="hero guestIntro">
+          <div className="welcome">
+            <h1>{last ? "接着上次练" : "今天练哪门课？"}</h1>
+            <p>进度保存在本机浏览器，登录后自动同步。</p>
+          </div>
+          <Illustration />
+          {featured && (
+            <div className="guestStart">
+              <Button className="primaryCta" onClick={() => start(featured)}>
+                {last ? "继续刷题" : "开始刷题"}
+                <ArrowRight />
+              </Button>
+              <span className="truncate">{featured.name}</span>
+              <small>
+                {run
+                  ? `第 ${run.pos + 1} / ${run.ids.length} 题`
+                  : `共 ${featured.count} 题`}
+              </small>
+            </div>
+          )}
+        </div>
+      )}
+      {home && site.announcement && (
+        <p className="announcement">{site.announcement}</p>
+      )}
+      <section className={home ? "continue" : ""}>
+        <div className="sectionHead">
+          {home ? <h2>公开题库</h2> : <h1>公开题库</h1>}
+          <small>{courses.length} 门课程</small>
+        </div>
+        {!!courses.length && (
+          <div className="search">
+            <Search />
+            <input
+              type="search"
+              placeholder="搜索课程名称或简介"
+              aria-label="搜索公开题库"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+        )}
+        {filtered.map((c) => (
+          <CourseRow key={c.id} c={c} />
+        ))}
+        {!courses.length ? (
+          <Empty>
+            暂时没有公开题库。登录后可以创建课程或用分享码加入。
+            <Button onClick={() => go("login")}>登录</Button>
+          </Empty>
+        ) : (
+          !filtered.length && (
+            <Empty>
+              没有匹配的课程。
+              <Button variant="outline" onClick={() => setQuery("")}>
+                清空搜索
+              </Button>
+            </Empty>
+          )
+        )}
+      </section>
+    </>
   );
 }
 export function Home() {

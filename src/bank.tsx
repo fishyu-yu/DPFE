@@ -607,7 +607,7 @@ function Workspace({
                 checked={pub}
                 onChange={(e) => Pub(e.target.checked)}
               />
-              发布到站内题库广场
+              发布到题库广场（开启游客刷题时，题目、答案和解析无需登录即可查看）
             </label>
           )}
           <div className="row wrap">

@@ -81,7 +81,14 @@ interface State {
   days: Record<string, { n: number; right: number }>;
   tasks: Record<string, string[]>;
   chats: Record<string, Msg[]>;
-  history: { at: number; name: string; score: number; total: number }[];
+  history: {
+    cid?: string;
+    at: number;
+    name: string;
+    score: number;
+    total: number;
+  }[];
+  attempts?: Record<string, [number, boolean][]>;
   extra: Record<string, Partial<Q>>;
 }
 interface Home {
@@ -97,6 +104,8 @@ interface Home {
   user: string;
   name: string;
   guest: boolean;
+  local?: boolean;
+  canDemo?: boolean;
   login?: boolean;
   version: number;
   ai: {
@@ -184,13 +193,117 @@ export function useHome() {
     () => home,
   );
 }
+const guestKey = "dppffe-guest-v1";
+function saveGuest(state: State) {
+  let slot = localStorage.getItem(guestKey);
+  if (!slot) {
+    slot = guestKey + ":data:" + Date.now();
+    localStorage.setItem(guestKey, slot);
+  }
+  localStorage.setItem(slot, JSON.stringify(state));
+}
+function readGuest(): Partial<State> {
+  try {
+    const slot = localStorage.getItem(guestKey);
+    const raw = slot && localStorage.getItem(slot);
+    if (!raw) return {};
+    const s: State = JSON.parse(raw);
+    if (!s.runs || !s.marks || !Array.isArray(s.favs)) throw Error();
+    return s;
+  } catch {
+    notify("无法读取本机游客记录");
+    return {};
+  }
+}
+
+async function syncGuest(next: Home) {
+  const prefix = guestKey + ":pending:" + next.user + ":";
+  const slot = localStorage.getItem(guestKey);
+  if (slot) {
+    // Move only a pointer: copying the whole guest snapshot can exhaust storage.
+    localStorage.setItem(prefix + slot, slot);
+    localStorage.removeItem(guestKey);
+  }
+  if (next.reset) return next;
+  const pending = Object.keys(localStorage).filter((key) =>
+    key.startsWith(prefix),
+  );
+  if (!pending.length) return next;
+  const memberKey = "pending-" + next.user;
+  const member = localStorage.getItem(memberKey);
+  const saved = member && JSON.parse(member);
+  if (saved && saved.version === next.version) {
+    await api("state", { ...saved, user: next.user });
+    if (localStorage.getItem(memberKey) === member)
+      localStorage.removeItem(memberKey);
+  }
+  let skipped = 0;
+  for (const key of pending) {
+    const slot = localStorage.getItem(key);
+    if (!slot) continue;
+    const item = localStorage.getItem(slot);
+    if (!item) {
+      localStorage.removeItem(key);
+      continue;
+    }
+    const {
+      runs,
+      attempts = {},
+      notes,
+      favs,
+      history,
+      dates,
+      last,
+    }: State = JSON.parse(item);
+    const { synced } = await api<{ synced: string[] }>("state/guest", {
+      user: next.user,
+      runs,
+      attempts,
+      notes,
+      favs,
+      history,
+      dates,
+      last,
+    });
+    for (const cid of synced) delete runs[cid];
+    const remaining = Object.keys(runs).length;
+    if (remaining) {
+      skipped += remaining;
+      if (synced.length)
+        localStorage.setItem(
+          slot,
+          JSON.stringify({ runs, attempts, notes, favs, history, dates, last }),
+        );
+    } else {
+      localStorage.removeItem(slot);
+      localStorage.removeItem(key);
+    }
+  }
+  const fresh = await api<Home>("home");
+  notify(
+    skipped
+      ? `${skipped} 门课程已停止公开，记录保留在本机`
+      : "游客记录已同步，已保留较快的进度",
+  );
+  return fresh;
+}
+
 export async function refresh() {
   await flush();
-  const next = await api<Home>("home");
+  let next = await api<Home>("home");
+  if (next.user && !next.guest) {
+    try {
+      next = await syncGuest(next);
+    } catch {
+      notify("游客记录同步未完成，已保留在本机，刷新后重试");
+      next = await api<Home>("home").catch(() => next);
+    }
+  }
   version = next.version;
   conflict = false;
   if (!next.login && !next.reset) {
-    const local = localStorage.getItem("pending-" + next.user);
+    if (next.local) next.state = { ...next.state, ...readGuest() };
+    const local = !next.local && localStorage.getItem("pending-" + next.user);
     if (local) {
       const p = JSON.parse(local);
       if (p.version === version) {
@@ -221,6 +334,15 @@ export async function refresh() {
 }
 export function change(p: Partial<State>) {
   home.state = { ...home.state, ...p };
+  if (home.local) {
+    try {
+      saveGuest(home.state);
+    } catch {
+      notify("浏览器存储不可用，本次进度未保存");
+    }
+    emit();
+    return;
+  }
   dirty = true;
   emit();
   saveLocal();
@@ -263,6 +385,14 @@ export function flush() {
     });
   return chain;
 }
+window.addEventListener("storage", (event) => {
+  if (!home?.local) return;
+  if (event.key === guestKey && !event.newValue) location.reload();
+  else if (event.key === localStorage.getItem(guestKey) && event.newValue) {
+    home.state = { ...home.state, ...readGuest() };
+    emit();
+  }
+});
 window.addEventListener("online", () => void flush().catch(notify));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) void flush().catch(notify);
@@ -335,20 +465,23 @@ export function start(c: Course, run?: Run) {
 export function record(s: State, entries: [string, boolean][]) {
   const marks = { ...s.marks },
     days = { ...s.days };
-  let d = { ...(days[today()] || { n: 0, right: 0 }) };
+  const attempts = home.local ? { ...s.attempts } : undefined;
+  const at = Date.now();
+  const d = { ...(days[today()] || { n: 0, right: 0 }) };
   for (const [id, ok] of entries) {
+    if (attempts) attempts[id] = [...(attempts[id] || []), [at, ok]];
     const m = marks[id];
     marks[id] = {
       first: m?.first ?? ok,
       ok,
       tries: (m?.tries || 0) + 1,
-      at: Date.now(),
+      at,
     };
     d.n++;
     if (ok) d.right++;
   }
   days[today()] = d;
-  return { marks, days };
+  return { marks, days, attempts };
 }
 export function getState() {
   return home.state;
