@@ -15,3 +15,5 @@ test-results/
 .DS_Store
 
 .ruff_cache/
+
+/public/java-lab/

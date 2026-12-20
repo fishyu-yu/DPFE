@@ -21,6 +21,8 @@ export interface Q extends Item {
   level: string;
   options: string[];
   answer: string;
+  expected?: string;
+  stdin?: string;
   explanation: string;
   pitfall: string;
   source: string;
@@ -42,6 +44,7 @@ export interface Full extends Course {
 }
 export interface Result {
   draft: string;
+  output?: string;
   done?: boolean;
   ok?: boolean;
   flag?: boolean;

@@ -136,6 +136,29 @@ function Editor({
             onChange={(e) => update({ answer: e.target.value })}
           />
         </label>
+        {q.kind === "编程题" && (
+          <div className="cols">
+            <label>
+              标准输入
+              <textarea
+                className="code"
+                maxLength={2000}
+                value={q.stdin ?? ""}
+                onChange={(e) => update({ stdin: e.target.value })}
+              />
+            </label>
+            <label>
+              预期输出
+              <textarea
+                className="code"
+                maxLength={4000}
+                placeholder="按运行结果判分，不填参考源码"
+                value={q.expected ?? ""}
+                onChange={(e) => update({ expected: e.target.value })}
+              />
+            </label>
+          </div>
+        )}
         <label>
           解析
           <textarea
@@ -463,7 +486,8 @@ function Workspace({
               </label>
             </div>
             <small>
-              每次最多 500 题。勾选「AI
+              每次最多 500 题。问答题按简答题导入；Java
+              编程题可另起两行写「标准输入：」「预期输出：」，参考代码写在「答案：」后。勾选「AI
               识别」后长文档会自动分段处理并显示进度，材料未印出选项的选择题会按解析补全（标记为
               AI 生成）。表格首行用「题目、A、B、答案、解析、章节」。AI
               识别会发送文档文字或整张图片；拍照题请先勾选
