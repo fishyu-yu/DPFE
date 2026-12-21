@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { choiceAnswer, judgeAnswer } from "./aiImport";
+import { archivePending, normalize, readPending, rebase } from "./sync";
 export const kinds = [
   "单选题",
   "多选题",
@@ -69,8 +70,9 @@ interface Mark {
   tries: number;
   at: number;
 }
-interface State {
+export interface State {
   danmaku?: boolean;
+  danmakuOpacity?: number;
   autoFill?: boolean;
   last?: string;
   goal: number;
@@ -106,6 +108,8 @@ interface Home {
   name: string;
   guest: boolean;
   local?: boolean;
+  guestPending?: boolean;
+  saveProblem?: string;
   canDemo?: boolean;
   login?: boolean;
   version: number;
@@ -148,6 +152,14 @@ export function notify(msg: unknown) {
     }),
   );
 }
+class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 export async function api<T = unknown>(
   url: string,
   data?: unknown,
@@ -166,7 +178,8 @@ export async function api<T = unknown>(
   });
   const o = await r.json().catch(() => null);
   if (!r.ok)
-    throw Error(
+    throw new ApiError(
+      r.status,
       typeof o?.detail === "string"
         ? o.detail
         : r.status === 413
@@ -181,7 +194,9 @@ let home: Home,
   chain = Promise.resolve(),
   version = 0,
   dirty = false,
-  conflict = false;
+  base: State,
+  pendingRaw: string | undefined;
+const syncOptions = () => ({ signal: AbortSignal.timeout(8000) });
 const listeners = new Set<() => void>();
 function emit() {
   home = { ...home };
@@ -219,121 +234,167 @@ function readGuest(): Partial<State> {
   }
 }
 
-async function syncGuest(next: Home) {
-  const prefix = guestKey + ":pending:" + next.user + ":";
+async function syncGuest(manual: boolean) {
+  const { user } = home;
+  const prefix = guestKey + ":pending:" + user + ":";
   const slot = localStorage.getItem(guestKey);
   if (slot) {
     // Move only a pointer: copying the whole guest snapshot can exhaust storage.
     localStorage.setItem(prefix + slot, slot);
     localStorage.removeItem(guestKey);
   }
-  if (next.reset) return next;
-  const pending = Object.keys(localStorage).filter((key) =>
+  if (home.reset) return false;
+  const keys = Object.keys(localStorage).filter((key) =>
     key.startsWith(prefix),
   );
-  if (!pending.length) return next;
-  const memberKey = "pending-" + next.user;
-  const member = localStorage.getItem(memberKey);
-  const saved = member && JSON.parse(member);
-  if (saved && saved.version === next.version) {
-    await api("state", { ...saved, user: next.user });
-    if (localStorage.getItem(memberKey) === member)
-      localStorage.removeItem(memberKey);
-  }
-  let skipped = 0;
-  for (const key of pending) {
+  if (!keys.length) return false;
+  const retryKey = guestKey + ":retry:" + user;
+  const previous = slot ? null : localStorage.getItem(retryKey);
+  if (!manual && previous === "paused") return true;
+
+  // Show the account even when a guest upload is slow or stalled.
+  emit();
+  if (dirty) await flush(!manual);
+  if (dirty || home.user !== user) return true;
+  const before = home.state;
+  const options = syncOptions();
+  let failed = false,
+    skipped = 0,
+    permanent = false;
+  for (const key of keys) {
     const slot = localStorage.getItem(key);
-    if (!slot) continue;
-    const item = localStorage.getItem(slot);
-    if (!item) {
+    const item = slot && localStorage.getItem(slot);
+    if (!item || !slot) {
       localStorage.removeItem(key);
       continue;
     }
-    const {
-      runs,
-      attempts = {},
-      notes,
-      favs,
-      history,
-      dates,
-      last,
-    }: State = JSON.parse(item);
-    const { synced } = await api<{ synced: string[] }>("state/guest", {
-      user: next.user,
-      runs,
-      attempts,
-      notes,
-      favs,
-      history,
-      dates,
-      last,
-    });
-    for (const cid of synced) delete runs[cid];
-    const remaining = Object.keys(runs).length;
-    if (remaining) {
-      skipped += remaining;
-      if (synced.length)
-        localStorage.setItem(
-          slot,
-          JSON.stringify({ runs, attempts, notes, favs, history, dates, last }),
-        );
-    } else {
-      localStorage.removeItem(slot);
-      localStorage.removeItem(key);
+    try {
+      const data = JSON.parse(item);
+      if (
+        !data?.runs ||
+        typeof data.runs !== "object" ||
+        Array.isArray(data.runs)
+      )
+        throw new SyntaxError();
+      const {
+        runs,
+        attempts = {},
+        notes,
+        favs,
+        history,
+        dates,
+        last,
+      } = normalize(data);
+      const { synced } = await api<{ synced: string[] }>(
+        "state/guest",
+        {
+          user,
+          runs,
+          attempts,
+          notes,
+          favs,
+          history,
+          dates,
+          last,
+        },
+        undefined,
+        options,
+      );
+      if (localStorage.getItem(slot) !== item) continue;
+      for (const cid of synced) delete runs[cid];
+      const remaining = Object.keys(runs).length;
+      if (remaining) {
+        skipped += remaining;
+        if (synced.length) localStorage.setItem(slot, JSON.stringify(data));
+      } else {
+        localStorage.removeItem(slot);
+        localStorage.removeItem(key);
+      }
+    } catch (error) {
+      failed = true;
+      if (
+        error instanceof SyntaxError ||
+        (error instanceof ApiError && [400, 413, 422].includes(error.status))
+      )
+        permanent = true;
+      if (options.signal.aborted) break;
     }
   }
-  const fresh = await api<Home>("home");
-  notify(
-    skipped
-      ? `${skipped} 个题库已停止公开，记录保留在本机`
-      : "游客记录已同步，已保留较快的进度",
-  );
-  return fresh;
+  // Retry a lost response once on reload, not on every navigation or forever.
+  if (failed || skipped) {
+    localStorage.setItem(
+      retryKey,
+      permanent || skipped || previous ? "paused" : "retry",
+    );
+    if (manual || !previous)
+      notify(
+        failed
+          ? "游客记录同步未完成，已保留在本机，可在设置中重试"
+          : `${skipped} 个题库已停止公开，记录保留在本机`,
+      );
+  } else {
+    localStorage.removeItem(retryKey);
+  }
+  const fresh = await api<Home>(
+    "home",
+    undefined,
+    undefined,
+    syncOptions(),
+  ).catch(() => null);
+  if (fresh?.user === user && home.state === before) applyCloud(fresh);
+  if (!failed && !skipped && home.user === user)
+    notify("游客记录已同步，已保留较快的进度");
+  return failed || !!skipped;
 }
 
-export async function refresh() {
-  await flush();
-  let next = await api<Home>("home");
-  if (next.user && !next.guest) {
-    try {
-      next = await syncGuest(next);
-    } catch {
-      notify("游客记录同步未完成，已保留在本机，刷新后重试");
-      next = await api<Home>("home").catch(() => next);
-    }
-  }
-  version = next.version;
-  conflict = false;
-  if (!next.login && !next.reset) {
-    if (next.local) next.state = { ...next.state, ...readGuest() };
-    const local = !next.local && localStorage.getItem("pending-" + next.user);
-    if (local) {
-      const p = JSON.parse(local);
-      if (p.version === version) {
-        next.state = p.state;
-        dirty = true;
-      } else notify("云端记录已更新，本机未同步记录已保留在浏览器中");
-    }
-    next.state = {
-      ...{
-        goal: 30,
-        dates: {},
-        marks: {},
-        runs: {},
-        days: {},
-        notes: {},
-        tasks: {},
-        favs: [],
-        chats: {},
-        history: [],
-        extra: {},
-      },
-      ...next.state,
-    };
-  }
+function applyCloud(next: Home) {
   home = next;
+  version = next.version;
+  dirty = false;
+  pendingRaw = undefined;
+  if (next.login || next.reset) return;
+  base = normalize(next.state);
+  home.state = next.local ? { ...base, ...readGuest() } : base;
+}
+
+export async function refresh(retryGuest = false) {
+  await flush();
+  const before = home?.state;
+  const next = await api<Home>("home");
+  const initial = !home || home.user !== next.user;
+  if (initial) {
+    applyCloud(next);
+    if (next.user && !next.reset) {
+      try {
+        const pending = readPending(next.user, version, base);
+        if (pending) {
+          home.state = pending;
+          pendingRaw =
+            localStorage.getItem("pending-" + next.user) ?? undefined;
+          dirty = true;
+        }
+      } catch {
+        home.saveProblem = "无法读取本机进度，已载入云端记录";
+      }
+    }
+  } else {
+    // Course-list refreshes may race edits or an in-flight save.
+    next.guestPending = home.guestPending;
+    if (dirty || home.state !== before || next.version < version)
+      home = { ...next, state: home.state, saveProblem: home.saveProblem };
+    else applyCloud(next);
+  }
+  if (next.user && !next.guest && (initial || retryGuest)) {
+    try {
+      const pending = await syncGuest(retryGuest);
+      if (home.user === next.user) home.guestPending = pending;
+    } catch {
+      home.guestPending = true;
+      if (retryGuest) notify("无法合并本机记录，请检查网络和浏览器存储");
+    }
+  }
   emit();
-  if (dirty) void flush().catch(notify);
+  if (initial && dirty && !home.saveProblem) void flush(true);
 }
 export function change(p: Partial<State>) {
   home.state = { ...home.state, ...p };
@@ -351,44 +412,102 @@ export function change(p: Partial<State>) {
   saveLocal();
   clearTimeout(timer);
   // Save a scored round before a quick restart can replace its answers.
-  if (p.marks && !home.guest) void flush().catch(notify);
-  else timer = window.setTimeout(() => void flush().catch(notify), 230);
+  if (p.marks && !home.guest) void flush();
+  else saveSoon();
 }
 let timer: number;
+function saveSoon() {
+  clearTimeout(timer);
+  timer = window.setTimeout(() => void flush(), 230);
+}
 function saveLocal() {
   try {
-    localStorage.setItem(
-      "pending-" + home.user,
-      JSON.stringify({ version, state: home.state }),
-    );
+    pendingRaw = JSON.stringify({ version, state: home.state });
+    localStorage.setItem("pending-" + home.user, pendingRaw);
   } catch {
+    pendingRaw = undefined;
     notify("浏览器存储不足，请保持联网");
   }
 }
-export function flush() {
-  chain = chain
-    .catch(() => {})
-    .then(async () => {
-      if (!dirty || !home?.user) return;
-      if (conflict) throw Error("进度已在别处更新，请刷新页面");
-      const state = home.state;
-      try {
-        version = await api<number>("state", {
-          state,
-          user: home.user,
-          version,
-        });
-        if (state === home.state) {
-          dirty = false;
-          localStorage.removeItem("pending-" + home.user);
-        } else saveLocal();
-      } catch (e) {
-        if (String(e).includes("另一台") || String(e).includes("账号已"))
-          conflict = true;
-        throw e;
+function clearPending(user: string) {
+  dirty = false;
+  const key = "pending-" + user;
+  try {
+    if (pendingRaw && localStorage.getItem(key) === pendingRaw)
+      localStorage.removeItem(key);
+  } catch {
+    // Storage access can be revoked after a successful server write.
+  }
+  pendingRaw = undefined;
+}
+async function save(retry = true): Promise<void> {
+  if (!dirty || !home?.user) return;
+  const { state, user } = home;
+  try {
+    const saved = await api<number>(
+      "state",
+      { state, user, version },
+      undefined,
+      syncOptions(),
+    );
+    if (saved !== version + 1) throw Error("未收到保存确认");
+    version = saved;
+    base = state;
+    if (state === home.state) clearPending(user);
+    else saveLocal();
+  } catch (error) {
+    if (!retry || !(error instanceof ApiError) || error.status !== 409)
+      throw error;
+    const latest = await api<Home>("home", undefined, undefined, syncOptions());
+    if (latest.user !== user || latest.reset || latest.version === version)
+      throw error;
+    const cloud = normalize(latest.state);
+    const merged = rebase(base, home.state, cloud);
+    if (!merged) {
+      archivePending(user, JSON.stringify({ version, state: home.state }));
+      notify("两台设备同时修改了进度，已载入云端版本，本机记录已备份");
+    }
+    base = cloud;
+    version = latest.version;
+    home = {
+      ...latest,
+      state: merged ?? cloud,
+      guestPending: home.guestPending,
+    };
+    if (!merged || JSON.stringify(merged) === JSON.stringify(cloud))
+      clearPending(user);
+    else saveLocal();
+    emit();
+    if (dirty) await save(false);
+  }
+}
+export function flush(silent = false) {
+  chain = chain.then(async () => {
+    if (!dirty) return;
+    try {
+      await save();
+      if (home.saveProblem) {
+        home.saveProblem = undefined;
+        emit();
       }
-    });
+    } catch (error) {
+      if (home.saveProblem) return;
+      home.saveProblem =
+        error instanceof ApiError ? error.message : "暂时无法连接云端";
+      if (!silent)
+        notify(home.saveProblem + (pendingRaw ? "，进度已暂存本机" : ""));
+      emit();
+    }
+  });
   return chain;
+}
+export async function flushBeforeAuth() {
+  if (!dirty) return;
+  // A slow save must not hold the session open. Pending records are account-scoped.
+  await Promise.race([
+    flush(),
+    new Promise((resolve) => setTimeout(resolve, 1200)),
+  ]);
 }
 window.addEventListener("storage", (event) => {
   if (!home?.local) return;

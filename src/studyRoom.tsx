@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BookOpen, ChevronDown, MessageCircle, Send } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { BookOpen, History, MessageSquareText, Send } from "lucide-react";
+import { Popup } from "./common";
 import { Popover } from "radix-ui";
 import { api, notify } from "./store";
 import { flushClock } from "./practiceClock";
@@ -140,15 +141,99 @@ function mergeLines(old: ChatLine[], incoming: ChatLine[]) {
   return [...byId.values()].sort((a, b) => a.id - b.id).slice(-50);
 }
 
-export function StudyChat({ user }: { user: string }) {
+export const defaultOpacity = 75;
+
+function Lane({ line, done }: { line?: ChatLine; done: (id: number) => void }) {
+  const duration = line
+    ? 8 + Math.max(0, line.name.length + line.text.length - 20) / 8
+    : 0;
+  useEffect(() => {
+    if (!line) return;
+    // Reduced motion disables CSS animation and its animationend event.
+    const timer = setTimeout(() => done(line.id), duration * 1000);
+    return () => clearTimeout(timer);
+  }, [line, duration]);
+  return (
+    <div className="danmakuLane">
+      {line && (
+        <p
+          className="chatLine"
+          key={line.id}
+          style={{ animationDuration: `${duration}s` }}
+        >
+          <bdi>{line.name}</bdi>：<bdi>{line.text}</bdi>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Danmaku({
+  lines,
+  opacity,
+  visible,
+}: {
+  lines: ChatLine[];
+  opacity: number;
+  visible: boolean;
+}) {
+  const [lanes, setLanes] = useState<ChatLine[][]>([[], [], []]);
+  const seen = useRef(new Set<number>());
+  useEffect(() => {
+    const incoming = lines.filter((line) => !seen.current.has(line.id));
+    seen.current = new Set(lines.map((line) => line.id));
+    if (!visible) {
+      setLanes([[], [], []]);
+      return;
+    }
+    if (!incoming.length) return;
+    setLanes((old) => {
+      const queues = old.map((lane) => [...lane]);
+      for (const line of incoming) {
+        const shortest = queues.reduce((a, b) =>
+          a.length <= b.length ? a : b,
+        );
+        // Keep the current flight intact; bursts remain available in history.
+        if (shortest.length === 3) shortest.splice(1, 1);
+        shortest.push(line);
+      }
+      return queues;
+    });
+  }, [lines, visible]);
+  function done(id: number) {
+    setLanes((old) =>
+      old.map((lane) => (lane[0]?.id === id ? lane.slice(1) : lane)),
+    );
+  }
+  return (
+    <div
+      className="roomLog"
+      role="log"
+      aria-label="聊天消息"
+      aria-relevant="additions"
+      style={{ opacity: opacity / 100 }}
+    >
+      {lanes.map((lane, index) => (
+        <Lane key={index} line={lane[0]} done={done} />
+      ))}
+    </div>
+  );
+}
+
+export function StudyChat({
+  user,
+  opacity = defaultOpacity,
+}: {
+  user: string;
+  opacity?: number;
+}) {
   const visible = useVisible();
   const [lines, setLines] = useState<ChatLine[]>([]),
     [failed, setFailed] = useState(false),
     [collapsed, setCollapsed] = useState(false),
     [text, setText] = useState(""),
+    [history, setHistory] = useState(false),
     [sending, setSending] = useState(false);
-  const log = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!visible) return;
@@ -183,12 +268,6 @@ export function StudyChat({ user }: { user: string }) {
     };
   }, [visible]);
 
-  const lastId = lines.at(-1)?.id;
-  useLayoutEffect(() => {
-    const el = log.current;
-    if (el && following.current) el.scrollTop = el.scrollHeight;
-  }, [lastId, collapsed]);
-
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (sending || !text.trim()) return;
@@ -198,7 +277,6 @@ export function StudyChat({ user }: { user: string }) {
         user,
         text: text.trim(),
       });
-      following.current = true;
       setLines((old) => mergeLines(old, [line]));
       setText("");
       input.current?.focus({ preventScroll: true });
@@ -213,43 +291,19 @@ export function StudyChat({ user }: { user: string }) {
       <button
         className="roomToggle"
         aria-expanded={!collapsed}
-        onClick={() => {
-          following.current = true;
-          setCollapsed(!collapsed);
-        }}
+        aria-label="全站聊天"
+        title={collapsed ? "显示弹幕" : "隐藏弹幕"}
+        onClick={() => setCollapsed(!collapsed)}
       >
-        <MessageCircle size={15} />
-        全站聊天
-        <ChevronDown size={14} />
+        <MessageSquareText size={18} />
+        {collapsed ? "显示弹幕" : "弹幕"}
       </button>
+      <div hidden={collapsed}>
+        <Danmaku lines={lines} opacity={opacity} visible={visible} />
+      </div>
       {!collapsed && (
         <>
-          <div
-            className="roomLog"
-            ref={log}
-            role="log"
-            aria-label="聊天消息"
-            aria-relevant="additions"
-            tabIndex={0}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              following.current =
-                el.scrollHeight - el.scrollTop - el.clientHeight < 6;
-            }}
-          >
-            <div className="roomLines">
-              {lines.map((line) => (
-                <p className="chatLine" key={line.id}>
-                  <bdi>{line.name}</bdi>：<bdi>{line.text}</bdi>
-                </p>
-              ))}
-              {failed ? (
-                <small>连接中断，正在重试…</small>
-              ) : (
-                !lines.length && <small>还没有新消息</small>
-              )}
-            </div>
-          </div>
+          {failed && <small role="status">连接中断，正在重试…</small>}
           <form onSubmit={send}>
             <input
               ref={input}
@@ -257,7 +311,7 @@ export function StudyChat({ user }: { user: string }) {
               maxLength={60}
               value={text}
               readOnly={sending}
-              placeholder="和同学聊聊…"
+              placeholder="发一条全站弹幕…"
               onChange={(e) => setText(e.target.value)}
               onFocus={(e) =>
                 e.currentTarget.form?.scrollIntoView({ block: "nearest" })
@@ -273,6 +327,25 @@ export function StudyChat({ user }: { user: string }) {
               <Send size={16} />
             </button>
           </form>
+          <button
+            className="roomHistory"
+            aria-label="查看最近弹幕"
+            onClick={() => setHistory(true)}
+          >
+            <History size={18} />
+          </button>
+          {history && (
+            <Popup title="最近弹幕" close={() => setHistory(false)}>
+              <div className="roomLines">
+                {!lines.length && <small>还没有新消息</small>}
+                {lines.toReversed().map((line) => (
+                  <p key={line.id}>
+                    <bdi>{line.name}</bdi>：<bdi>{line.text}</bdi>
+                  </p>
+                ))}
+              </div>
+            </Popup>
+          )}
         </>
       )}
     </section>

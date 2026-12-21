@@ -124,14 +124,9 @@ function Notice() {
     };
   }, []);
   return (
-    <button
-      className="notice"
-      role="status"
-      inert={!visible}
-      onClick={() => setVisible(false)}
-    >
+    <div className="notice" role="status" inert={!visible}>
       {text}
-    </button>
+    </div>
   );
 }
 function App() {
