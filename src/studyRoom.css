@@ -75,68 +75,120 @@
   min-height: calc(100dvh - env(safe-area-inset-top));
 }
 .studyChat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: auto 0 12px auto;
-  padding-top: 8px;
-  width: min(100%, clamp(230px, 43%, 320px));
-  font-size: 13px;
+  padding-top: 12px;
+  width: min(100%, 440px);
+  font-size: 14px;
+}
+.studyChat > small {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
 }
 .studyChat + .quizActions {
   margin-top: 0;
 }
-.roomToggle {
+.roomToggle,
+.roomHistory {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  margin-left: auto;
+  justify-content: center;
+  min-height: 44px;
+  gap: 5px;
+  flex: none;
   color: var(--sub);
 }
-.roomToggle[aria-expanded="false"] svg:last-child {
-  transform: rotate(180deg);
+.roomToggle[aria-expanded="false"] {
+  margin-left: auto;
 }
-.studyChat:has(.roomLog) {
-  display: flex;
-  flex-direction: column;
-  flex: 1 0 150px;
-  min-height: 150px;
-  max-height: 210px;
+.roomHistory {
+  width: 40px;
 }
 .roomLog {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
+  position: fixed;
+  z-index: 3;
+  inset: auto 0 calc(138px + env(safe-area-inset-bottom));
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
 }
-.roomLines {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 4px;
-  padding: 4px 2px 8px;
+.danmakuLane {
+  height: 30px;
+}
+.chatLine {
+  width: max-content;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 30px;
+  color: var(--ink);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px var(--paper);
+  text-shadow: 0 1px 3px var(--paper);
+  animation: danmaku linear both;
+}
+@keyframes danmaku {
+  from {
+    transform: translateX(100vw);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .roomLog {
+    position: static;
+    max-height: 132px;
+    overflow: auto;
+    pointer-events: auto;
+  }
+  .danmakuLane {
+    height: auto;
+  }
+  .chatLine {
+    white-space: normal;
+    width: auto;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .studyChat {
+    flex-wrap: wrap;
+  }
+  .studyChat > div {
+    order: -1;
+    flex-basis: 100%;
+  }
+}
+.roomLines p {
+  margin-block: 8px;
   overflow-wrap: anywhere;
 }
-.roomLines small {
-  text-align: right;
-}
+.roomLines bdi:first-child,
 .chatLine bdi:first-child {
   color: var(--teal);
   font-weight: 600;
 }
-.chatLine {
-  transition:
-    opacity var(--motion-fast) linear,
-    transform var(--motion-fade) var(--ease-out);
+.danmakuSample {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--teal);
 }
-@starting-style {
-  .chatLine {
-    opacity: 0;
-    transform: translateY(12px);
-  }
+.danmakuSetting output {
+  width: 4ch;
+  text-align: right;
+}
+.danmakuSetting input[type="range"] {
+  accent-color: var(--teal);
+  padding: 0;
+  cursor: pointer;
+  min-height: 32px;
 }
 .studyChat form {
+  flex: 1;
   scroll-margin-bottom: calc(88px + env(safe-area-inset-bottom));
   flex-direction: row;
   align-items: center;

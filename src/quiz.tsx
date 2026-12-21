@@ -246,7 +246,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
         e.metaKey ||
         e.ctrlKey ||
         (e.target as HTMLElement).closest?.(
-          ".codeLab, .studyChat, [contenteditable]",
+          '.codeLab, .studyChat, [contenteditable], [role="dialog"]',
         ) ||
         ["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName)
       )
@@ -386,7 +386,13 @@ function Player({ c, r }: { c: Full; r: Run }) {
               )
             )}
             {!exam && (!local || ai.ready) && (
-              <Button variant="outline" size="sm" onClick={() => C(!chat)}>
+              <Button
+                className="quizAsk"
+                variant="outline"
+                size="sm"
+                aria-expanded={chat}
+                onClick={() => C(!chat)}
+              >
                 <MessageCircle />问 AI
               </Button>
             )}
@@ -567,7 +573,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
           </div>
         )}
         {!guest && s.danmaku && !exam && !r.finished && (
-          <StudyChat user={user} />
+          <StudyChat user={user} opacity={s.danmakuOpacity} />
         )}
         <div className="quizActions">
           <Button

@@ -66,6 +66,13 @@ test("two members see active study, cross-course messages and opt out", async ({
       peer.getByRole("switch", { name: "聊天弹幕" }),
     ).not.toBeChecked();
     await toggle(page, true);
+    const opacity = page.getByRole("slider", { name: "弹幕透明度" });
+    const saved = page.waitForResponse("**/api/state");
+    await opacity.press("End");
+    await opacity.press("Home");
+    expect((await saved).ok()).toBeTruthy();
+    await page.reload();
+    await expect(opacity).toHaveValue("10");
     await practice(page, "eng");
     await expect(page.locator(".studyChat")).toBeVisible();
     const badge = peer.getByRole("button", { name: /在线学习/ });
@@ -92,6 +99,14 @@ test("two members see active study, cross-course messages and opt out", async ({
       "0s",
     );
     await expect(log).toContainText(text);
+    await expect(log).toHaveCSS("opacity", "0.1");
+    await expect(log).toHaveCSS("pointer-events", "none");
+    const flight = log.locator(".chatLine").first();
+    await expect(flight).toHaveCSS("animation-name", "danmaku");
+    const x = () => flight.evaluate((el) => el.getBoundingClientRect().x);
+    const start = await x();
+    await expect.poll(x).toBeLessThan(start);
+    await expect(peer.locator(".chatLine")).toHaveCSS("animation-name", "none");
     await peer.getByLabel("聊天内容").fill("我在复习数据结构");
     await peer.getByLabel("聊天内容").press("Enter");
     const lines = log.locator(".chatLine");
@@ -118,6 +133,11 @@ test("two members see active study, cross-course messages and opt out", async ({
     await expect(log).toBeHidden();
     await page.getByRole("button", { name: "全站聊天" }).click();
     await expect(lines).toHaveCount(2);
+    await page.getByRole("button", { name: "查看最近弹幕" }).click();
+    const history = page.getByRole("dialog", { name: "最近弹幕" });
+    await expect(history).toContainText(text);
+    await expect(history).toContainText("我在复习数据结构");
+    await page.keyboard.press("Escape");
     await expect(page.locator(".options button").first()).toBeEnabled();
     await page.locator(".quizBar > button").click();
     await page.getByRole("button", { name: /在线学习/ }).click();

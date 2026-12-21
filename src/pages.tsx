@@ -39,11 +39,13 @@ import {
   useHome,
   stream,
   flush,
+  flushBeforeAuth,
   type Course,
 } from "./store";
 import { Button, Tabs, Empty, Line, Share, RouteButton } from "./common";
 import { TrendBlock } from "./home";
 import { Subject } from "./art";
+import { defaultOpacity } from "./studyRoom";
 export function Setup({ id, exam = false }: { id: string; exam?: boolean }) {
   const { courses, state: s } = useHome(),
     [which, W] = useState(id || s.last || courses[0]?.id);
@@ -373,12 +375,33 @@ export function Stats() {
     </>
   );
 }
+async function logout(path = "/#/login") {
+  try {
+    await flushBeforeAuth();
+    await api("auth/logout", {});
+    history.replaceState(null, "", path);
+    location.reload();
+  } catch (error) {
+    notify(error);
+  }
+}
 export function Settings({ mode }: { mode: ThemeMode }) {
-  const { guest, local, canDemo, name, ai, admin, state: s } = useHome(),
+  const {
+      guest,
+      local,
+      canDemo,
+      name,
+      ai,
+      admin,
+      guestPending,
+      saveProblem,
+      state: s,
+    } = useHome(),
     [key, K] = useState(""),
     [model, M] = useState(ai.model),
     [base, B] = useState(ai.base || "https://api.openai.com/v1"),
     [busy, L] = useState(false);
+  const opacity = s.danmakuOpacity ?? defaultOpacity;
   async function config(action: string) {
     L(true);
     try {
@@ -407,19 +430,35 @@ export function Settings({ mode }: { mode: ThemeMode }) {
           </strong>
           <Button
             variant="outline"
-            onClick={async () => {
-              if (guest) go("login");
-              else {
-                await flush();
-                await api("auth/logout", {});
-                history.replaceState(null, "", "/#/login");
-                location.reload();
-              }
-            }}
+            onClick={() => (guest ? go("login") : void logout())}
           >
             {guest ? "登录 / 注册" : "退出登录"}
           </Button>
         </div>
+        {(saveProblem || guestPending) && (
+          <div className="listRow">
+            <p className="muted">
+              {saveProblem || "有游客记录尚未合并，仍保留在本机。"}
+            </p>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={async () => {
+                L(true);
+                try {
+                  if (saveProblem) await flush();
+                  else await refresh(true);
+                } catch (error) {
+                  notify(error);
+                } finally {
+                  L(false);
+                }
+              }}
+            >
+              重试同步
+            </Button>
+          </div>
+        )}
         {local && (
           <p className="muted">
             清除浏览器数据会删除本机记录。登录或注册后，本机练习会自动合并到该账号。
@@ -442,7 +481,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             <div>
               聊天弹幕
               <p className="muted" id="danmakuInfo">
-                开启后，可在刷题页右下角与全站同学聊天。模考期间暂停。
+                全站同学发送的消息会从右向左飘过刷题页，模考期间暂停。
               </p>
             </div>
             <Button
@@ -461,12 +500,40 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             </Button>
           </div>
         )}
+        {!guest && s.danmaku && (
+          <label className="danmakuSetting">
+            <span className="row">
+              弹幕透明度
+              <span
+                className="danmakuSample"
+                style={{ opacity: opacity / 100 }}
+                aria-hidden="true"
+              >
+                一起加油！
+              </span>
+              <output>{opacity}%</output>
+            </span>
+            <input
+              type="range"
+              aria-label="弹幕透明度"
+              min={10}
+              max={100}
+              step={5}
+              value={opacity}
+              aria-valuetext={`${opacity}%`}
+              onChange={(e) =>
+                change({ danmakuOpacity: e.target.valueAsNumber })
+              }
+            />
+          </label>
+        )}
         <label>
           每日刷题目标
           <input
             type="number"
             min="1"
             max="999"
+            key={s.goal}
             defaultValue={s.goal}
             onBlur={(e) => {
               if (+e.target.value > 0 && e.target.validity.valid)
@@ -537,10 +604,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             onClick={async () => {
               if (!confirm("退出后将无法找回体验账号的自建题库，确定退出？"))
                 return;
-              await flush();
-              await api("auth/logout", {});
-              history.replaceState(null, "", "/");
-              location.reload();
+              await logout("/");
             }}
           >
             退出体验账号
@@ -653,14 +717,7 @@ export function ResetPassword() {
         {name}，你正在使用管理员提供的临时密码。先设置自己的密码，再重新登录。
       </p>
       <PasswordChange />
-      <Button
-        variant="outline"
-        onClick={async () => {
-          await api("auth/logout", {});
-          history.replaceState(null, "", "/#/login");
-          location.reload();
-        }}
-      >
+      <Button variant="outline" onClick={() => void logout()}>
         退出登录
       </Button>
       <small>Whale Network Inc.</small>
@@ -725,7 +782,7 @@ export function Login({
           onSubmit={form.handleSubmit(async (data) => {
             B(true);
             try {
-              await flush();
+              await flushBeforeAuth();
               await api(
                 "auth/" + (reg ? "register" : "login"),
                 reg ? data : { name: data.name, password: data.password },

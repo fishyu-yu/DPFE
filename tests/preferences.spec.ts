@@ -62,7 +62,14 @@ test("guest chat and question help appear only with site AI access", async ({
   await page.reload();
   await expect(page.getByText("先看定义。")).toBeVisible();
   await page.getByRole("button", { name: "刷题", exact: true }).click();
-  await page.getByRole("button", { name: "问 AI", exact: true }).click();
+  const ask = page.getByRole("button", { name: "问 AI", exact: true });
+  await expect(ask).toHaveCSS("position", "fixed");
+  await expect(ask).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await expect(ask).not.toHaveCSS("position", "fixed");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await ask.click();
+  await expect(ask).toBeHidden();
   await expect(page.locator(".context")).toContainText("第 1 题");
   expect(
     await page.evaluate(
