@@ -200,7 +200,7 @@ function App() {
   }, []);
   useEffect(() => {
     document.title =
-      title + " · " + (h?.site.name || "DPPFFE") + " · Whale Network Inc.";
+      title + " · " + (h?.site.name || "DPFE") + " · Whale Network Inc.";
     document
       .querySelector("link[rel=icon]")
       ?.setAttribute("href", h?.site.logo || "/icon.svg");
@@ -394,7 +394,7 @@ function App() {
               </div>
               <ChevronRight size={16} />
             </button>
-            <small className="legal">Whale Network Inc.</small>
+            <small className="legal">v0.1 · Whale Network Inc.</small>
           </SidebarFooter>
         </aside>
       )}
@@ -470,7 +470,7 @@ function App() {
         </main>
         {!quiz && (
           <footer className="mobileOnly">
-            {h.site.name} · Whale Network Inc.
+            {h.site.name} v0.1 · Whale Network Inc.
           </footer>
         )}
       </div>

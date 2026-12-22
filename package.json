@@ -1,7 +1,7 @@
 {
-  "name": "dppffe",
-  "version": "1.0.0",
-  "description": "期末刷题与复习平台",
+  "name": "dpfe",
+  "version": "0.1.0",
+  "description": "DPFE · 支持 Web、Android 和 iOS 的自托管期末复习平台",
   "directories": {
     "test": "tests"
   },

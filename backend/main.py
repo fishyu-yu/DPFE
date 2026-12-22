@@ -60,7 +60,12 @@ if not (DATA / "key").exists():
 cipher = Fernet((DATA / "key").read_bytes())
 imports = import_jobs.Queue(lambda: DATA / "imports.db")
 app = FastAPI(
-    docs_url=None, redoc_url=None, openapi_url=None, lifespan=imports.lifespan
+    title="DPFE",
+    version="0.1",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+    lifespan=imports.lifespan,
 )
 load = json.loads
 

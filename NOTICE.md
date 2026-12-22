@@ -1,4 +1,4 @@
-# DPPFFE · Whale Network Inc.
+# DPFE · Whale Network Inc.
 
 本项目沿用仓库的 GPL-3.0 许可。保留以下独立上游授权和署名，修改的组件不表示上游为本项目背书。
 

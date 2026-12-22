@@ -12,7 +12,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
-REPOSITORY = "fishyu-yu/DPPFFE"
+REPOSITORY = "fishyu-yu/DPFE"
 SOCKET = Path(".update/control.sock")
 REVISION = "org.opencontainers.image.revision"
 LOCK = threading.Lock()

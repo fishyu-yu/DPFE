@@ -283,7 +283,7 @@ def routes(db, admin, cipher: Fernet):
             return FileResponse(
                 path,
                 media_type="application/octet-stream",
-                filename="dppffe-" + filename,
+                filename="dpfe-" + filename,
                 headers={"Cache-Control": "no-store"},
             )
 

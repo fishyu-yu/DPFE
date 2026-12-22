@@ -3,7 +3,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "dpfe.f1shyu.com",
-  appName: "DPPFFE",
+  appName: "DPFE",
   webDir: "dist",
   backgroundColor: "#171717",
   loggingBehavior: "none",

@@ -1,18 +1,24 @@
-# DPPFFE · 期末刷题
+# DPFE · 期末刷题
 
-**Whale Network Inc.** · Doing Practice Problems For Final Exams
+**v0.1** · Web / Android / iOS · 可自托管 · GPL-3.0
 
-DPPFFE 是一套适合三四个同学一起用的自托管复习工具。把讲义、试卷或表格导入为题库，分享给同学，每个人独立保存进度、错题、笔记、收藏和对话。手机点底部「刷题」就能接着上次的题目练习。
+DPFE 是一个开源的期末复习平台。把老师发的试卷、讲义或表格整理成题库，按章节练习，考前再做一套限时模考。题库可以和同学共享，错题、笔记、收藏和复习进度按账号独立保存。
 
-**不配置 AI 也能用**：支持按章节练习、错题重练、限时模拟考试，还能在浏览器里编译 Java、练习 JSP 和 Servlet。需要识别拍照题、补全解析或随题答疑时，再连接 AI 接口。
+[打开在线版](https://exam.f1shyu.com) · [自建站点](#快速部署) · [构建手机 App](docs/mobile.md) · [查看导入示例](#文本示例)
 
-**和同学一起复习**：登录后可以看到谁在练哪个题库，在刷题页右下角聊天，或者打开完整排行榜比较练习情况。聊天默认关闭，不影响独自刷题。
+## 用 DPFE 复习
+
+- **从资料到题库**：粘贴文本或上传 Word、PDF、Excel、Markdown 和 JSON。上传完成后可离开页面，稍后从导入记录查看识别结果、核对题型，再保存题库。
+- **从练习到模考**：按章节、题型或错题筛选，继续上次进度，或者组一套限时试卷。浏览器内可编译 Java，练习 JSP 和 Servlet。
+- **在不同设备上接着做**：同一站点的账号可同步进度。遇到两台设备同时作答时，先比较冲突，再选择保留的版本；本机备份可按题库恢复。
+- **和同学一起学**：用分享码加入同一题库，查看在线同学与排行榜。聊天弹幕默认关闭，个人作答不会随题库分享。
+- **按需开启 AI**：普通导入、刷题和模考不需要模型或密钥。配置接口后可随题提问、补全解析；拍照识题需要支持图片的模型。
 
 [开始刷题](#如何使用) · [在线学习与聊天](#在线学习与聊天) · [刷题排行榜](#刷题排行榜) · [导入自己的题库](#题库导入) · [Java 在线练习](#问答与-java-在线练习) · [快速部署](#快速部署) · [管理后台](#管理后台) · [更新与备份](#更新与备份) · [移动端](#移动端) · [本地开发](#本地开发和-ci)
 
-![DPPFFE 首页，含示例练习数据](docs/home.png)
+![DPFE 首页，含示例练习数据](docs/home.png)
 
-[手机刷题预览（浏览器模拟）](docs/mobile.png) · [桌面答题卡](docs/practice.png) · [CI 运行记录](https://github.com/fishyu-yu/DPPFFE/actions/workflows/ci.yml) · [第三方授权](NOTICE.md)
+[手机刷题预览（浏览器模拟）](docs/mobile.png) · [桌面答题卡](docs/practice.png) · [CI 运行记录](https://github.com/fishyu-yu/DPFE/actions/workflows/ci.yml) · [第三方授权](NOTICE.md)
 
 ## 快速部署
 
@@ -20,8 +26,8 @@ DPPFFE 是一套适合三四个同学一起用的自托管复习工具。把讲�
 
 **方式一：预构建包（推荐小服务器使用）**
 
-1. 在 [GitHub Actions](https://github.com/fishyu-yu/DPPFFE/actions/workflows/ci.yml) 打开一次成功的 `main` 分支运行，从 **Artifacts** 下载 `dppffe-lite`。构建产物保留 14 天；若已过期，可用下方源码方式部署。
-2. 解压外层 ZIP，再将 `dppffe-lite.tar.gz` 解到空目录。包内 `.env` 已设置 `BUILD_TARGET=prebuilt`，服务器无需编译前端。更新已有实例时请[保留原配置](#更新与备份)。
+1. 在 [GitHub Actions](https://github.com/fishyu-yu/DPFE/actions/workflows/ci.yml) 打开一次成功的 `main` 分支运行，从 **Artifacts** 下载 `dpfe-lite`。构建产物保留 14 天；若已过期，可用下方源码方式部署。
+2. 解压外层 ZIP，再将 `dpfe-lite.tar.gz` 解到空目录。包内 `.env` 已设置 `BUILD_TARGET=prebuilt`，服务器无需编译前端。更新已有实例时请[保留原配置](#更新与备份)。
 3. 在包含 `compose.yaml` 的目录启动：
 
 ```sh
@@ -31,8 +37,8 @@ docker compose up -d --build --wait
 **方式二：从源码构建**（构建前端需要额外内存）
 
 ```sh
-git clone https://github.com/fishyu-yu/DPPFFE.git
-cd DPPFFE
+git clone https://github.com/fishyu-yu/DPFE.git
+cd DPFE
 cp .env.example .env
 docker compose up -d --build --wait
 ```
@@ -253,6 +259,8 @@ Docker Compose 从部署目录的 `.env` 读取配置，完整模板见 [.env.ex
 
 ## 更新与备份
 
+**从旧版升级到 DPFE v0.1**：仓库地址变更为 [fishyu-yu/DPFE](https://github.com/fishyu-yu/DPFE)。保留原部署目录、Compose 项目名、数据卷、站点密钥和环境配置。为兼容既有实例，内部服务名 `dppffe`、默认卷 `dppffe-study`、更新器服务及镜像文件名、`.dppffe` 备份格式和浏览器存储键沿用旧值。不要为改名新建空卷。自定义站名不变。使用一键更新的主机应将宿主机上的 `deploy/updater.py` 同步到新版本，避免长期依赖旧仓库地址的跳转。
+
 **管理后台 → 站点设置 → 系统更新 → 一键更新**：仅管理员可触发。每次点击检查固定仓库的 `main`，只部署与该提交对应、通过 CI 的 GitHub 预发布镜像。已是最新版不重启；未通过测试或下载、校验失败时保留正在运行的版本。切换前会短暂停服并复制整个数据卷到 `.update-backups/`，新容器健康检查失败时尝试恢复旧镜像，不自动覆盖数据库。请避开答题时段，妥善保管并定期清理含密钥的离线备份和历史镜像。
 
 **首次启用**（可选）：适用于 Linux x86-64、systemd、Python 3.12、Docker Compose 默认镜像名。下面假设可信部署目录为 `/opt/dppffe`，目录及脚本由 root 管理，不能允许普通用户写入。先确认旧配置和数据卷已备份；已有 Compose 覆盖文件时手动合并，不要覆盖。宿主机服务只在本地 Unix 套接字上接受状态查询和固定更新请求，不向应用挂载 Docker 套接字，也无需 GitHub 令牌。
@@ -288,7 +296,11 @@ docker compose start dppffe
 
 ## 移动端
 
-DPPFFE 提供基于 Capacitor 8 的 Android 和 iOS 工程，复用现有 React 页面。双端应用标识均为 `dpfe.f1shyu.com`，默认服务器为 `https://exam.f1shyu.com`，可在登录页或「我的 → 服务器地址」切换到可信的 HTTPS 自建站。App 需要带 Token 接口的新版后端；Web 同源登录仍使用 Cookie。
+手机浏览器可以直接使用在线版。原生 App 支持系统分享、拍照或相册导入、答题震动和系统外观；Android 还支持硬件返回键。安装前请确认所选服务器已更新至支持移动登录的版本，旧版站点即使健康检查成功也可能无法登录。
+
+DPFE 提供基于 Capacitor 8 的 Android 和 iOS 工程，复用现有 React 页面。双端应用标识均为 `dpfe.f1shyu.com`，默认服务器为 `https://exam.f1shyu.com`，可在登录页或「我的 → 服务器地址」切换到可信的 HTTPS 自建站。App 需要带 Token 接口的新版后端；Web 同源登录仍使用 Cookie。
+
+[iOS 云构建](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 生成面向真机的未签名 IPA，不能直接安装，也不是 TestFlight 分发版。
 
 安装依赖后运行 `npm run mobile:sync` 构建并同步双端。Windows 构建 APK、Mac 编译与 TestFlight、签名、删除账号规则以及真机验收项见[移动端指南](docs/mobile.md)。构建 App 不会部署或更新服务器。
 

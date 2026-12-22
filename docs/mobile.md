@@ -1,6 +1,6 @@
-# DPPFFE 移动端
+# DPFE v0.1 移动端
 
-Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`dpfe.f1shyu.com`**，显示名为 DPPFFE。这个标识不是服务器地址。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
+Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`dpfe.f1shyu.com`**，显示名为 DPFE。这个标识不是服务器地址。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
 
 App 使用 Capacitor 8 加载本地 `dist/`，不把远端网页放入带原生权限的 WebView。沿用同一套 React UI、题型、导入和判分逻辑。后端仍是独立的 FastAPI 服务，构建和同步命令不部署服务，也不提供离线题包。
 
@@ -48,6 +48,12 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 
 Debug 签名仅供测试。发布前在 Android Studio 中用 Generate Signed Bundle / APK 创建签名 AAB，安全保管上传密钥、别名和密码，递增 `versionCode`。签名不一致时不能覆盖安装，卸载会清除本机记录，请先确认同步状态。
 
+## iOS：GitHub Actions 云编译
+
+[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
+
+工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1，Android versionName 与 iOS Marketing Version 为 0.1，构建号为 2；npm 按语义化格式记录为 0.1.0。
+
 ## iOS：借用 Mac 与 TestFlight
 
 1. 在可信 Mac 上安装 Node.js 24 和 Xcode 26 或兼容的新版本，打开一次 Xcode 完成组件安装。检出同一版本，运行通用构建命令。工程最低 iOS 15，插件由 Swift Package Manager 管理，不需要 CocoaPods。
@@ -60,8 +66,8 @@ Debug 签名仅供测试。发布前在 Android Studio 中用 Generate Signed Bu
 ## 权限、数据与真机验收
 
 - Android 按需申请相机权限。相册使用系统 Photo Picker，旧设备可回退到系统文件选择器，仅授予所选内容的访问权，不申请全库读取或写入权限。iOS 在 `Info.plist` 声明中文用途，允许选择部分照片。普通导入沿用文件选择，不需要管理全部文件权限。
-- 题库导入页先勾选「AI 识别」，选择拍照或相册。确认后图片交给当前站点及配置的视觉模型，沿用 3 MB 限制、预览和核对流程，不自动写入相册。系统回收后台 App 后返回相机可能需要重选。题库分享包含站点与分享码，不含笔记；成绩分享不含答案或分享码。
-- 「设置 → 删除账号」要求当前密码，调用 `DELETE /api/account`。删除账号及个人配置、学习记录、加入关系、用量、排名、相关邮箱记录和全部登录会话；移除本机对应的待同步数据，匿名化审计署名。最后一名可用管理员须先指定继任者。自建题库保留，解除作者关联，不增加可见性，不更改分享码或他人加入关系；如不想保留，请先单独删除题库。已有加密备份按原规则轮换，恢复旧快照可能恢复已删数据，运营者需再处理删除请求。其他设备本地副本和已发给第三方的数据不能远程保证清除。
+- 题库导入页先勾选「AI 识别」，选择拍照或相册。确认后图片交给当前站点及配置的视觉模型，沿用 3 MB 限制；在「导入记录」中选择「加入预览」后再核对、保存，不自动写入相册。系统回收后台 App 后返回相机可能需要重选。题库分享包含站点与分享码，不含笔记；成绩分享不含答案或分享码。
+- 「设置 → 删除账号」要求当前密码，调用 `DELETE /api/account`。删除账号及个人配置、学习记录、加入关系、用量、排名、相关邮箱记录、导入任务与预览和全部登录会话；移除本机对应的待同步数据，匿名化审计署名。最后一名可用管理员须先指定继任者。自建题库保留，解除作者关联，不增加可见性，不更改分享码或他人加入关系；如不想保留，请先单独删除题库。已有加密备份按原规则轮换，恢复旧快照可能恢复已删数据，运营者需再处理删除请求。其他设备本地副本和已发给第三方的数据不能远程保证清除。
 - `#/privacy` 是**待法务确认的草案**，不能直接作为上架定稿。`ios/App/App/PrivacyInfo.xcprivacy` 声明无追踪、功能性账号与学习内容等数据，以及 Preferences 的 `CA92.1` 和 Filesystem 的 `C617.1`。发布前需对照实际站点、视觉模型、第三方 SDK 和 Xcode 隐私报告复核，同时填写商店隐私表单。
 - Windows 可构建 APK、检查静态配置和同步 iOS，不能验证 Xcode 编译、签名或 TestFlight。**Java Wasm 在 iOS WKWebView 和 Android WebView 均未真机实测**；Chrome 中的 Java 测试不等同于移动 WebView。旧版 WebView 对 Worker、流式解码、动态视口和 CSS 的支持需实测。
 

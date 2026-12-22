@@ -67,7 +67,7 @@ def send(smtp, recipient, code=None):
     message = EmailMessage()
     message["From"] = smtp.sender
     message["To"] = recipient
-    message["Subject"] = "DPPFFE 注册验证码" if code else "DPPFFE 发信测试"
+    message["Subject"] = "DPFE 注册验证码" if code else "DPFE 发信测试"
     message.set_content(
         f"你的注册验证码为 {code}，10 分钟内有效。请勿转发。若非本人操作，请忽略本邮件。"
         if code

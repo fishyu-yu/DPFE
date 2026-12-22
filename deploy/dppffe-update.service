@@ -1,5 +1,5 @@
 [Unit]
-Description=DPPFFE on-demand application updater
+Description=DPFE on-demand application updater
 Requires=docker.service
 After=docker.service network-online.target
 

@@ -679,6 +679,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
           隐私政策
         </a>
         {!guest && <DeleteAccount />}
+        <small>DPFE v0.1 · Whale Network Inc.</small>
       </div>
     </>
   );
@@ -697,7 +698,7 @@ export function ResetPassword() {
       </Button>
       <ServerSettings />
       <small>
-        <a href="#/privacy">隐私政策</a> · Whale Network Inc.
+        <a href="#/privacy">隐私政策</a> · DPFE v0.1
       </small>
     </div>
   );
@@ -896,7 +897,7 @@ export function Login({
         </Button>
       )}
       <small>
-        <a href="#/privacy">隐私政策</a> · Whale Network Inc.
+        <a href="#/privacy">隐私政策</a> · DPFE v0.1
       </small>
     </div>
   );
