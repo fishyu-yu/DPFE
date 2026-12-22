@@ -1,6 +1,6 @@
 # DPFE v0.1.1 移动端
 
-Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`dpfe.f1shyu.com`**，显示名为 DPFE。这个标识不是服务器地址。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
+Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`com.f1shyu.dpfe`**，显示名为 DPFE。这个标识不是服务器地址。Android 的文件共享授权标识由 `${applicationId}.fileprovider` 生成，即 `com.f1shyu.dpfe.fileprovider`。旧测试版和本版不能互相覆盖，请先同步原账号进度，再在新版登录。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
 
 App 使用 Capacitor 8 加载本地 `dist/`，不把远端网页放入带原生权限的 WebView。沿用同一套 React UI、题型、导入和判分逻辑。后端仍是独立的 FastAPI 服务，构建和同步命令不部署服务，也不提供离线题包。
 
@@ -63,7 +63,7 @@ Debug 签名仅供测试。发布前在 Android Studio 中用 Generate Signed Bu
 ## iOS：借用 Mac 与 TestFlight
 
 1. 在可信 Mac 上安装 Node.js 24 和 Xcode 26 或兼容的新版本，打开一次 Xcode 完成组件安装。检出同一版本，运行通用构建命令。工程最低 iOS 15，插件由 Swift Package Manager 管理，不需要 CocoaPods。
-2. `npx cap open ios` 或在 Xcode 打开 `ios/App/App.xcodeproj`。等待依赖解析完成，选 App target，核对 Signing & Capabilities 中的 Team、自动签名和 `dpfe.f1shyu.com`。先在模拟器编译，再连接信任此 Mac 的真机运行，验证权限和系统交互。
+2. `npx cap open ios` 或在 Xcode 打开 `ios/App/App.xcodeproj`。等待依赖解析完成，选 App target，核对 Signing & Capabilities 中的 Team、自动签名和 `com.f1shyu.dpfe`。先在模拟器编译，再连接信任此 Mac 的真机运行，验证权限和系统交互。
 3. TestFlight 需要加入 Apple Developer Program 和拥有 App Store Connect 权限。在开发者后台登记显式 Bundle ID，创建对应 App 记录，填写版本、隐私政策和数据收集说明。递增 Build，选通用 iOS 设备，Product → Archive；在 Organizer 中 Validate App，再 Distribute App → App Store Connect → Upload。
 4. 等构建处理完成，按实际情况回答出口合规问题，配置内部测试组。邀请外部测试者前填写 Beta 审核资料并等待审核。借用设备优先使用受限团队权限，完成后按组织流程移除临时凭据和本地副本。
 

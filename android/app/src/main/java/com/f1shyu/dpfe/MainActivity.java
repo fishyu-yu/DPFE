@@ -1,4 +1,4 @@
-package dpfe.f1shyu.com;
+package com.f1shyu.dpfe;
 
 import com.getcapacitor.BridgeActivity;
 

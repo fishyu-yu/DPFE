@@ -2,7 +2,7 @@ name: DPFE iOS (unsigned)
 
 on:
   push:
-    branches: [feat/capacitor-mobile, main]
+    branches: [feat/v1-hardening, main]
     paths:
       - .github/workflows/ios.yml
       - ios/**
@@ -55,7 +55,7 @@ jobs:
       - name: Validate and package the unsigned app for local signing
         run: |
           app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/App.app"
-          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = dpfe.f1shyu.com
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.f1shyu.dpfe
           test "$(plutil -extract DTPlatformName raw "$app/Info.plist")" = iphoneos
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$APP_VERSION"
           test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = DPFE

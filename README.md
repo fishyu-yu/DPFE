@@ -299,7 +299,7 @@ docker compose start dppffe
 
 手机浏览器可以直接使用在线版。原生 App 支持系统分享、拍照或相册导入、答题震动和系统外观；Android 还支持硬件返回键。安装前请确认所选服务器已更新至支持移动登录的版本，旧版站点即使健康检查成功也可能无法登录。
 
-DPFE 提供基于 Capacitor 8 的 Android 和 iOS 工程，复用现有 React 页面。双端应用标识均为 `dpfe.f1shyu.com`，默认服务器为 `https://exam.f1shyu.com`，可在登录、注册下方选择「以游客身份使用」，或展开「使用自建服务器」再填写 HTTPS 地址。设置页仍可切换站点。App 需要带 Token 接口的新版后端；Web 同源登录仍使用 Cookie。
+DPFE 提供基于 Capacitor 8 的 Android 和 iOS 工程，复用现有 React 页面。双端应用标识均为 `com.f1shyu.dpfe`，默认服务器为 `https://exam.f1shyu.com`，可在登录、注册下方选择「以游客身份使用」，或展开「使用自建服务器」再填写 HTTPS 地址。设置页仍可切换站点。App 需要带 Token 接口的新版后端；Web 同源登录仍使用 Cookie。
 
 [iOS 云构建](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 生成面向真机的未签名 IPA，不能直接安装，也不是 TestFlight 分发版。
 
