@@ -1,5 +1,4 @@
 import base64
-import hashlib
 import os
 import re
 import secrets
@@ -23,6 +22,8 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import FileResponse
+
+from . import sessions
 
 MAX_BACKUP_BYTES = 48 * 1024 * 1024
 _CHUNK = 1024 * 1024
@@ -154,6 +155,7 @@ def _snapshot(db, directory, work, cipher, kind):
             source.backup(copy, pages=128)
         copy.execute("PRAGMA journal_mode=DELETE")
         copy.execute("PRAGMA secure_delete=ON")
+        copy.execute("DELETE FROM mobile_sessions")
         copy.execute("DELETE FROM sessions")
         copy.execute("DELETE FROM registration_codes")
         copy.execute("DELETE FROM mail_requests")
@@ -200,8 +202,10 @@ def _check_candidate(c, path):
         c.execute("ATTACH DATABASE ? AS incoming", (str(path),))
         live = _schema(c, "main")
         incoming = _schema(c, "incoming")
-        # Older snapshots can predate either of these independent tables.
-        missing = {"practice", "guest_ai"} - {row[2] for row in incoming}
+        # Older snapshots can predate these independent tables.
+        missing = {"practice", "guest_ai", "mobile_sessions"} - {
+            row[2] for row in incoming
+        }
         if incoming != [r for r in live if r[2] not in missing]:
             _invalid()
         _validate(c, "incoming")
@@ -229,7 +233,12 @@ def _replace(c, tables):
         c.execute(f"DELETE FROM main.{table}")
         if name not in present:
             continue
-        if name not in {"sessions", "registration_codes", "mail_requests"}:
+        if name not in {
+            "sessions",
+            "mobile_sessions",
+            "registration_codes",
+            "mail_requests",
+        }:
             c.execute(f"INSERT INTO main.{table} SELECT * FROM incoming.{table}")
     if "practice" not in present:
         from . import leaderboard
@@ -303,7 +312,7 @@ def routes(db, admin, cipher: Fernet):
             # Hold the writer reservation across authorization, safety snapshot
             # (via a separate reader) and the entire replacement transaction.
             c.execute("BEGIN IMMEDIATE")
-            token = hashlib.sha256(request.cookies.get("sid", "").encode()).hexdigest()
+            token = sessions.key(request)
             if not c.execute(
                 """SELECT 1 FROM people p JOIN sessions s ON p.id=s.user
                 WHERE p.id=? AND p.password=? AND p.admin=1 AND p.disabled=0
@@ -314,14 +323,7 @@ def routes(db, admin, cipher: Fernet):
             tables = _check_candidate(c, incoming)
             safe = _snapshot(db, _directory(c), work, cipher, "restore")
             _replace(c, tables)
-        response.delete_cookie("sid")
-        response.set_cookie(
-            "loggedout",
-            "1",
-            httponly=True,
-            samesite="lax",
-            secure=os.getenv("COOKIE_SECURE") == "1",
-        )
+        sessions.clear_cookie(request, response)
         return {"ok": True, "backup": safe, "sessions_revoked": True}
 
     return router

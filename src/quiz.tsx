@@ -453,7 +453,13 @@ function Player({ c, r }: { c: Full; r: Run }) {
         ) : (
           !back && (
             <textarea
-              className={q.kind === "编程题" ? "code" : ""}
+              className={
+                q.kind === "编程题"
+                  ? "code"
+                  : q.kind === "填空题" && !show
+                    ? "fillAnswer"
+                    : ""
+              }
               aria-label="作答"
               rows={q.kind === "填空题" ? 2 : 6}
               readOnly={!!show}

@@ -1,3 +1,4 @@
+import { ServerSettings } from "./ServerSettings";
 import { useEffect, useState } from "react";
 import type { ThemeMode } from "./main";
 import { PasswordChange } from "./members";
@@ -574,6 +575,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
           )}
         </nav>
         {!guest && <PasswordChange />}
+        <ServerSettings />
         {canDemo && (
           <div className="listRow wrap">
             <small>
@@ -720,6 +722,7 @@ export function ResetPassword() {
       <Button variant="outline" onClick={() => void logout()}>
         退出登录
       </Button>
+      <ServerSettings />
       <small>Whale Network Inc.</small>
     </div>
   );

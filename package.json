@@ -16,6 +16,9 @@
   "type": "module",
   "private": true,
   "dependencies": {
+    "@aparajita/capacitor-secure-storage": "^8.0.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/preferences": "^8.0.2",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-html": "^6.4.12",

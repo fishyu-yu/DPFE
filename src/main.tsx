@@ -1,3 +1,6 @@
+import { initClient } from "./apiClient";
+import { ServerSettings } from "./ServerSettings";
+import { installKeyboard } from "./platform/keyboard";
 import { createRoot } from "react-dom/client";
 import { lazy, useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -151,7 +154,9 @@ function App() {
       ?.setAttribute("href", h?.site.logo || "/icon.svg");
   }, [title, h?.site]);
   useEffect(() => {
-    void refresh().catch((e) => E(e.message));
+    void initClient()
+      .then(() => refresh())
+      .catch((e) => E(e.message));
     function hashchange() {
       H(location.hash);
       S(false);
@@ -171,7 +176,17 @@ function App() {
       window.removeEventListener("keydown", keyboard);
     };
   }, []);
-  if (!h) return <Wait error={err} />;
+  if (!h)
+    return err ? (
+      <div className="login">
+        <h1>无法连接服务器</h1>
+        <p role="alert">{err}</p>
+        <ServerSettings open />
+        <Button onClick={() => location.reload()}>重新连接</Button>
+      </div>
+    ) : (
+      <Wait />
+    );
   if (h.reset) return <ResetPassword />;
   if (
     h.login ||
@@ -404,7 +419,7 @@ function App() {
           </footer>
         )}
       </div>
-      {!quiz && (
+      {!quiz && page !== "exam" && (
         <nav className="bottomNav">{mobile.map((n) => link(n, true))}</nav>
       )}
       {search && (
@@ -446,6 +461,7 @@ function App() {
     </div>
   );
 }
+installKeyboard();
 createRoot(document.getElementById("root")!).render(
   <>
     <Notice />

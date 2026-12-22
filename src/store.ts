@@ -1,3 +1,4 @@
+import { request, siteKey } from "./apiClient";
 import { useSyncExternalStore } from "react";
 import { choiceAnswer, judgeAnswer } from "./aiImport";
 import { archivePending, normalize, readPending, rebase } from "./sync";
@@ -167,11 +168,10 @@ export async function api<T = unknown>(
   options?: Pick<RequestInit, "keepalive" | "signal">,
 ): Promise<T> {
   const form = data instanceof FormData;
-  const r = await fetch("/api/" + url, {
+  const r = await request(url, {
     ...options,
     method: method || (data === undefined ? "GET" : "POST"),
     headers: {
-      "x-study": "1",
       ...(form ? {} : { "Content-Type": "application/json" }),
     },
     body: form ? data : JSON.stringify(data),
@@ -211,18 +211,18 @@ export function useHome() {
     () => home,
   );
 }
-const guestKey = "dppffe-guest-v1";
+const guestKey = () => siteKey("dppffe-guest-v1");
 function saveGuest(state: State) {
-  let slot = localStorage.getItem(guestKey);
+  let slot = localStorage.getItem(guestKey());
   if (!slot) {
-    slot = guestKey + ":data:" + Date.now();
-    localStorage.setItem(guestKey, slot);
+    slot = guestKey() + ":data:" + Date.now();
+    localStorage.setItem(guestKey(), slot);
   }
   localStorage.setItem(slot, JSON.stringify(state));
 }
 function readGuest(): Partial<State> {
   try {
-    const slot = localStorage.getItem(guestKey);
+    const slot = localStorage.getItem(guestKey());
     const raw = slot && localStorage.getItem(slot);
     if (!raw) return {};
     const s: State = JSON.parse(raw);
@@ -236,19 +236,19 @@ function readGuest(): Partial<State> {
 
 async function syncGuest(manual: boolean) {
   const { user } = home;
-  const prefix = guestKey + ":pending:" + user + ":";
-  const slot = localStorage.getItem(guestKey);
+  const prefix = guestKey() + ":pending:" + user + ":";
+  const slot = localStorage.getItem(guestKey());
   if (slot) {
     // Move only a pointer: copying the whole guest snapshot can exhaust storage.
     localStorage.setItem(prefix + slot, slot);
-    localStorage.removeItem(guestKey);
+    localStorage.removeItem(guestKey());
   }
   if (home.reset) return false;
   const keys = Object.keys(localStorage).filter((key) =>
     key.startsWith(prefix),
   );
   if (!keys.length) return false;
-  const retryKey = guestKey + ":retry:" + user;
+  const retryKey = guestKey() + ":retry:" + user;
   const previous = slot ? null : localStorage.getItem(retryKey);
   if (!manual && previous === "paused") return true;
 
@@ -370,7 +370,7 @@ export async function refresh(retryGuest = false) {
         if (pending) {
           home.state = pending;
           pendingRaw =
-            localStorage.getItem("pending-" + next.user) ?? undefined;
+            localStorage.getItem(siteKey("pending-" + next.user)) ?? undefined;
           dirty = true;
         }
       } catch {
@@ -423,7 +423,7 @@ function saveSoon() {
 function saveLocal() {
   try {
     pendingRaw = JSON.stringify({ version, state: home.state });
-    localStorage.setItem("pending-" + home.user, pendingRaw);
+    localStorage.setItem(siteKey("pending-" + home.user), pendingRaw);
   } catch {
     pendingRaw = undefined;
     notify("浏览器存储不足，请保持联网");
@@ -431,7 +431,7 @@ function saveLocal() {
 }
 function clearPending(user: string) {
   dirty = false;
-  const key = "pending-" + user;
+  const key = siteKey("pending-" + user);
   try {
     if (pendingRaw && localStorage.getItem(key) === pendingRaw)
       localStorage.removeItem(key);
@@ -511,8 +511,8 @@ export async function flushBeforeAuth() {
 }
 window.addEventListener("storage", (event) => {
   if (!home?.local) return;
-  if (event.key === guestKey && !event.newValue) location.reload();
-  else if (event.key === localStorage.getItem(guestKey) && event.newValue) {
+  if (event.key === guestKey() && !event.newValue) location.reload();
+  else if (event.key === localStorage.getItem(guestKey()) && event.newValue) {
     home.state = { ...home.state, ...readGuest() };
     emit();
   }
@@ -616,9 +616,9 @@ export async function stream(
   show?: (v: string) => void,
   signal?: AbortSignal,
 ) {
-  const r = await fetch("/api/ai/" + action, {
+  const r = await request("ai/" + action, {
     method: "POST",
-    headers: { "x-study": "1", "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });

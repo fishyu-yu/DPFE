@@ -1,3 +1,4 @@
+import { siteKey } from "./apiClient";
 import type { State } from "./store";
 
 export function normalize(state: Partial<State>): State {
@@ -18,8 +19,8 @@ export function normalize(state: Partial<State>): State {
 }
 
 export function archivePending(user: string, raw: string) {
-  const key = "pending-" + user;
-  localStorage.setItem(`conflict-${user}-${Date.now()}`, raw);
+  const key = siteKey("pending-" + user);
+  localStorage.setItem(siteKey(`conflict-${user}-${Date.now()}`), raw);
   if (localStorage.getItem(key) === raw) localStorage.removeItem(key);
 }
 
@@ -27,7 +28,7 @@ const equal = (a: unknown, b: unknown) =>
   a === b || JSON.stringify(a) === JSON.stringify(b);
 
 export function readPending(user: string, version: number, cloud: State) {
-  const key = "pending-" + user;
+  const key = siteKey("pending-" + user);
   const raw = localStorage.getItem(key);
   if (!raw) return;
   let saved;

@@ -1,5 +1,3 @@
-import hashlib
-import os
 import secrets
 import sqlite3
 import time
@@ -7,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
+from . import sessions
 from .questions import uid
 
 
@@ -27,10 +26,6 @@ def initialize(c):
 
 def user_limit(c):
     return c.execute("SELECT user_limit FROM member_settings WHERE id=1").fetchone()[0]
-
-
-def _hash(value):
-    return hashlib.sha256(value.encode()).hexdigest()
 
 
 def check_registration(c):
@@ -54,7 +49,7 @@ def _begin(c, req, actor, *, require_admin=True):
         """SELECT 1 FROM people p JOIN sessions s ON s.user=p.id
            WHERE p.id=? AND s.token=? AND s.expire>? AND p.disabled=0
            AND p.password IS NOT NULL AND (?=0 OR (p.admin=1 AND p.password_reset=0))""",
-        (actor["id"], _hash(req.cookies.get("sid", "")), time.time(), require_admin),
+        (actor["id"], sessions.key(req), time.time(), require_admin),
     ).fetchone():
         raise HTTPException(403, "登录状态或权限已变更，请重新登录")
 
@@ -193,14 +188,7 @@ def routes(db, admin, auth, digest_password):
         with db() as c:
             _begin(c, req, u, require_admin=False)
             _set_password(c, user, digest, reset=False)
-        res.delete_cookie("sid")
-        res.set_cookie(
-            "loggedout",
-            "1",
-            httponly=True,
-            secure=os.getenv("COOKIE_SECURE") == "1",
-            samesite="lax",
-        )
+        sessions.clear_cookie(req, res)
         return True
 
     return router

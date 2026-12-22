@@ -28,10 +28,19 @@
   --yellow: #b87a07;
   --active: #e5f0ed;
   --side: 232px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --visible-height: 100dvh;
+  --keyboard-inset: 0px;
   --motion-fast: 150ms;
   --motion-fade: 200ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: light;
+}
+:root[data-keyboard-open] {
+  --safe-bottom: 0px;
 }
 :root.dark {
   --paper: #111110;
@@ -55,7 +64,12 @@ html {
     "Microsoft YaHei", "Noto Sans SC", sans-serif;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
-  scroll-padding-top: 20px;
+  scroll-padding-top: calc(20px + var(--safe-top));
+  touch-action: manipulation;
+}
+#root {
+  min-height: 100dvh;
+  padding-inline: var(--safe-left) var(--safe-right);
 }
 body {
   margin: 0;
@@ -213,14 +227,14 @@ button[data-variant="default"] {
   background: var(--ink);
   color: var(--paper);
 }
-.mobileOnly,
 .bottomNav,
 .sheetShade {
   display: none;
 }
 .sidebar {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: 0 auto 0 var(--safe-left);
+  padding-block: var(--safe-top) var(--safe-bottom);
   display: flex;
   flex-direction: column;
   width: var(--side);
@@ -241,10 +255,8 @@ button[data-variant="default"] {
   letter-spacing: -0.05em;
   line-height: 1;
 }
-@media (min-width: 768px) {
-  .mobileOnly {
-    display: none !important;
-  }
+.mobileOnly {
+  display: none;
 }
 .sideContent {
   scrollbar-width: none;
@@ -341,6 +353,7 @@ button[data-variant="default"] {
 }
 .canvas {
   margin-left: var(--side);
+  padding-top: var(--safe-top);
 }
 .fold .canvas {
   margin-left: 0;
@@ -881,7 +894,15 @@ main > .loadingRegion {
   color: var(--sub);
 }
 .popup[data-slot="dialog-content"] {
-  max-height: 86dvh;
+  --dialog-height: calc(
+    var(--visible-height) - var(--safe-top) - var(--safe-bottom)
+  );
+  top: calc(
+    100% - var(--keyboard-inset) - var(--safe-bottom) - var(--dialog-height) / 2
+  );
+  width: calc(100% - 2rem - var(--safe-left) - var(--safe-right));
+  left: calc((100% + var(--safe-left) - var(--safe-right)) / 2);
+  max-height: min(86dvh, var(--dialog-height) - 24px);
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: 12px;
@@ -909,7 +930,7 @@ main > .loadingRegion {
 }
 .notice {
   position: fixed;
-  bottom: calc(32px + env(safe-area-inset-bottom));
+  bottom: calc(32px + var(--safe-bottom) + var(--keyboard-inset));
   left: 50%;
   transform: translateX(-50%);
   max-width: 90vw;
@@ -934,8 +955,8 @@ main > .loadingRegion {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  width: min(360px, calc(100vw - 40px));
-  margin: 12dvh auto;
+  width: min(360px, calc(100% - 40px));
+  margin: max(12dvh, var(--safe-top)) auto max(12dvh, var(--safe-bottom));
 }
 .login .brand {
   margin-bottom: 20px;
@@ -1108,7 +1129,7 @@ main > .loadingRegion {
   background: var(--paper);
   border-top: 1px solid var(--line);
   margin-top: 28px;
-  padding: 16px 0 calc(16px + env(safe-area-inset-bottom));
+  padding: 16px 0 calc(16px + var(--safe-bottom));
   z-index: 4;
 }
 .quizActions button {
@@ -1119,9 +1140,9 @@ main > .loadingRegion {
   padding: 32px 0 0 32px;
   border-left: 1px solid var(--line);
   position: sticky;
-  top: 0;
+  top: var(--safe-top);
   align-self: start;
-  max-height: 100dvh;
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
   overflow: auto;
 }
 .answerSide small {
@@ -1236,15 +1257,17 @@ main > .loadingRegion {
   width: 100%;
   max-width: 720px;
   margin: auto;
-  height: calc(100dvh - 136px);
+  height: calc(
+    var(--visible-height) - 136px - var(--safe-top) - var(--safe-bottom)
+  );
   min-height: 360px;
   min-width: 0;
   background: var(--paper);
 }
 .chat.attached {
-  height: 100dvh;
+  height: calc(var(--visible-height) - var(--safe-top) - var(--safe-bottom));
   position: sticky;
-  top: 0;
+  top: var(--safe-top);
   padding: 20px 0 20px 24px;
   border-left: 1px solid var(--line);
   margin: 0;
@@ -1500,9 +1523,12 @@ main > .loadingRegion {
     padding: 0 10px;
   }
 }
-@media (max-width: 767px) {
+@media (max-width: 767px),
+  (pointer: coarse) and (max-width: 975px) and (max-height: 500px) {
   :root {
     --side: 0px;
+    --tab-height: 62px;
+    --tab-bottom: calc(10px + var(--safe-bottom));
   }
   .sidebar,
   .deskOnly,
@@ -1519,7 +1545,7 @@ main > .loadingRegion {
   header {
     height: auto;
     min-height: 60px;
-    padding: calc(8px + env(safe-area-inset-top)) 16px 8px 20px;
+    padding: 8px 16px 8px 20px;
   }
   .brand {
     font-size: 21px;
@@ -1532,26 +1558,33 @@ main > .loadingRegion {
   }
   .bottomNav {
     position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    bottom: var(--tab-bottom);
+    left: calc(12px + var(--safe-left));
+    right: calc(12px + var(--safe-right));
+    max-width: 460px;
+    height: var(--tab-height);
+    margin-inline: auto;
     background: var(--paper);
     z-index: 8;
-    border-top: 1px solid var(--line);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    box-shadow: 0 4px 18px #0002;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 5px;
+  }
+  .practice .bottomNav,
+  :root[data-keyboard-open] .bottomNav {
+    display: none;
   }
   .navlink {
     flex-direction: column;
     justify-content: center;
-    gap: 3px;
+    gap: 2px;
     color: var(--sub);
     font-size: 13px;
-    padding: 4px 0;
-  }
-  .navlink.active {
-    background: none;
+    padding: 3px 0;
+    border-radius: 999px;
   }
   .navlink svg {
     width: 21px;
@@ -1571,7 +1604,12 @@ main > .loadingRegion {
     max-width: none;
   }
   .canvas {
-    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    padding-bottom: var(--safe-bottom);
+  }
+  :root:not([data-keyboard-open])
+    .shell:not(.practice):has(> .bottomNav)
+    .canvas {
+    padding-bottom: calc(var(--tab-height) + var(--tab-bottom) + 12px);
   }
   footer.mobileOnly {
     padding: 8px 20px 24px;
@@ -1688,7 +1726,13 @@ main > .loadingRegion {
   }
   .popup[data-slot="dialog-content"] {
     padding: 22px 18px;
-    max-height: 90dvh;
+    max-height: min(90dvh, var(--dialog-height) - 24px);
+  }
+  .popup .editor {
+    min-height: min(176px, max(72px, var(--dialog-height) - 180px));
+    max-height: max(72px, var(--dialog-height) - 180px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .popup .answerGrid {
     grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
@@ -1697,22 +1741,24 @@ main > .loadingRegion {
     gap: 16px;
   }
   .notice {
-    bottom: calc(92px + env(safe-area-inset-bottom));
+    bottom: calc(
+      var(--tab-height) + var(--tab-bottom) + 18px + var(--keyboard-inset)
+    );
   }
   .quiz,
   .quiz.withChat {
     display: block;
   }
   .practice main {
-    padding: env(safe-area-inset-top) 20px 0;
+    padding: 0 20px;
   }
   .practice .canvas {
-    padding: 0;
+    padding-bottom: 0;
   }
   .quizMain {
     display: flex;
     flex-direction: column;
-    min-height: calc(100dvh - env(safe-area-inset-top));
+    min-height: calc(100dvh - var(--safe-top));
   }
   .quizBar {
     min-height: 62px;
@@ -1724,8 +1770,11 @@ main > .loadingRegion {
   .quizBar .quizAsk[data-slot="button"][data-variant="outline"] {
     position: fixed;
     z-index: 5;
-    right: calc(14px + env(safe-area-inset-right));
-    bottom: calc(clamp(140px, 25dvh, 240px) + env(safe-area-inset-bottom));
+    right: calc(14px + var(--safe-right));
+    bottom: var(
+      --ask-bottom,
+      calc(clamp(140px, 25dvh, 240px) + var(--safe-bottom))
+    );
     flex-direction: column;
     width: 56px;
     height: 56px;
@@ -1744,7 +1793,8 @@ main > .loadingRegion {
     width: 19px;
     height: 19px;
   }
-  .quizAsk[aria-expanded="true"] {
+  .quizAsk[aria-expanded="true"],
+  :root[data-keyboard-open] .quizAsk {
     display: none;
   }
   .quizMeta {
@@ -1760,7 +1810,39 @@ main > .loadingRegion {
   .quizActions {
     margin-top: auto;
     gap: 12px;
-    padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+    padding: 12px 0 calc(12px + var(--safe-bottom));
+  }
+  /* Keep an editable blank and its buttons together, not the graded answer. */
+  .quizMain:has(> .fillAnswer) {
+    --action-height: calc(69px + var(--safe-bottom));
+    --dock-bottom: var(--keyboard-inset);
+    --ask-bottom: calc(var(--action-height) + 88px);
+    padding-bottom: var(--dock-bottom);
+  }
+  .quizMain:has(> .fillAnswer ~ .studyChat) {
+    --ask-bottom: calc(var(--action-height) + 156px);
+  }
+  .fillAnswer ~ .studyChat {
+    margin-top: 0;
+  }
+  .quizMain:has(.studyChat:focus-within) {
+    --dock-bottom: 0px;
+  }
+  .fillAnswer {
+    position: sticky;
+    bottom: calc(var(--action-height) + var(--dock-bottom));
+    order: 1;
+    margin-top: auto;
+    resize: none;
+    z-index: 4;
+    box-shadow: 0 0 0 6px var(--paper);
+  }
+  .fillAnswer ~ .quizActions {
+    order: 2;
+    margin-top: 0;
+    height: var(--action-height);
+    bottom: var(--dock-bottom);
+    border-color: transparent;
   }
   .quizActions button {
     flex: 1;
@@ -1768,15 +1850,26 @@ main > .loadingRegion {
   .feedback {
     padding: 16px 0 24px;
   }
+  .chat {
+    min-height: 0;
+    container: mobile-chat / size;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   .chat.attached {
     position: fixed;
     z-index: 20;
-    inset: auto 0 0;
-    height: min(80dvh, 740px);
-    min-height: 0;
+    inset: auto 0 var(--keyboard-inset);
+    height: min(80dvh, 740px, var(--visible-height) - var(--safe-top));
     max-width: none;
+    border: none;
     border-radius: 12px 12px 0 0;
-    padding: 16px 20px calc(12px + env(safe-area-inset-bottom));
+    padding: 16px calc(20px + var(--safe-right)) calc(12px + var(--safe-bottom))
+      calc(20px + var(--safe-left));
+  }
+  :root[data-keyboard-open] .chat.attached {
+    height: calc(var(--visible-height) - var(--safe-top));
+    padding-block: 6px;
   }
   .sheetShade {
     display: block;
@@ -1785,34 +1878,73 @@ main > .loadingRegion {
     z-index: 19;
     background: #0005;
   }
+  /* Measure the header and tab clearance once; only the messages scroll. */
+  .canvas:has(> .tutorPage) {
+    position: fixed;
+    inset: auto var(--safe-right) var(--keyboard-inset) var(--safe-left);
+    height: var(--visible-height);
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
   .tutorPage {
-    padding-top: 12px;
-    padding-bottom: 0;
+    grid-row: 2;
+    padding-block: 12px 0;
+    margin: 0;
+    min-width: 0;
+  }
+  @media (max-height: 500px) {
+    :root[data-keyboard-open] .canvas:has(> .tutorPage) > header {
+      display: none;
+    }
+    :root[data-keyboard-open] .tutorPage {
+      padding-top: 0;
+    }
   }
   .tutorPage + footer {
     display: none;
   }
-  .tutorPage .chat {
-    height: calc(
-      100dvh - 148px - env(safe-area-inset-bottom) - env(safe-area-inset-top)
-    );
-    min-height: 280px;
+  .tutorPage :is(.loadingRegion, .regionContent, .chat) {
+    height: 100%;
   }
   .context {
     margin: 4px 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    flex: none;
   }
   .messages {
     padding: 0;
   }
   .suggestions {
-    max-height: 25dvh;
+    max-height: min(25dvh, var(--visible-height) / 4);
     overflow: auto;
+    overscroll-behavior: contain;
+  }
+  @container mobile-chat (height < 350px) {
+    .suggestions {
+      flex-wrap: nowrap;
+    }
+    :root[data-keyboard-open] .suggestions {
+      display: none;
+    }
+    .compose textarea {
+      height: 48px;
+    }
+    .compose form button {
+      bottom: 4px;
+    }
+  }
+  @container mobile-chat (height < 220px) {
+    .context {
+      display: none;
+    }
   }
   .results {
     margin-top: 60px;
   }
   .login {
-    margin-top: 9dvh;
+    margin-top: max(9dvh, var(--safe-top));
   }
 }
 @media (max-width: 390px) {
@@ -1883,6 +2015,34 @@ main > .loadingRegion {
   }
 }
 @media (pointer: coarse) {
+  html {
+    overscroll-behavior-y: none;
+  }
+  #root,
+  [data-radix-popper-content-wrapper],
+  [data-slot="dialog-content"],
+  [data-slot="dialog-overlay"] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* Learning material and editable text keep native selection and copy/paste. */
+  input,
+  textarea,
+  [contenteditable="true"],
+  .stem,
+  .rich,
+  .options button > div,
+  .feedback,
+  .review small.block,
+  .bankstem,
+  .announcement,
+  .roomLines,
+  pre {
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
+  }
   input:not([type="checkbox"], [type="file"]),
   textarea,
   select,

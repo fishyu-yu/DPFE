@@ -11,14 +11,15 @@ from collections import defaultdict
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import FastAPI, HTTPException, Request, Response, Depends, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, RedirectResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from . import (
+    sessions,
     members,
     site_settings,
     audit,
@@ -78,6 +79,7 @@ def db():
     c = sqlite3.connect(DATA / "study.db", timeout=8)
     c.row_factory = sqlite3.Row
     try:
+        c.execute("PRAGMA foreign_keys=ON")
         with c:
             yield c
     finally:
@@ -106,6 +108,7 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS deleted_samples(id TEXT PRIMARY KEY);
     """)
     initialize(c)
+    sessions.initialize(c)
     leaderboard.initialize(c)
     seed(c)
 
@@ -127,11 +130,18 @@ async def validation_error(req, exc):
 
 @app.middleware("http")
 async def protection(req, call):
-    if req.method not in ("GET", "HEAD"):
-        origin = req.headers.get("origin")
-        if req.headers.get("x-study") != "1" or (
-            origin and urlsplit(origin).netloc != req.headers.get("host")
-        ):
+    origin = req.headers.get("origin")
+    host = req.headers.get("host")
+    write = req.method not in ("GET", "HEAD")
+    if (
+        origin
+        and origin not in (f"https://{host}", f"http://{host}")
+        and (write or req.url.path.startswith("/api/"))
+        and not credentialless_api(req)
+    ):
+        return Response(status_code=403)
+    if write:
+        if req.headers.get("x-study") != "1":
             return Response(status_code=403)
         maximum = (
             52 * 1024 * 1024
@@ -167,7 +177,7 @@ async def protection(req, call):
             )
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Content-Security-Policy"] = (
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+        "default-src 'self'; connect-src 'self' https:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
     )
     # TeaVM generates JS bindings inside its dedicated worker, never in the page.
     if req.url.path == "/java-lab/worker-java.js":
@@ -179,16 +189,52 @@ async def protection(req, call):
     return r
 
 
-def token(req):
-    return hashlib.sha256(req.cookies.get("sid", "").encode()).hexdigest()
+def credentialless_api(req):
+    if "cookie" in req.headers or not req.url.path.startswith("/api/"):
+        return False
+    if req.method == "OPTIONS":
+        requested = req.headers.get("access-control-request-headers", "").lower()
+        if {h.strip() for h in requested.split(",")} & {
+            "authorization",
+            "x-study-client",
+        }:
+            return True
+    return sessions.token_client(req) or req.url.path == "/api/health"
+
+
+class TokenCORS(CORSMiddleware):
+    # Do not put CORS headers on cookie responses, even for a trusted app origin.
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and credentialless_api(Request(scope)):
+            return await super().__call__(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
+app.add_middleware(
+    TokenCORS,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "HEAD", "POST", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-Study", "X-Study-Client"],
+)
 
 
 def identify(req: Request):
+    key = sessions.key(req)
+    if not key:
+        return None
     with db() as c:
-        return c.execute(
+        user = c.execute(
             "SELECT p.* FROM people p JOIN sessions s ON p.id=s.user WHERE token=? AND expire>? AND p.disabled=0",
-            (token(req), time.time()),
+            (key, time.time()),
         ).fetchone()
+        if sessions.token_client(req):
+            # A stale Bearer must trigger refresh, not silently return the guest home.
+            check(user, "请重新登录", 401)
+            check(
+                user["password"] or (GUEST and policy(c)["registration"]), "请登录", 401
+            )
+        return user
 
 
 def viewer(req: Request):
@@ -244,8 +290,8 @@ def admin_page():
 
 def session(c, res, user):
     key = secrets.token_urlsafe(32)
-    age = 60 * 86400
-    c.execute("DELETE FROM sessions WHERE expire<?", (time.time(),))
+    age = sessions.SESSION_AGE
+    sessions.prune(c)
     c.execute(
         "INSERT INTO sessions VALUES(?,?,?)",
         (hashlib.sha256(key.encode()).hexdigest(), user, time.time() + age),
@@ -378,11 +424,24 @@ def health():
 
 @app.post("/api/demo")
 def start_demo(req: Request, res: Response):
+    check(not sessions.token_client(req), "请使用令牌接口", 403)
+    return create_demo(req, res)
+
+
+@app.post("/api/auth/token/demo")
+def token_demo(req: Request):
+    return create_demo(req, None)
+
+
+def create_demo(req, res):
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
         check(GUEST and policy(c)["registration"], "体验账号已关闭", 403)
         check(not identify(req), "账号已变更，请刷新", 409)
         user = uid()
         c.execute("INSERT INTO people(id,state) VALUES(?,?)", (user, dump(demo())))
+        if res is None:
+            return sessions.issue(c, user)
         session(c, res, user)
     return user
 
@@ -455,17 +514,45 @@ def home(req: Request):
 attempts = defaultdict(list)
 
 
+@app.post("/api/auth/token/{action}")
+def token_auth(action: str, body: dict, req: Request):
+    check(action in ("login", "register", "refresh", "logout"), "未知操作", 404)
+    req.state.event = "auth." + action
+    if action in ("login", "register"):
+        return authenticate(action, body, req, None)
+    refresh = body.get("refresh_token")
+    check(
+        isinstance(refresh, str) and 0 < len(refresh) <= 128 and refresh.isascii(),
+        "请提供刷新令牌",
+    )
+    with db() as c:
+        grant = sessions.consume(c, refresh)
+        req.state.actor = grant
+        if action == "logout":
+            return {"ok": True}
+        check(
+            grant and (grant["registered"] or (GUEST and policy(c)["registration"])),
+            "请重新登录",
+            401,
+        )
+        return sessions.issue(c, grant["id"], grant["expire"])
+
+
 @app.post("/api/auth/{action}")
 def login(action: str, body: dict, req: Request, res: Response):
     check(action in ("login", "logout", "register"), "未知操作", 404)
+    check(not sessions.token_client(req), "请使用令牌接口", 403)
     req.state.event = "auth." + action
     if action == "logout":
         req.state.actor = identify(req)
         with db() as c:
-            c.execute("DELETE FROM sessions WHERE token=?", (token(req),))
-        res.delete_cookie("sid")
-        res.set_cookie("loggedout", "1", httponly=True, samesite="lax", secure=SECURE)
+            c.execute("DELETE FROM sessions WHERE token=?", (sessions.key(req),))
+        sessions.clear_cookie(req, res)
         return True
+    return authenticate(action, body, req, res)
+
+
+def authenticate(action, body, req, res):
     key = req.client.host if req.client else "local"
     attempts[key] = [t for t in attempts[key] if time.time() - t < 60]
     check(len(attempts[key]) < 20, "操作过于频繁，请稍后再试", 429)
@@ -508,6 +595,8 @@ def login(action: str, body: dict, req: Request, res: Response):
                 "用户名或密码错误",
             )
         req.state.actor = {"id": user, "name": name}
+        if res is None:
+            return sessions.issue(c, user)
         res.delete_cookie("loggedout")
         session(c, res, user)
     return True
@@ -546,7 +635,7 @@ def practice_time(data: leaderboard.Tick, req: Request, u=Depends(member)):
             accessible(c, u["id"], data.course)
         leaderboard.tick(c, data)
     if data.tab:
-        room.heartbeat(token(req), data.tab, data.course)
+        room.heartbeat(sessions.key(req), data.tab, data.course)
     return True
 
 
