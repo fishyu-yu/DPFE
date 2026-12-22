@@ -46,11 +46,18 @@ import {
   SidebarGroupLabel,
   SidebarContent,
 } from "./components/ui/sidebar";
-import { Home, Courses, PublicCourses } from "./home";
+const homePages = () => import("./home");
+const Home = lazy(() => homePages().then((m) => ({ default: m.Home })));
+const PublicCourses = lazy(() =>
+  homePages().then((m) => ({ default: m.PublicCourses })),
+);
+const Courses = lazy(() => homePages().then((m) => ({ default: m.Courses })));
 import { useHome, notify, refresh, reconnect, start, go, stat } from "./store";
 import { Button, LoadingRegion, Popup, Wait } from "./common";
 import { Avatar } from "./art";
-import { OnlineStudents } from "./studyRoom";
+const OnlineStudents = lazy(() =>
+  import("./studyRoom").then((m) => ({ default: m.OnlineStudents })),
+);
 import "./style.css";
 const ResetPassword = lazy(() =>
   pages().then((p) => ({ default: p.ResetPassword })),

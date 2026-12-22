@@ -55,13 +55,20 @@ export default defineConfig({
       apply: "build",
       enforce: "post",
       generateBundle(_, bundle) {
+        const optional = (file: string) =>
+          /^assets\/(codeLab|codemirror|trend|notes|editorCore|editorLang)-/.test(
+            file,
+          );
         const files = [
           "/",
           "/icon.svg",
           "/theme.js",
           "/app.webmanifest",
           ...Object.keys(bundle)
-            .filter((file) => /^assets\/.*\.(js|css|woff2)$/.test(file))
+            .filter(
+              (file) =>
+                /^assets\/.*\.(js|css|woff2)$/.test(file) && !optional(file),
+            )
             .map((file) => "/" + file)
             .sort(),
         ];
@@ -84,7 +91,14 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        onlyExplicitManualChunks: true,
         manualChunks(id) {
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id))
+            return "react-runtime";
+          if (/\/node_modules\/@codemirror\/(state|view)\//.test(id))
+            return "editorCore";
+          if (/\/node_modules\/(@codemirror|@lezer|codemirror)\//.test(id))
+            return "editorLang";
           if (id.includes("/node_modules/katex/")) return "formula";
           if (id.includes("/node_modules/highlight.js/")) return "code";
         },

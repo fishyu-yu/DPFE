@@ -36,7 +36,13 @@ import {
   current,
   type Course,
 } from "./store";
-const Trend = lazy(() => import("./trend"));
+const Trend = lazy(() =>
+  import("./trend").catch(() => ({
+    default: () => (
+      <p className="muted">暂时无法加载学习趋势，请联网后刷新。</p>
+    ),
+  })),
+);
 export function TrendBlock() {
   return (
     <Suspense

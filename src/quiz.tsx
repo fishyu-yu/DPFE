@@ -43,8 +43,18 @@ import {
   LoadingLine,
 } from "./common";
 import { modeFor, target, checkOutput } from "./program";
-const CodeLab = lazy(() => import("./codeLab"));
-const Notes = lazy(() => import("./notes"));
+const CodeLab = lazy(() =>
+  import("./codeLab").catch(() => ({
+    default: () => (
+      <p role="status">当前设备暂不支持 Java 在线编译，可在电脑浏览器使用</p>
+    ),
+  })),
+);
+const Notes = lazy(() =>
+  import("./notes").catch(() => ({
+    default: () => <p role="status">暂时无法加载笔记编辑器，请联网后刷新。</p>,
+  })),
+);
 const abc = "ABCDEFGH";
 function normFill(v: string) {
   return v

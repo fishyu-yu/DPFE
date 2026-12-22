@@ -9,7 +9,13 @@ import { java } from "@codemirror/lang-java";
 import { html } from "@codemirror/lang-html";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { Play, Square, Terminal, FileCode2 } from "lucide-react";
-import { execute, prepare, starter } from "./java";
+import {
+  execute,
+  prepare,
+  starter,
+  javaUnavailable,
+  supportsJava,
+} from "./java";
 import {
   checkOutput,
   counterTask,
@@ -78,7 +84,9 @@ export default function CodeLab({
   const editor = useRef<EditorView | null>(null);
   const controller = useRef<AbortController | null>(null);
   const [phase, setPhase] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() =>
+    supportsJava() ? "" : javaUnavailable,
+  );
   const [input, setInput] = useState(q.stdin || "");
   const [trial, setTrial] = useState<string>();
   const custom = input !== (q.stdin || "");
