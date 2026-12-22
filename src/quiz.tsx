@@ -1,3 +1,4 @@
+import { useQuestionSwipe } from "./platform/gestures";
 import { answerHaptic } from "./platform/haptics";
 import { lazy, useEffect, useState } from "react";
 import {
@@ -203,6 +204,12 @@ function Player({ c, r }: { c: Full; r: Run }) {
     P("");
     window.scrollTo(0, 0);
   }
+  useQuestionSwipe(
+    !panel && !chat && !busy && (!r.finished || view),
+    r.pos,
+    qs.length,
+    jump,
+  );
   function submit(draft: string, ok = grade(q, draft, a.output)) {
     if (exam || a.done || r.finished) return;
     if (ok !== undefined) answerHaptic(ok);

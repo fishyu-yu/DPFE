@@ -1,3 +1,5 @@
+import { setHaptics } from "./platform/haptics";
+import { gateEnabled, setGate } from "./platform/biometrics";
 import { observeWidget, updateWidget } from "./platform/widget";
 import {
   askPushPermission,
@@ -72,6 +74,9 @@ function summaryFor(h: Home) {
 export function NativeRuntime() {
   const h = useHome();
   const prefs = usePreferences(h.user);
+  useEffect(() => {
+    if (prefs) setHaptics(prefs.haptics !== false);
+  }, [prefs]);
   const [tick, bump] = useState(0);
   const { summary, exams } = summaryFor(h);
   const signature = JSON.stringify([summary, exams]);
@@ -143,6 +148,26 @@ export function DeviceSettings() {
   const prefs = usePreferences(h.user);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [protectedApp, protect] = useState(false);
+  const scope = JSON.stringify([currentServer(), h.user]);
+  useEffect(() => {
+    if (!h.guest)
+      void gateEnabled(scope)
+        .then(protect)
+        .catch(() => setError("无法读取解锁设置"));
+  }, [scope, h.guest]);
+  async function changeGate() {
+    setBusy(true);
+    setError("");
+    try {
+      await setGate(scope, !protectedApp);
+      protect(!protectedApp);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   if (!prefs) return null;
   const { times, reminders } = prefs;
   const supported =
@@ -282,6 +307,41 @@ export function DeviceSettings() {
             onClick={() => update({ badge: prefs.badge === false })}
           >
             {prefs.badge === false ? "已关闭" : "已开启"}
+          </Button>
+        </div>
+      )}
+      <div className="listRow">
+        <div>
+          答题震动<small>答对轻震，答错重震</small>
+        </div>
+        <Button
+          role="switch"
+          variant="outline"
+          aria-label="答题震动"
+          aria-checked={prefs.haptics !== false}
+          disabled={busy}
+          onClick={() => update({ haptics: prefs.haptics === false })}
+        >
+          {prefs.haptics === false ? "已关闭" : "已开启"}
+        </Button>
+      </div>
+      {!h.guest && (
+        <div className="listRow">
+          <div>
+            生物识别解锁
+            <small>
+              冷启动或后台超过 5 分钟后验证，失败可用原账号密码联网解锁。
+            </small>
+          </div>
+          <Button
+            role="switch"
+            variant="outline"
+            aria-label="生物识别解锁"
+            aria-checked={protectedApp}
+            disabled={busy}
+            onClick={changeGate}
+          >
+            {protectedApp ? "已开启" : "已关闭"}
           </Button>
         </div>
       )}

@@ -1,4 +1,4 @@
-@aparajita/capacitor-secure-storage
+@aparajita/capacitor-biometric-auth, @aparajita/capacitor-secure-storage
 
 Copyright 2020-present Aparajita Fishman
 
@@ -47,7 +47,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-@capacitor/app, @capacitor/app-launcher, @capacitor/camera, @capacitor/haptics, @capacitor/keyboard, @capacitor/preferences, @capacitor/share, @capacitor/splash-screen, @capacitor/status-bar
+@capacitor/app, @capacitor/app-launcher, @capacitor/camera, @capacitor/haptics, @capacitor/keyboard, @capacitor/local-notifications, @capacitor/preferences, @capacitor/push-notifications, @capacitor/share, @capacitor/splash-screen, @capacitor/status-bar
 
 Copyright 2020-present Ionic
 https://ionic.io

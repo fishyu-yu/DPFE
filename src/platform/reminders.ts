@@ -57,6 +57,7 @@ export interface Preferences {
   reminders: boolean;
   push?: boolean;
   badge?: boolean;
+  haptics?: boolean;
 }
 export const defaults: Preferences = { times: ["20:00"], reminders: false };
 export async function readPreferences(key: string): Promise<Preferences> {

@@ -4,6 +4,7 @@ async function bridge(page: Page, pair: object) {
   await page.addInitScript((session) => {
     const plugins: Record<string, string[]> = {
       Preferences: ["get", "set"],
+      BiometricAuthNative: ["checkBiometry", "internalAuthenticate"],
       SecureStorage: ["internalGetItem"],
       Keyboard: ["addListener"],
       App: ["addListener", "getLaunchUrl"],
@@ -55,6 +56,19 @@ async function bridge(page: Page, pair: object) {
         },
         async nativePromise(plugin: string, method: string, args: any = {}) {
           calls.push({ plugin, method, args });
+          if (plugin === "BiometricAuthNative") {
+            if (method === "checkBiometry")
+              return { isAvailable: true, strongBiometryIsAvailable: true };
+            if (!device.granted) throw Error("cancelled");
+            return {};
+          }
+          if (
+            plugin === "SecureStorage" &&
+            String(args.prefixedKey).includes("dpfe-gate:")
+          )
+            return {
+              data: JSON.stringify(Reflect.get(session, "locked") ? "1" : "0"),
+            };
           if (plugin === "SecureStorage")
             return { data: JSON.stringify(JSON.stringify(session)) };
           if (plugin === "Preferences") {
@@ -173,4 +187,118 @@ test("device storage: offline round, wrong answers, automatic upload, permission
   await toggle.click();
   await expect(toggle).not.toBeChecked();
   expect(await calls()).toContain("readFile");
+});
+
+test("native gate protects cold start and five minute resume without losing the question", async ({
+  page,
+  request,
+}) => {
+  const home = await (await request.get("/api/home")).json();
+  const bank = await (await request.get("/api/public/course/math")).json();
+  const account = {
+    ...home,
+    user: "gate-member",
+    local: false,
+    guest: false,
+    name: "门禁测试",
+    state: {},
+    version: 0,
+  };
+  const headers = { "Access-Control-Allow-Origin": "*" };
+  let reads = 0;
+  await bridge(page, {
+    user: account.user,
+    access_token: "test-only",
+    refresh_token: "mock-only",
+    locked: true,
+  });
+  await page.route("https://exam.f1shyu.com/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/home") reads++;
+    const json =
+      path === "/api/health"
+        ? { ok: true, version: "0.1.2", api_version: 1, token_auth: true }
+        : path === "/api/home"
+          ? account
+          : path === "/api/course/math"
+            ? bank
+            : path === "/api/state"
+              ? ++account.version
+              : [];
+    return route.fulfill({ headers, json });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "解锁 DPFE" })).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("未能验证");
+  expect(reads).toBe(0);
+  await page.getByRole("button", { name: "使用账号密码" }).click();
+  await expect(page.getByLabel("用户名")).toBeVisible();
+  await page.evaluate(() => {
+    Reflect.get(window, "device").granted = true;
+  });
+  await page.getByText("使用面容或指纹").click();
+  await page.getByRole("button", { name: "题库", exact: true }).click();
+  await page
+    .locator(".courseRow")
+    .filter({ hasText: "高等数学" })
+    .first()
+    .locator(".actions button")
+    .first()
+    .click();
+  await expect(page.locator(".quizMeta")).toContainText("1 / 12");
+  async function swipe(target: string, dx: number, dy: number) {
+    await page
+      .locator(target)
+      .first()
+      .evaluate(
+        (el, [dx, dy]) => {
+          const touch = (x: number, y: number) =>
+            new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+          for (const [type, touches] of [
+            ["touchstart", [touch(200, 270)]],
+            ["touchmove", [touch(200 + dx, 270 + dy)]],
+            ["touchend", []],
+          ] as const)
+            el.dispatchEvent(
+              new TouchEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                touches: [...touches],
+              }),
+            );
+        },
+        [dx, dy],
+      );
+  }
+  await swipe(".stem", -20, 125);
+  await swipe(".options button", -120, 5);
+  await expect(page.locator(".quizMeta")).toContainText("1 / 12");
+  await swipe(".stem", -115, 3);
+  await expect(page.locator(".quizMeta")).toContainText("2 / 12");
+  await page.evaluate(() => {
+    const device = Reflect.get(window, "device");
+    device.granted = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    const now = Date.now;
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Date.now = () => now() + 301000;
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: false,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Date.now = now;
+  });
+  await expect(page.getByRole("heading", { name: "解锁 DPFE" })).toBeVisible();
+  await expect(page.locator(".quizMeta")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("未能验证");
+  await page.evaluate(() => {
+    Reflect.get(window, "device").granted = true;
+  });
+  await page.getByText("使用面容或指纹").click();
+  await expect(page.locator(".quizMeta")).toContainText("2 / 12");
 });

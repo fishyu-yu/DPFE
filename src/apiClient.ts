@@ -244,6 +244,31 @@ function tokenAction(action: string, session: Tokens) {
   );
 }
 
+export async function verifyPassword(name: string, password: string) {
+  if (!native || !tokens || !navigator.onLine)
+    throw Error("密码验证需要联网，请连接网络后重试");
+  const current = tokens;
+  await ensureCompatible();
+  const response = await send(
+    "auth/token/login",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, password }),
+      signal: AbortSignal.timeout(10000),
+    },
+    null,
+  );
+  if (!response.ok) throw Error("请核对当前账号和密码后重试");
+  const verified: Tokens = await response.json();
+  if (verified.user !== current.user || tokens !== current) {
+    await tokenAction("logout", verified).catch(() => {});
+    throw Error("请使用原账号解锁");
+  }
+  await remember(verified);
+  await tokenAction("logout", current).catch(() => {});
+}
+
 async function expire(session: Tokens) {
   if (tokens !== session) return;
   await clearSession();

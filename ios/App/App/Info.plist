@@ -4,6 +4,8 @@
 <dict>
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>开启生物识别解锁后，验证你的身份以保护本机学习记录与题包。</string>
 	<key>NSCameraUsageDescription</key>
 	<string>拍摄题目照片，在你确认后交给 AI 识别。</string>
 	<key>NSPhotoLibraryUsageDescription</key>

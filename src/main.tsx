@@ -1,10 +1,19 @@
+import { usePullToRefresh } from "./platform/gestures";
+import { gateEnabled, watchIdle } from "./platform/biometrics";
 import { version as appVersion } from "../package.json";
 import { native } from "./platform/storage";
 import { installExternalLinks } from "./platform/externalLinks";
 import { onBackButton, exitApp } from "./platform/backButton";
 import { PrivacyPolicy } from "./AccountPrivacy";
 import { statusBar, hideSplash } from "./platform/statusBar";
-import { initClient, capabilities, needsUpgrade, outdated } from "./apiClient";
+import {
+  initClient,
+  capabilities,
+  needsUpgrade,
+  outdated,
+  offlineUser,
+  currentServer,
+} from "./apiClient";
 import { ServerSettings } from "./ServerSettings";
 import { installKeyboard } from "./platform/keyboard";
 import { createRoot } from "react-dom/client";
@@ -47,6 +56,7 @@ import {
   SidebarGroupLabel,
   SidebarContent,
 } from "./components/ui/sidebar";
+const Unlock = lazy(() => import("./unlock"));
 const NativeRuntime = lazy(() =>
   import("./deviceSettings").then((m) => ({ default: m.NativeRuntime })),
 );
@@ -168,12 +178,15 @@ function App() {
     ),
     [fold, F] = useState(false),
     [err, E] = useState(""),
-    [dismissed, dismiss] = useState(false);
+    [dismissed, dismiss] = useState(false),
+    [gate, setGate] = useState(false),
+    [locked, setLocked] = useState(false);
   const [, page = "home", id] = hash.split("/"),
     quiz = page === "quiz",
     title = titles[page] || "首页";
   const lastBack = useRef(0);
   const handleBack = useEffectEvent((canGoBack: boolean) => {
+    if (locked) return;
     const close = document.querySelector<HTMLElement>(
       '[data-state="open"] [data-slot="dialog-close"], .sheetShade',
     );
@@ -221,7 +234,21 @@ function App() {
   }, [title, h?.site]);
   useEffect(() => {
     void initClient()
-      .then(() => refresh())
+      .then(async () => {
+        const user = offlineUser();
+        if (
+          native &&
+          user &&
+          (await gateEnabled(JSON.stringify([currentServer(), user])).catch(
+            () => true,
+          ))
+        ) {
+          setGate(true);
+          setLocked(true);
+          return;
+        }
+        await refresh();
+      })
       .catch((e) => E(e.message));
     function hashchange() {
       lastBack.current = 0;
@@ -243,6 +270,39 @@ function App() {
       window.removeEventListener("keydown", keyboard);
     };
   }, []);
+  useEffect(() => {
+    const changed = (e: Event) => setGate(Boolean((e as CustomEvent).detail));
+    window.addEventListener("dpfe-gate", changed);
+    return () => window.removeEventListener("dpfe-gate", changed);
+  }, []);
+  useEffect(() => {
+    if (native && gate)
+      return watchIdle(() => {
+        S(false);
+        setLocked(true);
+      });
+  }, [gate]);
+  usePullToRefresh(
+    !!h && !locked && !h.login && !h.reset && !search,
+    page,
+    async () => {
+      try {
+        await refresh();
+        notify("已刷新");
+      } catch {
+        notify("暂时无法刷新，已保留本机内容");
+      }
+    },
+  );
+  if (locked)
+    return (
+      <Unlock
+        onSuccess={() => {
+          setLocked(false);
+          if (!h) void refresh().catch((e) => E(e.message));
+        }}
+      />
+    );
   if (page === "privacy") return <PrivacyPolicy />;
   if (!h)
     return err ? (
@@ -518,7 +578,10 @@ function App() {
             </div>
           </header>
         )}
-        <main className={page === "tutor" ? "tutorPage" : ""}>
+        <main
+          className={page === "tutor" ? "tutorPage" : ""}
+          data-native-nav={native && !quiz ? page : undefined}
+        >
           <LoadingRegion key={hash}>{content()}</LoadingRegion>
         </main>
         {!quiz && (

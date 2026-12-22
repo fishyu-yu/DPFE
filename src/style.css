@@ -2336,3 +2336,28 @@ main > .loadingRegion {
 .packRow button:disabled {
   color: var(--sub);
 }
+
+.appPrivate body {
+  visibility: hidden;
+}
+main[data-pull]::before {
+  content: attr(data-pull);
+  position: absolute;
+  inset: -34px 0 auto;
+  text-align: center;
+  color: var(--teal);
+  font-size: 13px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  main[data-native-nav] > .loadingRegion > .regionContent {
+    transition:
+      opacity 180ms var(--ease-out),
+      translate 180ms var(--ease-out);
+  }
+  @starting-style {
+    main[data-native-nav] > .loadingRegion > .regionContent {
+      translate: 0 6px;
+      opacity: 0;
+    }
+  }
+}
