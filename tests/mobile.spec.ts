@@ -143,7 +143,15 @@ test("privacy and account deletion require the current password", async ({
   expect((await login(password)).ok()).toBeTruthy();
   await page.goto("/#/settings");
   await page.getByRole("link", { name: "隐私政策" }).click();
-  await expect(page.getByText(/待法务确认/)).toBeVisible();
+  await expect(page.getByText("support@f1shyu.com")).toHaveAttribute(
+    "href",
+    "mailto:support@f1shyu.com",
+  );
+  await expect(page.getByText("abuse@f1shyu.com")).toBeVisible();
+  await expect(page.getByText(/Connect_DPFE/)).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "隐私政策网页版" }),
+  ).toHaveAttribute("href", "https://agreement.f1shyu.com/");
   await page.getByRole("button", { name: "返回", exact: true }).click();
   await page.getByRole("button", { name: "删除账号" }).click();
   const dialog = page.getByRole("dialog");
