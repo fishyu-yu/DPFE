@@ -58,7 +58,7 @@ jobs:
           test "$(plutil -extract DTPlatformName raw "$app/Info.plist")" = iphoneos
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 0.1
           test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = DPFE
-          lipo -verify_arch arm64 "$app/App"
+          lipo "$app/App" -verify_arch arm64
           plutil -lint "$app/PrivacyInfo.xcprivacy"
           test -s "$app/public/index.html"
           test -s "$app/capacitor.config.json"
