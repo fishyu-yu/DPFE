@@ -17,7 +17,7 @@ import {
   type ColumnDef,
 } from "./components/ui/data-table";
 import { Button, Popup, Empty, Wait, LoadingLine, useFull } from "./common";
-import { AI_WORKERS, parseAiArray, splitForAi } from "./aiImport";
+import { ImportHistory, type ImportJob } from "./importHistory";
 import {
   api,
   useHome,
@@ -25,7 +25,6 @@ import {
   notify,
   refresh,
   start,
-  stream,
   kinds,
   solve,
   type Q,
@@ -230,6 +229,7 @@ function Workspace({
     [search, S] = useState(""),
     [page, P] = useState(0),
     [upload, U] = useState(!manage),
+    [submitted, submit] = useState<ImportJob>(),
     [aiRead, A] = useState(false),
     [err, E] = useState("");
   const cancel = useRef(false);
@@ -238,89 +238,38 @@ function Workspace({
     E(e instanceof Error ? e.message : "操作失败，请检查内容");
     notify(e);
   }
-  async function importRows(arr: unknown[]): Promise<Q[]> {
-    if (!arr.length) return [];
-    const form = new FormData();
-    form.set("file", new File([JSON.stringify(arr)], "parse.json"));
-    return api<Q[]>("import", form);
-  }
   async function read(f?: File) {
     E("");
-    B("识别中…");
+    B("正在上传，请先不要关闭页面…");
     try {
-      let rows: Q[] = [];
-      let warning = "";
-      if (aiRead) {
-        let source: { text?: string; image?: string } = { text };
-        if (f) {
-          const doc = new FormData();
-          doc.set("file", f);
-          source = await api("import?raw_text=true", doc);
-        }
-        if (source.image) {
-          const res = await stream("parse", source);
-          rows = await importRows(parseAiArray(res));
-        } else {
-          const chunks = splitForAi(source.text || "");
-          if (!chunks.length) throw Error("没有可识别的文字");
-          const done: Q[][] = [];
-          const failures: string[] = [];
-          let next = 0;
-          let finished = 0;
-          let found = 0;
-          const progress = (extra = "") =>
-            B(
-              `AI 识别中 · 已完成 ${finished}/${chunks.length} 段 · 已识别 ${found} 题${extra}`,
-            );
-          const worker = async () => {
-            while (next < chunks.length) {
-              const i = next++;
-              progress();
-              let last = 0;
-              try {
-                const res = await stream("parse", { text: chunks[i] }, (v) => {
-                  if (v.length - last < 80) return;
-                  last = v.length;
-                  progress(` · 当前段已生成 ${v.length} 字`);
-                });
-                const part = await importRows(parseAiArray(res));
-                done[i] = part;
-                found += part.length;
-              } catch (e) {
-                failures.push(
-                  `第 ${i + 1} 段：${e instanceof Error ? e.message : e}`,
-                );
-              } finally {
-                finished++;
-                if (finished < chunks.length) progress();
-              }
-            }
-          };
-          await Promise.all(
-            Array.from({ length: Math.min(AI_WORKERS, chunks.length) }, worker),
-          );
-          rows = done.flat();
-          if (!rows.length) throw Error(failures[0] || "AI 没有识别出题目");
-          if (failures.length)
-            warning = `部分内容未识别成功：${failures.join("；")}。已保留 ${rows.length} 题，可重新导入缺失部分。`;
-        }
-      } else {
-        const form = new FormData();
-        form.set("file", f || new File([text], "paste.txt"));
-        rows = await api<Q[]>("import", form);
-      }
-      if (!name) N(f?.name.replace(/\.[^.]+$/, "") || "期末复习");
-      set([...qs, ...rows]);
-      T("");
-      U(false);
-      P(Math.floor(qs.length / 20));
-      if (warning) E(warning);
-      notify(`已识别 ${rows.length} 道题，请核对答案`);
+      const form = new FormData();
+      form.set("file", f || new File([text], "paste.txt"));
+      const job = await api<ImportJob>(`imports?ai=${aiRead}`, form);
+      submit(job);
+      if (!f) T("");
+      notify("上传完成，可稍后在导入记录中查看结果");
     } catch (e) {
       fail(e);
     } finally {
       B("");
     }
+  }
+  function append(job: ImportJob, rows: Q[]) {
+    if (!rows.length) throw Error("没有可预览的题目");
+    if (rows.length + qs.length > 1500)
+      throw Error("题库最多 1500 题，请分开保存");
+    N(
+      (prev) =>
+        prev ||
+        (job.filename === "paste.txt"
+          ? "期末复习"
+          : job.filename.replace(/\.[^.]+$/, "").slice(0, 64)),
+    );
+    set((prev) => [...prev, ...rows]);
+    S("");
+    P(Math.floor(qs.length / 20));
+    U(false);
+    notify(`已加入 ${rows.length} 题，请校对后保存`);
   }
   async function save() {
     E("");
@@ -454,8 +403,29 @@ function Workspace({
             onChange={(e) => N(e.target.value)}
           />
         </label>
+        <ImportHistory submitted={submitted} busy={!!busy} append={append} />
         {upload && (
           <>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={aiRead}
+                disabled={!ai.ready || (guest && ai.shared)}
+                onChange={(e) => A(e.target.checked)}
+              />{" "}
+              AI 识别
+              {guest && ai.shared
+                ? "（需个人接口）"
+                : !ai.ready
+                  ? "（需配置）"
+                  : ""}
+            </label>
+            <small>
+              上传完成后可关闭页面，回来从「导入记录」加入预览。
+              {aiRead
+                ? "文档文字或整张图片会分段发给已配置的 AI，可能产生费用。XLSX 和 JSON 只用规则识别。"
+                : "当前仅在本站识别，不发送给 AI。"}
+            </small>
             <Dropzone
               className="drop"
               maxSize={8000000}
@@ -465,11 +435,14 @@ function Workspace({
             >
               <FileUp />
               <b>点按选择文件，或拖到这里</b>
-              <small>文字 PDF、DOCX、XLSX、TXT、MD、JSON · 最大 8 MB</small>
+              <small>
+                DOC、DOCX、文字 PDF、XLSX、TXT、MD、JSON · 最大 8 MB
+              </small>
             </Dropzone>
             <label>
               或粘贴题目
               <textarea
+                disabled={!!busy}
                 rows={6}
                 value={text}
                 onChange={(e) => T(e.target.value)}
@@ -482,28 +455,12 @@ function Workspace({
               <Button disabled={!text.trim() || !!busy} onClick={() => read()}>
                 识别题目
               </Button>
-              <label className="row">
-                <input
-                  type="checkbox"
-                  checked={aiRead}
-                  disabled={!ai.ready || (guest && ai.shared)}
-                  onChange={(e) => A(e.target.checked)}
-                />{" "}
-                AI 识别
-                {guest && ai.shared
-                  ? "（需个人接口）"
-                  : !ai.ready
-                    ? "（需配置）"
-                    : ""}
-              </label>
             </div>
             <small>
-              每次最多 500 题。问答题按简答题导入；Java
-              编程题可另起两行写「标准输入：」「预期输出：」，参考代码写在「答案：」后。勾选「AI
-              识别」后长文档会自动分段处理并显示进度，材料未印出选项的选择题会按解析补全（标记为
-              AI 生成）。表格首行用「题目、A、B、答案、解析、章节」。AI
-              识别会发送文档文字或整张图片；拍照题请先勾选
-              AI，使用支持视觉的模型（JPG / PNG ≤ 3 MB）。
+              每次最多 500 题，JSON 最多 1500
+              题。表格首行用「题目、题型、A、B、答案、解析、章节」。
+              拍照题请先勾选 AI 识别并使用视觉模型（JPG / PNG ≤ 3 MB）。AI
+              补全的选项会标记为「AI 生成」，请核对后保存。
             </small>
           </>
         )}
