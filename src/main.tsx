@@ -1,3 +1,4 @@
+import { statusBar, hideSplash } from "./platform/statusBar";
 import { initClient } from "./apiClient";
 import { ServerSettings } from "./ServerSettings";
 import { installKeyboard } from "./platform/keyboard";
@@ -146,6 +147,10 @@ function App() {
   const [, page = "home", id] = hash.split("/"),
     quiz = page === "quiz",
     title = titles[page] || "首页";
+  useEffect(() => statusBar(dark), [dark]);
+  useEffect(() => {
+    hideSplash();
+  }, []);
   useEffect(() => {
     document.title =
       title + " · " + (h?.site.name || "DPPFFE") + " · Whale Network Inc.";

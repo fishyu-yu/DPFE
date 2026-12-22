@@ -20,3 +20,28 @@ test-results/
 .ruff_cache/
 
 /public/java-lab/
+
+# Native build output and local signing material
+local.properties
+key.properties
+keystore.properties
+signing.properties
+*.keystore
+*.jks
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.crt
+*.mobileprovision
+*.provisionprofile
+*.certSigningRequest
+*.apk
+*.aab
+*.ipa
+*.xcarchive/
+*.xcuserstate
+xcuserdata/
+DerivedData/

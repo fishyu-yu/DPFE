@@ -1,3 +1,4 @@
+import { exportFile } from "./platform/share";
 import { apiBase, request, usesTokens } from "./apiClient";
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
@@ -111,11 +112,12 @@ export default function Backup() {
                           `${endpoint}/${encodeURIComponent(item.id)}`,
                         );
                         if (!response.ok) throw Error("下载失败");
-                        const link = document.createElement("a");
-                        link.href = URL.createObjectURL(await response.blob());
-                        link.download = `${item.id}.dppffe`;
-                        link.click();
-                        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+                        await exportFile(
+                          new File(
+                            [await response.blob()],
+                            `${item.id}.dppffe`,
+                          ),
+                        );
                       } catch (e) {
                         notify(e);
                       }

@@ -1,3 +1,4 @@
+import { answerHaptic } from "./platform/haptics";
 import { lazy, useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -177,6 +178,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
   }
   function submit(draft: string, ok = grade(q, draft, a.output)) {
     if (exam || a.done || r.finished) return;
+    if (ok !== undefined) answerHaptic(ok);
     put(
       { done: ok !== undefined, draft, shown: true, ok },
       ok === undefined ? {} : record(s, [[id, ok]]),

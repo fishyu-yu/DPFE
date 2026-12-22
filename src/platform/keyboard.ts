@@ -1,3 +1,5 @@
+import { Keyboard } from "@capacitor/keyboard";
+import { native } from "./storage";
 let installed = false;
 
 export function installKeyboard(): void {
@@ -43,6 +45,10 @@ export function installKeyboard(): void {
 
   function schedule() {
     if (!frame) frame = requestAnimationFrame(update);
+  }
+  if (native) {
+    void Keyboard.addListener("keyboardDidShow", schedule);
+    void Keyboard.addListener("keyboardDidHide", schedule);
   }
   window.addEventListener("resize", schedule);
   viewport?.addEventListener("resize", schedule);
