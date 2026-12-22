@@ -1,3 +1,4 @@
+import { observeWidget, updateWidget } from "./platform/widget";
 import {
   askPushPermission,
   canPush,
@@ -74,6 +75,16 @@ export function NativeRuntime() {
   const [tick, bump] = useState(0);
   const { summary, exams } = summaryFor(h);
   const signature = JSON.stringify([summary, exams]);
+  useEffect(() => observeWidget(go, () => bump((n) => n + 1)), []);
+  useEffect(() => {
+    if (!prefs) return;
+    const localDay = new Date(
+      Date.now() - new Date().getTimezoneOffset() * 60000,
+    )
+      .toISOString()
+      .slice(0, 10);
+    void updateWidget({ ...summary, day: localDay }, prefs.badge !== false);
+  }, [signature, prefs?.badge, !!prefs, tick, h.pending]);
   useEffect(() => {
     const refresh = () => bump((n) => n + 1);
     document.addEventListener("visibilitychange", refresh);
@@ -257,6 +268,23 @@ export function DeviceSettings() {
           </Button>
         )}
       </div>
+      {!h.guest && (
+        <div className="listRow">
+          <div>
+            待复习角标<small>显示错题数，需系统和启动器支持</small>
+          </div>
+          <Button
+            variant="outline"
+            role="switch"
+            aria-label="待复习角标"
+            disabled={busy}
+            aria-checked={prefs.badge !== false}
+            onClick={() => update({ badge: prefs.badge === false })}
+          >
+            {prefs.badge === false ? "已关闭" : "已开启"}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

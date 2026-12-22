@@ -61,6 +61,9 @@ jobs:
           test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = DPFE
           lipo "$app/App" -verify_arch arm64
           plutil -lint "$app/PrivacyInfo.xcprivacy"
+          widget="$app/PlugIns/DPFEWidget.appex"
+          test "$(plutil -extract CFBundleIdentifier raw "$widget/Info.plist")" = com.f1shyu.dpfe.widget
+          plutil -lint "$widget/PrivacyInfo.xcprivacy"
           test -s "$app/public/index.html"
           test -s "$app/capacitor.config.json"
           mkdir "$RUNNER_TEMP/Payload"

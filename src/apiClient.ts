@@ -87,6 +87,10 @@ export async function initClient() {
   server = originFor((await storage.get(serverKey).catch(() => null)) || "");
   if (usesTokens())
     tokens = JSON.parse((await secureStorage.get(tokenKey())) || "null");
+  if (native && !tokens)
+    void import("./platform/widget")
+      .then((m) => m.updateWidget())
+      .catch(() => {});
   if (native && !tokens && !location.hash) {
     let guest = false;
     try {
@@ -190,6 +194,10 @@ async function releaseDevice(session: Tokens) {
 }
 export async function clearSession() {
   const previous = offlineUser();
+  if (native)
+    await import("./platform/widget")
+      .then((m) => m.updateWidget())
+      .catch(() => {});
   if (tokens) await releaseDevice(tokens).catch(() => {});
   if (native)
     await import("./platform/reminders")
