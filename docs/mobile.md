@@ -7,7 +7,7 @@ App 使用 Capacitor 8 加载本地 `dist/`，不把远端网页放入带原生�
 ## 连接服务器
 
 - App 默认连接 `https://exam.f1shyu.com`；浏览器默认同源，继续使用 `sid` Cookie。**站点必须先具备本版本的 Token 路由和跨域支持**。只运行旧版后端时，App 可能无法加载首页或登录，重装客户端不能解决。
-- 首次进入默认显示登录、注册，允许公开练习时可以选择「以游客身份使用」。如需连接私有站，展开登录页或连接失败页的「使用自建服务器」，也可在「我的 → 服务器地址」中输入可信的 HTTPS 根地址，例如 `https://study.example.org`，点「检查并保存」。不填 `/api` 或子路径。可先点「恢复默认地址」，再检查保存。探测 `GET /api/health` 不带授权信息，要求成功响应且 JSON 中 `ok` 为 `true`，不会跟随重定向。健康检查并不保证登录接口或模型已就绪。
+- 首次进入默认显示登录、注册，允许公开练习时可以选择「以游客身份使用」。如需连接私有站，展开登录页或连接失败页的「使用自建服务器」，也可在「我的 → 服务器地址」中输入可信的 HTTPS 根地址，例如 `https://study.example.org`，点「检查并保存」。不填 `/api` 或子路径。可先点「恢复默认地址」，再检查保存。探测 `GET /api/health` 不带授权信息，要求成功响应且 JSON 中 `ok` 为 `true`，不会跟随重定向。原生与跨站连接要求返回 `version`、`api_version >= 1` 和 `token_auth: true`。不兼容时停留在服务器选择页，不发送密码。可设 `DPFE_MIN_CLIENT_VERSION` 提示升级，允许关闭；无网络时仍可使用已缓存的练习。
 - App 不接受 HTTP，不放开 Android 明文流量或 iOS ATS。证书必须被设备信任，手机的 `localhost` 不指向开发电脑。站点反向代理需原样转发 `Host`、`Origin`、`Authorization`、`X-Study`、`X-Study-Client` 和 `OPTIONS`，支持 `GET/POST/DELETE` 与流式响应，不要额外开启带凭据的通配 CORS。后端只对不携带 Cookie 的令牌请求及健康探测提供跨站访问。
 - 站点地址保存在 Preferences（Web 为 localStorage）。原生使用 `@aparajita/capacitor-secure-storage`：支持 Capacitor 8 和 Swift Package Manager，iOS 存在仅限本设备、解锁可用的 Keychain，不同步 iCloud；Android 使用 Keystore 密钥加密。浏览器手动切到异源时仅用该标签页的 sessionStorage，不调用插件的明文 Web 存储。切换站点不迁移凭据或进度；如需撤销原站会话，切换前先退出登录。
 - `POST /api/auth/token/{login,register,demo,refresh,logout}`：登录、注册沿用原字段；刷新和退出提交 `refresh_token`。Access 有效 15 分钟，Refresh 单次轮换，最长自登录起 60 天。并发请求共享一次刷新，401 只重试一次；网络失败、超时或临时服务器异常不会清除令牌，服务器明确拒绝刷新或重试仍返回 401 时才需重新登录。修改密码、停用、变更角色或恢复备份也会撤销相关会话。

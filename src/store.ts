@@ -1,5 +1,6 @@
 import {
   bindAccount,
+  ensureCompatible,
   currentServer,
   offlineUser,
   request,
@@ -326,6 +327,7 @@ async function loadHome() {
   let next: Home;
   try {
     if (!navigator.onLine) throw new TypeError("当前离线");
+    await ensureCompatible();
     next = await api<Home>("home");
   } catch (error) {
     if (!unavailable(error)) throw error;

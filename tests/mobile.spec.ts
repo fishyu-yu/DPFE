@@ -18,7 +18,15 @@ test("server health, isolated bearer session, reload, refresh and expiry", async
     if (path === "/api/health") {
       probes++;
       expect(auth).toBeUndefined();
-      return route.fulfill({ headers, json: { ok: probes > 1 } });
+      return route.fulfill({
+        headers,
+        json: {
+          ok: probes > 1,
+          version: "0.1.1",
+          api_version: 1,
+          token_auth: true,
+        },
+      });
     }
     expect(req.headers()["x-study-client"]).toBe("token");
     if (path === "/api/auth/token/login") {
@@ -363,4 +371,46 @@ test("simulated Android bridge: launch, system bars, haptics and back actions", 
   expect(await calls()).not.toContain("App.exitApp");
   await back();
   await expect.poll(calls).toContain("App.exitApp");
+});
+
+test("old servers cannot receive credentials; minimum client version is advisory", async ({
+  page,
+  request,
+}) => {
+  const guest = await (await request.get("/api/home")).json();
+  const origin = "https://legacy.example.invalid";
+  const headers = { "Access-Control-Allow-Origin": "*" };
+  let info: Record<string, unknown> = { ok: true };
+  let otherRequests = 0;
+  await page.route(origin + "/**", async (route) => {
+    if (route.request().url() === origin + "/api/health")
+      return route.fulfill({ headers, json: info });
+    otherRequests++;
+    return route.fulfill({ headers, json: guest });
+  });
+  await page.addInitScript(
+    (site) => localStorage.setItem("dppffe-server", site),
+    origin,
+  );
+  await page.goto("/#/login");
+  await expect(
+    page.getByText("该站点版本过旧，请联系站点管理员升级"),
+  ).toBeVisible();
+  await expect(page.getByLabel("站点根地址")).toBeVisible();
+  await expect(page.locator("input[name=password]")).toHaveCount(0);
+  info = { ok: true, version: "0.1.0", api_version: 0, token_auth: true };
+  await page.reload();
+  await expect(
+    page.getByText("该站点版本过旧，请联系站点管理员升级"),
+  ).toBeVisible();
+  info = { ...info, api_version: 1, token_auth: false };
+  await page.reload();
+  await expect(
+    page.getByText("该站点版本过旧，请联系站点管理员升级"),
+  ).toBeVisible();
+  expect(otherRequests).toBe(0);
+  info = { ...info, token_auth: true, min_client_version: "0.10.0" };
+  await page.reload();
+  await page.getByRole("button", { name: "继续使用" }).click();
+  await expect(page.locator("input[name=password]")).toBeVisible();
 });

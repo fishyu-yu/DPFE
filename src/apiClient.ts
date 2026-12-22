@@ -1,3 +1,4 @@
+import { version as clientVersion } from "../package.json";
 import { clearPractice, practiceScope } from "./offline";
 import { native, storage } from "./platform/storage";
 import { secureStorage } from "./platform/secureStorage";
@@ -97,16 +98,59 @@ export async function initClient() {
   }
 }
 
-export async function switchServer(input: string) {
-  const origin = originFor(input);
+export const outdated = "该站点版本过旧，请联系站点管理员升级";
+const minimumApi = 1;
+interface Health {
+  ok: boolean;
+  version: string;
+  api_version: number;
+  token_auth: boolean;
+  min_client_version?: string;
+  push_platforms?: string[];
+}
+let health: Health | undefined;
+export const capabilities = () => health;
+export function needsUpgrade(minimum?: string) {
+  if (!minimum || !/^\d+(?:\.\d+){0,2}$/.test(minimum)) return false;
+  const installed = clientVersion.split(".").map(Number);
+  const required = minimum.split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    const delta = (required[i] || 0) - (installed[i] || 0);
+    if (delta) return delta > 0;
+  }
+  return false;
+}
+async function checkSite(origin: string): Promise<Health> {
   const response = await fetch(apiBase(origin) + "health", {
     credentials: "omit",
     redirect: "error",
     cache: "no-store",
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
-  if (!response?.ok || (await response.json().catch(() => null))?.ok !== true)
-    throw Error("无法通过 /api/health 检查，请检查地址、证书和服务器版本");
+  const info: Health | null = response?.ok
+    ? await response.json().catch(() => null)
+    : null;
+  if (!info || info.ok !== true)
+    throw new TypeError(
+      "无法通过 /api/health 检查，请检查地址、证书和服务器版本",
+    );
+  if (
+    (native || origin !== location.origin) &&
+    (!Number.isInteger(info.api_version) ||
+      info.api_version < minimumApi ||
+      typeof info.version !== "string" ||
+      !info.version ||
+      info.token_auth !== true)
+  )
+    throw Error(outdated);
+  return info;
+}
+export async function ensureCompatible() {
+  if (usesTokens() && !health) health = await checkSite(server);
+}
+export async function switchServer(input: string) {
+  const origin = originFor(input);
+  await checkSite(origin);
   if (origin !== server) await clearSession();
   await storage.set(serverKey, origin === defaultServer ? "" : origin);
   history.replaceState(null, "", "/#/login");

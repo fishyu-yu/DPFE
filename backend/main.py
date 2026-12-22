@@ -431,7 +431,13 @@ def output(b, user, full=False):
 def health():
     with db() as c:
         c.execute("SELECT 1 FROM people LIMIT 1")
-    return {"ok": True}
+    return {
+        "ok": True,
+        "version": app.version,
+        "api_version": 1,
+        "token_auth": True,
+        "min_client_version": os.getenv("DPFE_MIN_CLIENT_VERSION", ""),
+    }
 
 
 @app.post("/api/demo")

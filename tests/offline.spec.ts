@@ -130,7 +130,10 @@ test("token rotation outage preserves account and cache; explicit revocation doe
       });
     }
     if (path === "/api/health")
-      return route.fulfill({ headers, json: { ok: true } });
+      return route.fulfill({
+        headers,
+        json: { ok: true, version: "0.1.1", api_version: 1, token_auth: true },
+      });
     if (path === "/api/auth/token/login")
       return route.fulfill({
         headers,

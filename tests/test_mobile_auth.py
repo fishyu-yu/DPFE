@@ -90,7 +90,10 @@ class MobileAuthTests(unittest.TestCase):
             with self.subTest(origin=origin):
                 health = client.get("/api/health", headers={"origin": origin})
                 self.assert_cors(health)
-                self.assertEqual(health.json(), {"ok": True})
+                info = health.json()
+                self.assertTrue(info["ok"] and info["token_auth"])
+                self.assertEqual(info["version"], self.site.app.version)
+                self.assertEqual(info["api_version"], 1)
                 self.assertIn(
                     "connect-src 'self' https:",
                     health.headers["content-security-policy"],

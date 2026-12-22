@@ -4,7 +4,7 @@ import { installExternalLinks } from "./platform/externalLinks";
 import { onBackButton, exitApp } from "./platform/backButton";
 import { PrivacyPolicy } from "./AccountPrivacy";
 import { statusBar, hideSplash } from "./platform/statusBar";
-import { initClient } from "./apiClient";
+import { initClient, capabilities, needsUpgrade, outdated } from "./apiClient";
 import { ServerSettings } from "./ServerSettings";
 import { installKeyboard } from "./platform/keyboard";
 import { createRoot } from "react-dom/client";
@@ -156,7 +156,8 @@ function App() {
       window.studyTheme.getSnapshot,
     ),
     [fold, F] = useState(false),
-    [err, E] = useState("");
+    [err, E] = useState(""),
+    [dismissed, dismiss] = useState(false);
   const [, page = "home", id] = hash.split("/"),
     quiz = page === "quiz",
     title = titles[page] || "首页";
@@ -235,14 +236,24 @@ function App() {
   if (!h)
     return err ? (
       <div className="login">
-        <h1>无法连接服务器</h1>
+        <h1>{err === outdated ? "选择服务器" : "无法连接服务器"}</h1>
         <p role="alert">{err}</p>
-        <ServerSettings login />
+        <ServerSettings login open={err === outdated} />
         <Button onClick={() => location.reload()}>重新连接</Button>
         <a href="#/privacy">隐私政策</a>
       </div>
     ) : (
       <Wait />
+    );
+  if (!dismissed && needsUpgrade(capabilities()?.min_client_version))
+    return (
+      <Popup title="建议升级 App" close={() => dismiss(true)}>
+        <p>
+          当前站点建议使用 v{capabilities()?.min_client_version}{" "}
+          或更新版本。你仍可使用当前版本。
+        </p>
+        <Button onClick={() => dismiss(true)}>继续使用</Button>
+      </Popup>
     );
   if (h.reset) return <ResetPassword />;
   if (
