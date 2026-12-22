@@ -301,13 +301,15 @@ docker compose start dppffe
 
 ## 移动端
 
-手机浏览器可以直接使用在线版。原生 App 支持系统分享、拍照或相册导入、答题震动和系统外观；Android 还支持硬件返回键。安装前请确认所选服务器已更新至支持移动登录的版本，旧版站点即使健康检查成功也可能无法登录。
+手机浏览器可以直接使用在线版。原生 App 支持下载题包、本机学习与考试提醒、桌面小组件、滑动切题、生物识别解锁、拍照和系统分享导入。远程通知仅针对已启用的官方站。安装前请确认站点 `/api/health` 返回 `version`、`api_version >= 1` 和 `token_auth: true`；旧版站点需先升级。
 
 DPFE 提供基于 Capacitor 8 的 Android 和 iOS 工程，复用现有 React 页面。双端应用标识均为 `com.f1shyu.dpfe`，默认服务器为 `https://exam.f1shyu.com`，可在登录、注册下方选择「以游客身份使用」，或展开「使用自建服务器」再填写 HTTPS 地址。设置页仍可切换站点。App 需要带 Token 接口的新版后端；Web 同源登录仍使用 Cookie。
 
 [iOS 云构建](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 生成面向真机的未签名 IPA，不能直接安装，也不是 TestFlight 分发版。
 
 安装依赖后运行 `npm run mobile:sync` 构建并同步双端。Windows 构建 APK、Mac 编译与 TestFlight、签名、删除账号规则以及真机验收项见[移动端指南](docs/mobile.md)。构建 App 不会部署或更新服务器。
+
+[推送配置](docs/push-server.md) · [桌面组件](docs/widgets.md) · [上架资料草案](docs/store-listing.md)
 
 ## 本地开发和 CI
 
