@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DPFE</string>
+    <string name="title_activity_main">DPFE</string>
+    <string name="package_name">dpfe.f1shyu.com</string>
+    <string name="custom_url_scheme">dpfe.f1shyu.com</string>
+</resources>

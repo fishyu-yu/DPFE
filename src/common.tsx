@@ -1,3 +1,5 @@
+import { shareText } from "./platform/share";
+import { currentServer } from "./apiClient";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogTitle } from "./components/ui/dialog";
 import { Button } from "./components/ui/button";
@@ -144,6 +146,31 @@ export function Tabs({
     </div>
   );
 }
+export function SystemShare({
+  title,
+  text,
+  label,
+}: {
+  title: string;
+  text: string;
+  label: string;
+}) {
+  return (
+    <Button
+      variant="outline"
+      onClick={() =>
+        void shareText(title, text)
+          .then((message) => {
+            if (message) notify(message);
+          })
+          .catch(notify)
+      }
+    >
+      <Share2 />
+      {label}
+    </Button>
+  );
+}
 export function Share({ c, close }: { c: Course; close: () => void }) {
   const [copied, copy] = useState(false);
   return (
@@ -164,6 +191,11 @@ export function Share({ c, close }: { c: Course; close: () => void }) {
           {copied ? "已复制" : "复制"}
         </Button>
       </div>
+      <SystemShare
+        title={c.name}
+        text={`题库「${c.name}」\n站点：${currentServer()}\n在“添加题库”中输入分享码：${c.code}`}
+        label="分享题库"
+      />
     </Popup>
   );
 }

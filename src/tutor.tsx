@@ -85,6 +85,19 @@ export function Chat({
     area = useRef<HTMLDivElement>(null);
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
+    const list = area.current;
+    if (!list) return;
+    // Follow the keyboard only if the reader was already at the latest reply.
+    let height = list.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (list.scrollHeight - list.scrollTop - height < 8)
+        list.scrollTop = list.scrollHeight;
+      height = list.clientHeight;
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
     const e = area.current;
     if (e) e.scrollTop = e.scrollHeight;
   }, [reply, busy, history.length]);
@@ -228,6 +241,8 @@ export function Chat({
           }}
         >
           <textarea
+            aria-label="输入你的问题"
+            enterKeyHint="send"
             placeholder="输入你的问题…"
             rows={2}
             maxLength={2500}

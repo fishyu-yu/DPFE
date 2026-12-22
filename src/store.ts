@@ -1,3 +1,4 @@
+import { request, siteKey } from "./apiClient";
 import { useSyncExternalStore } from "react";
 import { choiceAnswer, judgeAnswer } from "./aiImport";
 import {
@@ -189,11 +190,10 @@ export async function api<T = unknown>(
   options?: Pick<RequestInit, "keepalive" | "signal">,
 ): Promise<T> {
   const form = data instanceof FormData;
-  const r = await fetch("/api/" + url, {
+  const r = await request(url, {
     ...options,
     method: method || (data === undefined ? "GET" : "POST"),
     headers: {
-      "x-study": "1",
       ...(form ? {} : { "Content-Type": "application/json" }),
     },
     body: form ? data : JSON.stringify(data),
@@ -234,18 +234,39 @@ export function useHome() {
     () => home,
   );
 }
-const guestKey = "dppffe-guest-v1";
+const guestKey = () => siteKey("dppffe-guest-v1");
+export function discardAccountData(user: string) {
+  clearTimeout(timer);
+  dirty = false;
+  pendingRaw = undefined;
+  try {
+    localStorage.removeItem(siteKey("pending-" + user));
+    localStorage.removeItem(guestKey() + ":retry:" + user);
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(siteKey("conflict-" + user + "-")))
+        localStorage.removeItem(key);
+      if (key.startsWith(guestKey() + ":pending:" + user + ":")) {
+        const slot = localStorage.getItem(key);
+        if (slot?.startsWith(guestKey() + ":data:"))
+          localStorage.removeItem(slot);
+        localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    notify("本机存储无法访问，请手动清除本机数据");
+  }
+}
 function saveGuest(state: State) {
-  let slot = localStorage.getItem(guestKey);
+  let slot = localStorage.getItem(guestKey());
   if (!slot) {
-    slot = guestKey + ":data:" + Date.now();
-    localStorage.setItem(guestKey, slot);
+    slot = guestKey() + ":data:" + Date.now();
+    localStorage.setItem(guestKey(), slot);
   }
   localStorage.setItem(slot, JSON.stringify(state));
 }
 function readGuest(): Partial<State> {
   try {
-    const slot = localStorage.getItem(guestKey);
+    const slot = localStorage.getItem(guestKey());
     const raw = slot && localStorage.getItem(slot);
     if (!raw) return {};
     const s: State = JSON.parse(raw);
@@ -259,19 +280,19 @@ function readGuest(): Partial<State> {
 
 async function syncGuest(manual: boolean) {
   const { user } = home;
-  const prefix = guestKey + ":pending:" + user + ":";
-  const slot = localStorage.getItem(guestKey);
+  const prefix = guestKey() + ":pending:" + user + ":";
+  const slot = localStorage.getItem(guestKey());
   if (slot) {
     // Move only a pointer: copying the whole guest snapshot can exhaust storage.
     localStorage.setItem(prefix + slot, slot);
-    localStorage.removeItem(guestKey);
+    localStorage.removeItem(guestKey());
   }
   if (home.reset) return false;
   const keys = Object.keys(localStorage).filter((key) =>
     key.startsWith(prefix),
   );
   if (!keys.length) return false;
-  const retryKey = guestKey + ":retry:" + user;
+  const retryKey = guestKey() + ":retry:" + user;
   const previous = slot ? null : localStorage.getItem(retryKey);
   if (!manual && previous === "paused") return true;
 
@@ -505,7 +526,7 @@ function saveSoon() {
   timer = window.setTimeout(() => void flush(), 230);
 }
 function saveLocal() {
-  const key = "pending-" + home.user;
+  const key = siteKey("pending-" + home.user);
   const snapshot = { version, state: home.state, conflict: !!home.conflict };
   // A later edit can arrive before the reply to the previous POST. On reload
   // we need both the common base and that unconfirmed intermediate snapshot.
@@ -534,7 +555,7 @@ function saveLocal() {
 }
 function clearPending(user: string) {
   dirty = false;
-  const key = "pending-" + user;
+  const key = siteKey("pending-" + user);
   try {
     if (pendingRaw && localStorage.getItem(key) === pendingRaw)
       localStorage.removeItem(key);
@@ -681,8 +702,8 @@ export async function flushBeforeAuth() {
 }
 window.addEventListener("storage", (event) => {
   if (!home?.local) return;
-  if (event.key === guestKey && !event.newValue) location.reload();
-  else if (event.key === localStorage.getItem(guestKey) && event.newValue) {
+  if (event.key === guestKey() && !event.newValue) location.reload();
+  else if (event.key === localStorage.getItem(guestKey()) && event.newValue) {
     home.state = { ...home.state, ...readGuest() };
     emit();
   }
@@ -786,9 +807,9 @@ export async function stream(
   show?: (v: string) => void,
   signal?: AbortSignal,
 ) {
-  const r = await fetch("/api/ai/" + action, {
+  const r = await request("ai/" + action, {
     method: "POST",
-    headers: { "x-study": "1", "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });

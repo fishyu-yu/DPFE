@@ -1,4 +1,4 @@
-name: DPPFFE CI
+name: DPFE CI
 on:
   push:
   pull_request:
@@ -53,13 +53,17 @@ jobs:
           docker compose config --quiet
           docker compose up --build --wait --wait-timeout 100
           curl -fsS http://127.0.0.1:8010/api/health
+          curl -fsS -X OPTIONS http://127.0.0.1:8010/api/auth/token/login \
+            -H 'Origin: capacitor://localhost' -H 'Access-Control-Request-Method: POST' \
+            -H 'Access-Control-Request-Headers: x-study-client,x-study,content-type' \
+            -D - -o /dev/null | grep -i '^access-control-allow-origin:'
           npx playwright install --with-deps chromium
           TEST_URL=http://127.0.0.1:8010 TEST_ADMIN_PASSWORD="$ADMIN_PASSWORD" npm test
       - name: Test small-server deployment bundle
         run: |
           APP_REVISION="$GITHUB_SHA" BUILD_TARGET=prebuilt docker compose up --build --force-recreate --wait --wait-timeout 90
           curl -fsS http://127.0.0.1:8010/api/health
-          python -c 'import urllib.request; assert b"DPPFFE" in urllib.request.urlopen("http://127.0.0.1:8010/").read()'
+          python -c 'import urllib.request; assert b"DPFE" in urllib.request.urlopen("http://127.0.0.1:8010/").read()'
           python - <<'PY'
           import json, urllib.request
           with urllib.request.urlopen('http://127.0.0.1:8010/api/home') as response:
@@ -73,11 +77,11 @@ jobs:
           cp .dockerignore bundle/
           sed 's/^BUILD_TARGET=full/BUILD_TARGET=prebuilt/' .env.example > bundle/.env.example
           cp bundle/.env.example bundle/.env
-          tar czf dppffe-lite.tar.gz -C bundle .
+          tar czf dpfe-lite.tar.gz -C bundle .
       - uses: actions/upload-artifact@v4
         with:
-          name: dppffe-lite
-          path: dppffe-lite.tar.gz
+          name: dpfe-lite
+          path: dpfe-lite.tar.gz
           retention-days: 14
       - name: Export the tested amd64 image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -116,6 +120,6 @@ jobs:
           tag="update-$GITHUB_SHA"
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" dppffe-amd64.tar.gz --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --prerelease --title "DPPFFE ${GITHUB_SHA:0:8}" \
+              --target "$GITHUB_SHA" --prerelease --title "DPFE v0.1 · ${GITHUB_SHA:0:8}" \
               --notes "Linux amd64 · 管理后台一键更新镜像"
           fi

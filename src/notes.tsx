@@ -26,7 +26,12 @@ export default function Notes({
           })),
         }}
         editorProps={{
-          attributes: { "aria-label": "笔记正文", class: "editor" },
+          attributes: {
+            role: "textbox",
+            "aria-label": "笔记正文",
+            "aria-multiline": "true",
+            class: "editor",
+          },
         }}
         onUpdate={({ editor }) => {
           value.current = editor.getText({ blockSeparator: "\n" });

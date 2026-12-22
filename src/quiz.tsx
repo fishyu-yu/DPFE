@@ -1,3 +1,4 @@
+import { answerHaptic } from "./platform/haptics";
 import { lazy, useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -32,6 +33,7 @@ import { Chat, Rich } from "./tutor";
 import { usePracticeClock } from "./practiceClock";
 import { StudyChat } from "./studyRoom";
 import {
+  SystemShare,
   useFull,
   Wait,
   Line,
@@ -186,6 +188,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
   }
   function submit(draft: string, ok = grade(q, draft, a.output)) {
     if (exam || a.done || r.finished) return;
+    if (ok !== undefined) answerHaptic(ok);
     put(
       { done: ok !== undefined, draft, shown: true, ok },
       ok === undefined ? {} : record(s, [[id, ok]]),
@@ -337,6 +340,11 @@ function Player({ c, r }: { c: Full; r: Run }) {
           >
             再练一轮
           </Button>
+          <SystemShare
+            title={c.name}
+            label="分享成绩"
+            text={`${c.name} · ${r.mode}\n${r.end ? sum(right) + " / " + sum(r.ids) + " 分" : "正确率 " + pct(right.length, scored)}\n答对 ${right.length} 题，答错 ${wrong.length} 题，未判分 ${qs.length - scored} 题`}
+          />
           <Button variant="ghost" onClick={() => go("home")}>
             返回首页
           </Button>
@@ -474,7 +482,13 @@ function Player({ c, r }: { c: Full; r: Run }) {
         ) : (
           !back && (
             <textarea
-              className={q.kind === "编程题" ? "code" : ""}
+              className={
+                q.kind === "编程题"
+                  ? "code"
+                  : q.kind === "填空题" && !show
+                    ? "fillAnswer"
+                    : ""
+              }
               aria-label="作答"
               rows={q.kind === "填空题" ? 2 : 6}
               readOnly={!!show}

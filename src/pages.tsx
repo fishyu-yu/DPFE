@@ -1,3 +1,5 @@
+import { DeleteAccount } from "./AccountPrivacy";
+import { ServerSettings } from "./ServerSettings";
 import { useEffect, useState } from "react";
 import type { ThemeMode } from "./main";
 import { PasswordChange } from "./members";
@@ -542,6 +544,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
           )}
         </nav>
         {!guest && <PasswordChange />}
+        <ServerSettings />
         {canDemo && (
           <div className="listRow wrap">
             <small>
@@ -672,6 +675,11 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             </form>
           </section>
         )}
+        <a href="#/privacy" className="py-3">
+          隐私政策
+        </a>
+        {!guest && <DeleteAccount />}
+        <small>DPFE v0.1 · Whale Network Inc.</small>
       </div>
     </>
   );
@@ -688,7 +696,10 @@ export function ResetPassword() {
       <Button variant="outline" onClick={() => void logout()}>
         退出登录
       </Button>
-      <small>Whale Network Inc.</small>
+      <ServerSettings />
+      <small>
+        <a href="#/privacy">隐私政策</a> · DPFE v0.1
+      </small>
     </div>
   );
 }
@@ -885,7 +896,9 @@ export function Login({
           {local ? "返回公开题库" : "返回体验"}
         </Button>
       )}
-      <small>Whale Network Inc.</small>
+      <small>
+        <a href="#/privacy">隐私政策</a> · DPFE v0.1
+      </small>
     </div>
   );
 }

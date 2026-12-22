@@ -1,5 +1,3 @@
-import hashlib
-import os
 import secrets
 import sqlite3
 import time
@@ -7,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
+from . import sessions
 from .questions import uid
 
 
@@ -27,10 +26,6 @@ def initialize(c):
 
 def user_limit(c):
     return c.execute("SELECT user_limit FROM member_settings WHERE id=1").fetchone()[0]
-
-
-def _hash(value):
-    return hashlib.sha256(value.encode()).hexdigest()
 
 
 def check_registration(c):
@@ -54,7 +49,7 @@ def _begin(c, req, actor, *, require_admin=True):
         """SELECT 1 FROM people p JOIN sessions s ON s.user=p.id
            WHERE p.id=? AND s.token=? AND s.expire>? AND p.disabled=0
            AND p.password IS NOT NULL AND (?=0 OR (p.admin=1 AND p.password_reset=0))""",
-        (actor["id"], _hash(req.cookies.get("sid", "")), time.time(), require_admin),
+        (actor["id"], sessions.key(req), time.time(), require_admin),
     ).fetchone():
         raise HTTPException(403, "登录状态或权限已变更，请重新登录")
 
@@ -94,7 +89,7 @@ def _set_password(c, user, digest, *, reset):
     c.execute("DELETE FROM sessions WHERE user=?", (user,))
 
 
-def routes(db, admin, auth, digest_password):
+def routes(db, admin, auth, digest_password, room, imports):
     router = APIRouter()
 
     @router.get("/api/admin/members")
@@ -193,14 +188,54 @@ def routes(db, admin, auth, digest_password):
         with db() as c:
             _begin(c, req, u, require_admin=False)
             _set_password(c, user, digest, reset=False)
-        res.delete_cookie("sid")
-        res.set_cookie(
-            "loggedout",
-            "1",
-            httponly=True,
-            secure=os.getenv("COOKIE_SECURE") == "1",
-            samesite="lax",
-        )
+        sessions.clear_cookie(req, res)
         return True
+
+    @router.delete("/api/account")
+    def delete_account(
+        body: dict,
+        req: Request,
+        res: Response,
+        u: Annotated[sqlite3.Row, Depends(auth)],
+    ):
+        user = u["id"]
+        if not u["password"] or body.get("user") != user:
+            raise HTTPException(403, "请确认当前账号后重试")
+        if not secrets.compare_digest(
+            digest_password(_password(body), user), u["password"]
+        ):
+            raise HTTPException(400, "当前密码有误")
+        with db() as c:
+            _begin(c, req, u, require_admin=False)
+            if (
+                u["admin"]
+                and not c.execute(
+                    "SELECT 1 FROM people WHERE admin=1 AND disabled=0 AND password_reset=0 AND password IS NOT NULL AND id!=?",
+                    (user,),
+                ).fetchone()
+            ):
+                raise HTTPException(403, "请先指定另一位可用管理员，再删除账号")
+            c.execute("ATTACH DATABASE ? AS uploads", (str(imports.path()),))
+            c.execute("DELETE FROM uploads.jobs WHERE owner=?", (user,))
+            keys = [
+                r[0]
+                for r in c.execute("SELECT token FROM sessions WHERE user=?", (user,))
+            ]
+            for table in ("sessions", "joined", "practice", "usage"):
+                c.execute(f"DELETE FROM {table} WHERE user=?", (user,))
+            for table in ("registration_codes", "mail_requests"):
+                c.execute(
+                    f"DELETE FROM {table} WHERE email=? COLLATE NOCASE", (u["email"],)
+                )
+            # Neither NULL (anonymous viewer) nor 'system' (built-in sample) owns retained banks.
+            c.execute("UPDATE courses SET owner='deleted' WHERE owner=?", (user,))
+            c.execute("UPDATE audit SET actor='已注销' WHERE actor=?", (u["name"],))
+            c.execute("UPDATE audit SET target='' WHERE target=?", (user,))
+            c.execute("DELETE FROM people WHERE id=?", (user,))
+        room.forget(user, keys)
+        req.state.actor = None
+        req.state.event = "account.delete"
+        sessions.clear_cookie(req, res)
+        return {"ok": True}
 
     return router

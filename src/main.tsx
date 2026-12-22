@@ -1,5 +1,19 @@
+import { installExternalLinks } from "./platform/externalLinks";
+import { onBackButton, exitApp } from "./platform/backButton";
+import { PrivacyPolicy } from "./AccountPrivacy";
+import { statusBar, hideSplash } from "./platform/statusBar";
+import { initClient } from "./apiClient";
+import { ServerSettings } from "./ServerSettings";
+import { installKeyboard } from "./platform/keyboard";
 import { createRoot } from "react-dom/client";
-import { lazy, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  lazy,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   House,
   LibraryBig,
@@ -99,6 +113,7 @@ const mobile: Nav[] = [
 ];
 const titles: Record<string, string> = {
   ...Object.fromEntries(groups.flatMap((g) => g[1].map(([p, t]) => [p, t]))),
+  privacy: "隐私政策",
   admin: "管理后台",
   quiz: "刷题",
   setup: "题库练习",
@@ -143,16 +158,59 @@ function App() {
   const [, page = "home", id] = hash.split("/"),
     quiz = page === "quiz",
     title = titles[page] || "首页";
+  const lastBack = useRef(0);
+  const handleBack = useEffectEvent((canGoBack: boolean) => {
+    const close = document.querySelector<HTMLElement>(
+      '[data-state="open"] [data-slot="dialog-close"], .sheetShade',
+    );
+    if (close) {
+      close.click();
+      return;
+    }
+    const run = quiz && h?.state?.runs[id];
+    if (
+      run &&
+      !run.finished &&
+      !confirm(
+        run.end
+          ? "退出本次模考？计时将继续，已答进度会保留。"
+          : "退出刷题？已答进度会保留。",
+      )
+    )
+      return;
+    if (page !== "home" && canGoBack) {
+      history.back();
+      return;
+    }
+    if (page !== "home" && page !== "login" && !h?.login) {
+      go("home");
+      return;
+    }
+    const now = Date.now();
+    if (now - lastBack.current < 2000) exitApp();
+    else {
+      lastBack.current = now;
+      notify("再按一次返回键退出");
+    }
+  });
+  useEffect(() => onBackButton((canGoBack) => handleBack(canGoBack)), []);
+  useEffect(() => statusBar(dark), [dark]);
+  useEffect(() => {
+    hideSplash();
+  }, []);
   useEffect(() => {
     document.title =
-      title + " · " + (h?.site.name || "DPPFFE") + " · Whale Network Inc.";
+      title + " · " + (h?.site.name || "DPFE") + " · Whale Network Inc.";
     document
       .querySelector("link[rel=icon]")
       ?.setAttribute("href", h?.site.logo || "/icon.svg");
   }, [title, h?.site]);
   useEffect(() => {
-    void refresh().catch((e) => E(e.message));
+    void initClient()
+      .then(() => refresh())
+      .catch((e) => E(e.message));
     function hashchange() {
+      lastBack.current = 0;
       H(location.hash);
       S(false);
       Q("");
@@ -171,7 +229,19 @@ function App() {
       window.removeEventListener("keydown", keyboard);
     };
   }, []);
-  if (!h) return <Wait error={err} />;
+  if (page === "privacy") return <PrivacyPolicy />;
+  if (!h)
+    return err ? (
+      <div className="login">
+        <h1>无法连接服务器</h1>
+        <p role="alert">{err}</p>
+        <ServerSettings open />
+        <a href="#/privacy">隐私政策</a>
+        <Button onClick={() => location.reload()}>重新连接</Button>
+      </div>
+    ) : (
+      <Wait />
+    );
   if (h.reset) return <ResetPassword />;
   if (
     h.login ||
@@ -324,7 +394,7 @@ function App() {
               </div>
               <ChevronRight size={16} />
             </button>
-            <small className="legal">Whale Network Inc.</small>
+            <small className="legal">v0.1 · Whale Network Inc.</small>
           </SidebarFooter>
         </aside>
       )}
@@ -400,11 +470,11 @@ function App() {
         </main>
         {!quiz && (
           <footer className="mobileOnly">
-            {h.site.name} · Whale Network Inc.
+            {h.site.name} v0.1 · Whale Network Inc.
           </footer>
         )}
       </div>
-      {!quiz && (
+      {!quiz && page !== "exam" && (
         <nav className="bottomNav">{mobile.map((n) => link(n, true))}</nav>
       )}
       {search && (
@@ -446,6 +516,8 @@ function App() {
     </div>
   );
 }
+installKeyboard();
+installExternalLinks(notify);
 createRoot(document.getElementById("root")!).render(
   <>
     <Notice />

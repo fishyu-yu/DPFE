@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 _COLUMNS = {
+    # Backup validation compares SQLite DDL exactly, including the legacy default.
     "site_name": "TEXT NOT NULL DEFAULT 'DPPFFE'",
     "site_description": "TEXT NOT NULL DEFAULT ''",
     "announcement": "TEXT NOT NULL DEFAULT ''",
@@ -34,7 +35,10 @@ def get_public(c):
         "SELECT site_name,site_description,announcement,logo FROM settings WHERE id=1"
     ).fetchone()
     return dict(
-        name=name, description=description, announcement=announcement, logo=logo
+        name="DPFE" if name == "DPPFFE" else name,
+        description=description,
+        announcement=announcement,
+        logo=logo,
     )
 
 

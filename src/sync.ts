@@ -1,3 +1,4 @@
+import { siteKey } from "./apiClient";
 import type { Course, Run, State } from "./store";
 
 export function normalize(state: Partial<State>): State {
@@ -77,14 +78,14 @@ function parseSnapshot(raw: string): Snapshot | undefined {
 }
 
 export function archivePending(user: string, raw: string) {
-  const prefix = `conflict-${user}-`;
+  const prefix = siteKey(`conflict-${user}-`);
   let at = Date.now();
   while (localStorage.getItem(prefix + at) !== null) at++;
   localStorage.setItem(prefix + at, raw);
 }
 
 export function readPending(user: string, version: number, cloud: State) {
-  const key = "pending-" + user;
+  const key = siteKey("pending-" + user);
   const raw = localStorage.getItem(key);
   if (!raw) return;
   const saved = parseSnapshot(raw);
@@ -101,7 +102,7 @@ export function readPending(user: string, version: number, cloud: State) {
 }
 
 export function backups(user: string) {
-  const prefix = `conflict-${user}-`;
+  const prefix = siteKey(`conflict-${user}-`);
   return Object.keys(localStorage)
     .filter(
       (key) => key.startsWith(prefix) && /^\d+$/.test(key.slice(prefix.length)),

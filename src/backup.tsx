@@ -1,3 +1,5 @@
+import { exportFile } from "./platform/share";
+import { apiBase, request, usesTokens } from "./apiClient";
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { Button, Popup } from "./common";
@@ -101,7 +103,25 @@ export default function Backup() {
                 </div>
                 <Button asChild size="sm" variant="outline">
                   <a
-                    href={`/api/${endpoint}/${encodeURIComponent(item.id)}`}
+                    href={`${apiBase()}${endpoint}/${encodeURIComponent(item.id)}`}
+                    onClick={async (event) => {
+                      if (!usesTokens()) return;
+                      event.preventDefault();
+                      try {
+                        const response = await request(
+                          `${endpoint}/${encodeURIComponent(item.id)}`,
+                        );
+                        if (!response.ok) throw Error("下载失败");
+                        await exportFile(
+                          new File(
+                            [await response.blob()],
+                            `${item.id}.dppffe`,
+                          ),
+                        );
+                      } catch (e) {
+                        notify(e);
+                      }
+                    }}
                     download
                     aria-label={`下载 ${date} 的加密备份`}
                   >

@@ -70,7 +70,7 @@ class SiteSettingsTests(unittest.TestCase):
                     self.assertEqual(response.status_code, status)
 
     def test_site_and_migration(self):
-        self.assertEqual(self.client.get(ROOT + "/site").json()["name"], "DPPFFE")
+        self.assertEqual(self.client.get(ROOT + "/site").json()["name"], "DPFE")
         logo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
         site = dict(name="练习", description="复习平台", announcement="欢迎", logo=logo)
         self.assertEqual(self.client.post(ROOT + "/site", json=site).json(), site)

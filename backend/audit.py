@@ -44,6 +44,12 @@ def record(db, actor, action, target="", detail=""):
     ):
         detail = "[已隐去]"
     with db() as c:
+        if actor is not None and "id" in actor.keys() and "name" in actor.keys():
+            c.execute("BEGIN IMMEDIATE")
+            if not c.execute(
+                "SELECT 1 FROM people WHERE id=?", (actor["id"],)
+            ).fetchone():
+                name = "已注销"
         c.execute(
             "INSERT INTO audit(at,actor,action,target,detail) VALUES(?,?,?,?,?)",
             (

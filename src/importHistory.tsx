@@ -1,3 +1,4 @@
+import { exportFile } from "./platform/share";
 import { useEffect, useRef, useState } from "react";
 import { Download, Trash2 } from "lucide-react";
 import { Button, LoadingLine } from "./common";
@@ -38,11 +39,9 @@ function download({ status, report, created }: ImportJob) {
       type: "application/json",
     },
   );
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `import-report-${created}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  void exportFile(
+    new File([blob], `import-report-${created}.json`, { type: blob.type }),
+  ).catch(notify);
 }
 
 export function ImportHistory({

@@ -204,9 +204,19 @@ class Queue:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
 
-    def routes(self, auth, target_for, stream, lock):
+    def routes(self, auth, target_for, stream, lock, account_db):
         self.stream, self.lock = stream, lock
         router = APIRouter(prefix="/api/imports")
+
+        def enqueue_for_member(owner, name, target, raw):
+            # Serialize new uploads with deletion, using the same account → jobs lock order.
+            with account_db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                if not c.execute(
+                    "SELECT 1 FROM people WHERE id=? AND disabled=0", (owner,)
+                ).fetchone():
+                    raise HTTPException(401, "请重新登录")
+                return self.enqueue(owner, name, target, raw)
 
         @router.post("", status_code=202)
         async def submit(file: UploadFile, ai: bool = False, u=Depends(auth)):
@@ -216,7 +226,9 @@ class Queue:
             name = (file.filename or "upload").replace("\\", "/").split("/")[-1][-160:]
             ai = ai and not name.lower().endswith((".json", ".xlsx"))
             target = await asyncio.to_thread(target_for, u) if ai else None
-            job = await asyncio.to_thread(self.enqueue, u["id"], name, target, raw)
+            job = await asyncio.to_thread(
+                enqueue_for_member, u["id"], name, target, raw
+            )
             self.wake[ai].set()
             return job
 

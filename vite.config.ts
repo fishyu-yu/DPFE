@@ -40,7 +40,7 @@ function javaAssets() {
     .replace("fetch(p).then", 'Promise.reject(Error("Network disabled")).then');
   writeFileSync(
     `${dir}/worker-java.js`,
-    "// DPPFFE: bounded stdout/stderr and in-memory files only. See THIRD-PARTY-NOTICES.md.\n" +
+    "// DPFE: bounded stdout/stderr and in-memory files only. See THIRD-PARTY-NOTICES.md.\n" +
       worker,
   );
 }
