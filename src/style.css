@@ -1000,6 +1000,65 @@ main > .loadingRegion {
 .login .brand {
   margin-bottom: 20px;
 }
+.loginEntry {
+  margin-block: max(5dvh, calc(var(--safe-top) + 20px))
+    calc(var(--safe-bottom) + 28px);
+  gap: 14px;
+}
+.loginEntry .brand {
+  margin-bottom: 8px;
+}
+.loginEntry form {
+  gap: 16px;
+}
+.loginEntry button[data-slot="button"],
+.guestEntry,
+.loginOptions summary {
+  min-height: 44px;
+}
+.loginOptions {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.guestEntry,
+.loginOptions summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+.guestEntry {
+  color: var(--teal);
+  font-weight: 500;
+}
+.loginOptions summary {
+  color: var(--sub);
+  font-size: 14px;
+  list-style: none;
+}
+.loginOptions summary::-webkit-details-marker {
+  display: none;
+}
+.loginOptions details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.loginEntry > small {
+  text-align: center;
+}
+.serverIdentity {
+  font-size: 14px;
+  color: var(--teal);
+  overflow-wrap: anywhere;
+}
+.offlineBadge {
+  color: var(--teal);
+  background: var(--active);
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
 .drop[data-slot="button"] {
   border-style: dashed;
   min-height: 148px;
@@ -2016,7 +2075,7 @@ main > .loadingRegion {
   .results {
     margin-top: 60px;
   }
-  .login {
+  .login:not(.loginEntry) {
     margin-top: max(9dvh, var(--safe-top));
   }
 }

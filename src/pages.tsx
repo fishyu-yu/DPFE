@@ -1,3 +1,5 @@
+import { version as appVersion } from "../package.json";
+import { chooseGuest, currentServer, defaultServer } from "./apiClient";
 import { DeleteAccount } from "./AccountPrivacy";
 import { ServerSettings } from "./ServerSettings";
 import { useEffect, useState } from "react";
@@ -679,7 +681,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
           隐私政策
         </a>
         {!guest && <DeleteAccount />}
-        <small>DPFE v0.1 · Whale Network Inc.</small>
+        <small>DPFE v{appVersion} · Whale Network Inc.</small>
       </div>
     </>
   );
@@ -698,7 +700,7 @@ export function ResetPassword() {
       </Button>
       <ServerSettings />
       <small>
-        <a href="#/privacy">隐私政策</a> · DPFE v0.1
+        <a href="#/privacy">隐私政策</a> · DPFE v{appVersion}
       </small>
     </div>
   );
@@ -710,7 +712,7 @@ export function Login({
   closed?: boolean;
   guest?: boolean;
 }) {
-  const { site, local } = useHome();
+  const { site, local, offline } = useHome();
   const [reg, R] = useState(false),
     [busy, B] = useState(false),
     [error, E] = useState("");
@@ -745,7 +747,7 @@ export function Login({
     }
   }
   return (
-    <div className="login">
+    <div className="login loginEntry">
       <div className="brand">
         <img
           className={site.logo ? "customLogo" : ""}
@@ -754,7 +756,15 @@ export function Login({
         />
         <span className="truncate">{site.name}</span>
       </div>
+      {currentServer() !== defaultServer && (
+        <p className="serverIdentity">当前服务器：{currentServer()}</p>
+      )}
       {site.description && <p className="muted">{site.description}</p>}
+      {offline && (
+        <p className="muted">
+          当前离线，登录和注册需要联网。已缓存的题库仍可练习。
+        </p>
+      )}
       <h1>{reg ? "创建账号" : "登录"}</h1>
       <Form {...form}>
         <form
@@ -866,7 +876,7 @@ export function Login({
             </p>
           )}
           {local ? (
-            <small>本机游客练习将自动合并到此账号，保留较快的进度。</small>
+            <small>登录后，本机游客进度将合并到此账号。</small>
           ) : (
             guest &&
             reg && <small>注册后保留自建题库，清空体验数据和练习记录。</small>
@@ -891,13 +901,22 @@ export function Login({
           {reg ? "已有账号，登录" : "注册新账号"}
         </Button>
       )}
-      {guest && (
-        <Button variant="outline" onClick={() => go("home")}>
-          {local ? "返回公开题库" : "返回体验"}
-        </Button>
-      )}
+      <div className="loginOptions">
+        {guest && (
+          <button
+            type="button"
+            className="guestEntry"
+            disabled={busy || sending}
+            onClick={() => (local ? chooseGuest() : go("home"))}
+          >
+            <UsersRound size={17} />
+            {local ? "以游客身份使用" : "返回体验"}
+          </button>
+        )}
+        <ServerSettings login />
+      </div>
       <small>
-        <a href="#/privacy">隐私政策</a> · DPFE v0.1
+        <a href="#/privacy">隐私政策</a> · DPFE v{appVersion}
       </small>
     </div>
   );

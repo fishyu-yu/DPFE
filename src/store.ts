@@ -1,4 +1,20 @@
-import { request, siteKey } from "./apiClient";
+import {
+  bindAccount,
+  currentServer,
+  offlineUser,
+  request,
+  siteKey,
+} from "./apiClient";
+import {
+  cacheHome,
+  cachedHome,
+  cacheProgress,
+  cacheBank,
+  cachedBank,
+  dropBank,
+  clearPractice,
+  practiceScope,
+} from "./offline";
 import { useSyncExternalStore } from "react";
 import { choiceAnswer, judgeAnswer } from "./aiImport";
 import {
@@ -109,7 +125,8 @@ export interface State {
   attempts?: Record<string, [number, boolean][]>;
   extra: Record<string, Partial<Q>>;
 }
-interface Home {
+export interface Home {
+  offline?: boolean;
   reset?: boolean;
   site: {
     name: string;
@@ -199,6 +216,8 @@ export async function api<T = unknown>(
     body: form ? data : JSON.stringify(data),
   });
   const o = await r.json().catch(() => null);
+  if (r.ok && !o && !data && (url === "home" || url.includes("course/")))
+    throw new TypeError("未能读取服务器数据");
   if (!r.ok)
     throw new ApiError(
       r.status,
@@ -275,6 +294,91 @@ function readGuest(): Partial<State> {
   } catch {
     notify("无法读取本机游客记录");
     return {};
+  }
+}
+
+function unavailable(error: unknown) {
+  return (
+    error instanceof TypeError ||
+    error instanceof SyntaxError ||
+    (error instanceof DOMException &&
+      ["AbortError", "TimeoutError"].includes(error.name)) ||
+    (error instanceof ApiError &&
+      (error.status >= 500 || [408, 429].includes(error.status)))
+  );
+}
+
+const scopeFor = (user: string) => practiceScope(currentServer(), user);
+let warned = false;
+function cacheWarning() {
+  if (!warned) notify("离线缓存不可用，请检查本机存储空间");
+  warned = true;
+}
+
+function markOffline() {
+  if (!home || home.login || home.reset || home.offline) return;
+  home.offline = true;
+  emit();
+}
+
+async function loadHome() {
+  let next: Home;
+  try {
+    if (!navigator.onLine) throw new TypeError("当前离线");
+    next = await api<Home>("home");
+  } catch (error) {
+    if (!unavailable(error)) throw error;
+    if (home) {
+      markOffline();
+      throw error;
+    }
+    const user = offlineUser();
+    const snapshot = await cachedHome(scopeFor(user)).catch(() => undefined);
+    if (!snapshot || snapshot.user !== user || (!user && !snapshot.local))
+      throw Error("尚无本机缓存，请先联网打开题库。");
+    return snapshot;
+  }
+  await bindAccount(next.user || "");
+  if (next.login || next.reset) {
+    await clearPractice(scopeFor(next.user || "")).catch(cacheWarning);
+  } else {
+    await cacheHome(scopeFor(next.user), next).catch(cacheWarning);
+  }
+  return next;
+}
+
+export async function loadBank(id: string, admin: boolean) {
+  const { user, local, courses } = home;
+  const path =
+    (admin ? "admin/bank/" : local ? "public/course/" : "course/") +
+    encodeURIComponent(id);
+  if (admin) return api<Full>(path);
+  const scope = scopeFor(user);
+  const rev = courses.find((c) => c.id === id)?.rev;
+  if (home.offline && rev !== undefined && offlineUser() === user) {
+    const cached = await cachedBank(scope, id, rev).catch(() => undefined);
+    if (cached && home.user === user) return cached;
+  }
+  try {
+    if (!navigator.onLine) throw new TypeError("当前离线");
+    const bank = await api<Full>(path, undefined, undefined, syncOptions());
+    if (home.user !== user) throw Error("账号已切换");
+    if (rev === bank.rev) await cacheBank(scope, bank).catch(cacheWarning);
+    else await dropBank(scope, id).catch(cacheWarning);
+    return bank;
+  } catch (error) {
+    if (!unavailable(error)) {
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status))
+        await dropBank(scope, id).catch(cacheWarning);
+      throw error;
+    }
+    markOffline();
+    const bank =
+      rev === undefined
+        ? undefined
+        : await cachedBank(scope, id, rev).catch(() => undefined);
+    if (bank && home.user === user && offlineUser() === user) return bank;
+    throw Error("这份题库尚未缓存，请联网打开一次后再离线练习。");
   }
 }
 
@@ -390,8 +494,10 @@ async function syncGuest(manual: boolean) {
     home.state === before &&
     !dirty &&
     fresh.version >= version
-  )
-    applyCloud(fresh);
+  ) {
+    await cacheHome(scopeFor(user), fresh).catch(cacheWarning);
+    if (home.state === before && !dirty) applyCloud(fresh);
+  }
   if (!failed && !skipped && home.user === user)
     notify("游客记录已同步，已保留较快的进度");
   return failed || !!skipped;
@@ -460,9 +566,10 @@ function reconcile(
 export async function refresh(retryGuest = false) {
   await flush();
   const before = home?.state;
-  const next = await api<Home>("home");
+  const wasOffline = home?.offline;
+  const next = await loadHome();
   const initial = !home || home.user !== next.user;
-  if (initial) {
+  if (initial || next.login || next.reset) {
     applyCloud(next);
     if (next.user && !next.reset) {
       try {
@@ -485,10 +592,23 @@ export async function refresh(retryGuest = false) {
     // Course-list refreshes may race edits or an in-flight save.
     next.guestPending = home.guestPending;
     if (dirty || home.state !== before || next.version < version)
-      home = { ...home, courses: next.courses, ai: next.ai, site: next.site };
+      home = {
+        ...home,
+        courses: next.courses,
+        ai: next.ai,
+        site: next.site,
+        offline: next.offline,
+        admin: next.admin,
+      };
     else applyCloud(next);
   }
-  if (next.user && !next.guest && (initial || retryGuest)) {
+  if (
+    !next.offline &&
+    next.user &&
+    !next.reset &&
+    !next.guest &&
+    (initial || retryGuest || wasOffline)
+  ) {
     try {
       const pending = await syncGuest(retryGuest);
       if (home.user === next.user) home.guestPending = pending;
@@ -498,7 +618,7 @@ export async function refresh(retryGuest = false) {
     }
   }
   emit();
-  if (initial && dirty && !home.saveProblem) void flush(true);
+  if (!next.offline && initial && dirty && !home.saveProblem) void flush(true);
 }
 export function change(p: Partial<State>) {
   home.state = { ...home.state, ...p };
@@ -587,6 +707,8 @@ async function save(retry = true): Promise<void> {
     );
     if (home.user !== user) return;
     if (saved !== version + 1) throw Error("未收到保存确认");
+    await cacheProgress(scopeFor(user), saved, state).catch(cacheWarning);
+    if (home.user !== user) return;
     version = saved;
     base = state;
     sent = undefined;
@@ -610,6 +732,10 @@ async function save(retry = true): Promise<void> {
 export function flush(silent = false) {
   chain = chain.then(async () => {
     if (!dirty || home.conflict) return;
+    if (!navigator.onLine) {
+      markOffline();
+      return;
+    }
     const user = home.user;
     try {
       await save();
@@ -708,9 +834,27 @@ window.addEventListener("storage", (event) => {
     emit();
   }
 });
-window.addEventListener("online", () => void flush().catch(notify));
+let reconnecting = false;
+export async function reconnect() {
+  if (!navigator.onLine || reconnecting || !home) return;
+  reconnecting = true;
+  try {
+    if (home.offline) await refresh();
+    else await flush();
+  } catch {
+    // Stay on the current question if the network is up but the site isn't.
+  } finally {
+    reconnecting = false;
+  }
+}
+window.addEventListener("offline", markOffline);
+window.addEventListener("online", reconnect);
+window.setInterval(() => {
+  if (home?.offline && !document.hidden) void reconnect();
+}, 30000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) void flush().catch(notify);
+  else if (home?.offline) void reconnect();
 });
 export function stat(c: Course, s: State) {
   const list = c.index.map((i) => s.marks[i.id]).filter(Boolean);

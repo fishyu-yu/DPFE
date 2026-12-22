@@ -1,3 +1,4 @@
+import { clearPractice, practiceScope } from "./offline";
 import { native, storage } from "./platform/storage";
 import { secureStorage } from "./platform/secureStorage";
 
@@ -43,11 +44,57 @@ let tokens: Tokens | null = null;
 let refreshing: Promise<void> | undefined;
 const tokenKey = () => siteKey("session");
 
+// A cookie is HttpOnly. Bind its offline snapshot to the tab that saw the account.
+const cookieOwner = "dpfe-tab-user";
+export function offlineUser() {
+  if (usesTokens()) return tokens?.user ?? "";
+  try {
+    return sessionStorage.getItem(cookieOwner) || "";
+  } catch {
+    return "";
+  }
+}
+
+export async function bindAccount(user: string) {
+  if (usesTokens()) return;
+  const previous = offlineUser();
+  if (previous && previous !== user) await forgetAccount(previous);
+  try {
+    if (user) sessionStorage.setItem(cookieOwner, user);
+    else sessionStorage.removeItem(cookieOwner);
+  } catch {
+    /* Cache access is optional on Web. */
+  }
+}
+
+async function forgetAccount(user: string) {
+  if (user) await clearPractice(practiceScope(server, user)).catch(() => {});
+}
+
+export function chooseGuest() {
+  if (native) {
+    try {
+      localStorage.setItem(siteKey("dpfe-guest-mode"), "1");
+    } catch {
+      /* Session only. */
+    }
+  }
+  location.hash = "/home";
+}
+
 export async function initClient() {
   server = originFor((await storage.get(serverKey).catch(() => null)) || "");
   if (usesTokens())
     tokens = JSON.parse((await secureStorage.get(tokenKey())) || "null");
-  if (native && !tokens && !location.hash) location.replace("#/login");
+  if (native && !tokens && !location.hash) {
+    let guest = false;
+    try {
+      guest = localStorage.getItem(siteKey("dpfe-guest-mode")) === "1";
+    } catch {
+      /* First launch. */
+    }
+    if (!guest) location.replace("#/login");
+  }
 }
 
 export async function switchServer(input: string) {
@@ -60,7 +107,7 @@ export async function switchServer(input: string) {
   }).catch(() => null);
   if (!response?.ok || (await response.json().catch(() => null))?.ok !== true)
     throw Error("无法通过 /api/health 检查，请检查地址、证书和服务器版本");
-  if (origin !== server && usesTokens()) await clearSession();
+  if (origin !== server) await clearSession();
   await storage.set(serverKey, origin === defaultServer ? "" : origin);
   history.replaceState(null, "", "/#/login");
   location.reload();
@@ -69,13 +116,25 @@ export async function switchServer(input: string) {
 async function remember(next: Tokens) {
   if (!next.access_token || !next.refresh_token || !next.user)
     throw Error("服务器未返回有效的登录凭据");
+  if (tokens && tokens.user !== next.user) await forgetAccount(tokens.user);
   await secureStorage.set(tokenKey(), JSON.stringify(next));
   tokens = next;
 }
 
 export async function clearSession() {
+  const previous = offlineUser();
   tokens = null;
   if (usesTokens()) await secureStorage.remove(tokenKey());
+  else {
+    await bindAccount("");
+    return;
+  }
+  await forgetAccount(previous);
+  try {
+    localStorage.removeItem(siteKey("dpfe-guest-mode"));
+  } catch {
+    /* No persistent guest choice. */
+  }
 }
 
 function send(path: string, init: RequestInit, session: Tokens | null) {
@@ -113,20 +172,36 @@ async function expire(session: Tokens) {
 }
 
 async function rotate(session: Tokens) {
-  try {
-    const response = await tokenAction("refresh", session);
-    if (!response.ok) throw Error();
-    const next: Tokens = await response.json();
-    if (session.user !== next.user) throw Error();
-    if (tokens === session) await remember(next);
-  } catch {
+  const response = await tokenAction("refresh", session);
+  if (response.status === 401) {
     await expire(session);
     throw Error("会话已过期，请重新登录");
   }
+  if (!response.ok) throw new TypeError("暂时无法刷新会话，请稍后重试");
+  const next: Tokens = await response.json();
+  if (session.user !== next.user) throw Error("账号已切换，请重试");
+  if (tokens === session) await remember(next);
 }
 
 export async function request(path: string, init: RequestInit = {}) {
-  if (!usesTokens()) return send(path, init, null);
+  if (!usesTokens()) {
+    const response = await send(path, init, null);
+    if (
+      (response.ok &&
+        [
+          "auth/login",
+          "auth/register",
+          "demo",
+          "auth/logout",
+          "password",
+          "account",
+          "admin/backup/restore",
+        ].includes(path)) ||
+      response.status === 401
+    )
+      await bindAccount("");
+    return response;
+  }
   if (refreshing) await refreshing;
   if (path === "auth/logout") {
     const result = tokens
@@ -156,6 +231,7 @@ export async function request(path: string, init: RequestInit = {}) {
     if (response.status === 401) await expire(renewed);
   }
   if (response.ok && login) await remember(await response.clone().json());
-  if (response.ok && path === "password") await clearSession();
+  if (response.ok && (path === "password" || path === "admin/backup/restore"))
+    await clearSession();
   return response;
 }

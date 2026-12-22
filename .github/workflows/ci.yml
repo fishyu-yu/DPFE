@@ -10,6 +10,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     name: Types, API, browser and Docker
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -29,6 +31,8 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - id: version
+        run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -116,10 +120,11 @@ jobs:
       - name: Publish the verified main image for administrator-initiated updates
         env:
           GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.verify.outputs.version }}
         run: |
           tag="update-$GITHUB_SHA"
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" dppffe-amd64.tar.gz --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --prerelease --title "DPFE v0.1 · ${GITHUB_SHA:0:8}" \
+              --target "$GITHUB_SHA" --prerelease --title "DPFE v${APP_VERSION} · ${GITHUB_SHA:0:8}" \
               --notes "Linux amd64 · 管理后台一键更新镜像"
           fi

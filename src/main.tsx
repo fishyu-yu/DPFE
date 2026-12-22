@@ -1,3 +1,5 @@
+import { version as appVersion } from "../package.json";
+import { native } from "./platform/storage";
 import { installExternalLinks } from "./platform/externalLinks";
 import { onBackButton, exitApp } from "./platform/backButton";
 import { PrivacyPolicy } from "./AccountPrivacy";
@@ -45,7 +47,7 @@ import {
   SidebarContent,
 } from "./components/ui/sidebar";
 import { Home, Courses, PublicCourses } from "./home";
-import { useHome, notify, refresh, start, go, stat } from "./store";
+import { useHome, notify, refresh, reconnect, start, go, stat } from "./store";
 import { Button, LoadingRegion, Popup, Wait } from "./common";
 import { Avatar } from "./art";
 import { OnlineStudents } from "./studyRoom";
@@ -235,9 +237,9 @@ function App() {
       <div className="login">
         <h1>无法连接服务器</h1>
         <p role="alert">{err}</p>
-        <ServerSettings open />
-        <a href="#/privacy">隐私政策</a>
+        <ServerSettings login />
         <Button onClick={() => location.reload()}>重新连接</Button>
+        <a href="#/privacy">隐私政策</a>
       </div>
     ) : (
       <Wait />
@@ -394,7 +396,7 @@ function App() {
               </div>
               <ChevronRight size={16} />
             </button>
-            <small className="legal">v0.1 · Whale Network Inc.</small>
+            <small className="legal">v{appVersion} · Whale Network Inc.</small>
           </SidebarFooter>
         </aside>
       )}
@@ -423,7 +425,17 @@ function App() {
                 />
                 <span className="truncate">{h.site.name}</span>
               </button>
-              {!h.guest && <OnlineStudents key={h.user} />}
+              {h.offline ? (
+                <button
+                  className="offlineBadge"
+                  onClick={() => void reconnect()}
+                  title="已缓存的题库可离线使用，点按重试连接"
+                >
+                  离线
+                </button>
+              ) : (
+                !h.guest && <OnlineStudents key={h.user} />
+              )}
             </div>
             <div className="headerRight">
               <span className="row date">
@@ -470,7 +482,7 @@ function App() {
         </main>
         {!quiz && (
           <footer className="mobileOnly">
-            {h.site.name} v0.1 · Whale Network Inc.
+            {h.site.name} v{appVersion} · Whale Network Inc.
           </footer>
         )}
       </div>
@@ -515,6 +527,11 @@ function App() {
       )}
     </div>
   );
+}
+if (!native && import.meta.env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker
+    .register("/offline-worker.js")
+    .catch(() => notify("当前浏览器无法离线加载页面"));
 }
 installKeyboard();
 installExternalLinks(notify);

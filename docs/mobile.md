@@ -1,4 +1,4 @@
-# DPFE v0.1 移动端
+# DPFE v0.1.1 移动端
 
 Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`dpfe.f1shyu.com`**，显示名为 DPFE。这个标识不是服务器地址。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
 
@@ -7,10 +7,16 @@ App 使用 Capacitor 8 加载本地 `dist/`，不把远端网页放入带原生�
 ## 连接服务器
 
 - App 默认连接 `https://exam.f1shyu.com`；浏览器默认同源，继续使用 `sid` Cookie。**站点必须先具备本版本的 Token 路由和跨域支持**。只运行旧版后端时，App 可能无法加载首页或登录，重装客户端不能解决。
-- 登录页、连接失败页或「我的 → 服务器地址」中输入可信的 HTTPS 根地址，例如 `https://study.example.org`，点「检查并保存」。不填 `/api` 或子路径。可先点「恢复默认地址」，再检查保存。探测 `GET /api/health` 不带授权信息，要求成功响应且 JSON 中 `ok` 为 `true`，不会跟随重定向。健康检查并不保证登录接口或模型已就绪。
+- 首次进入默认显示登录、注册，允许公开练习时可以选择「以游客身份使用」。如需连接私有站，展开登录页或连接失败页的「使用自建服务器」，也可在「我的 → 服务器地址」中输入可信的 HTTPS 根地址，例如 `https://study.example.org`，点「检查并保存」。不填 `/api` 或子路径。可先点「恢复默认地址」，再检查保存。探测 `GET /api/health` 不带授权信息，要求成功响应且 JSON 中 `ok` 为 `true`，不会跟随重定向。健康检查并不保证登录接口或模型已就绪。
 - App 不接受 HTTP，不放开 Android 明文流量或 iOS ATS。证书必须被设备信任，手机的 `localhost` 不指向开发电脑。站点反向代理需原样转发 `Host`、`Origin`、`Authorization`、`X-Study`、`X-Study-Client` 和 `OPTIONS`，支持 `GET/POST/DELETE` 与流式响应，不要额外开启带凭据的通配 CORS。后端只对不携带 Cookie 的令牌请求及健康探测提供跨站访问。
 - 站点地址保存在 Preferences（Web 为 localStorage）。原生使用 `@aparajita/capacitor-secure-storage`：支持 Capacitor 8 和 Swift Package Manager，iOS 存在仅限本设备、解锁可用的 Keychain，不同步 iCloud；Android 使用 Keystore 密钥加密。浏览器手动切到异源时仅用该标签页的 sessionStorage，不调用插件的明文 Web 存储。切换站点不迁移凭据或进度；如需撤销原站会话，切换前先退出登录。
-- `POST /api/auth/token/{login,register,demo,refresh,logout}`：登录、注册沿用原字段；刷新和退出提交 `refresh_token`。Access 有效 15 分钟，Refresh 单次轮换，最长自登录起 60 天。并发请求共享一次刷新，401 只重试一次；刷新失败清除本机令牌并回登录页。修改密码、停用、变更角色或恢复备份也会撤销相关会话。
+- `POST /api/auth/token/{login,register,demo,refresh,logout}`：登录、注册沿用原字段；刷新和退出提交 `refresh_token`。Access 有效 15 分钟，Refresh 单次轮换，最长自登录起 60 天。并发请求共享一次刷新，401 只重试一次；网络失败、超时或临时服务器异常不会清除令牌，服务器明确拒绝刷新或重试仍返回 401 时才需重新登录。修改密码、停用、变更角色或恢复备份也会撤销相关会话。
+
+## 离线练习
+
+在本版本联网打开过的题库会自动保存在 IndexedDB，不自动下载全部题库，不设时间过期。原生 App 离线重启时按服务器和安全存储中的账号恢复题库、已同步进度与本机待同步记录。点击「离线」可重试连接；联网后自动尝试同步，遇到进度冲突仍由你选择保留的版本。游客进度只保存在本机，登录后按原规则合并。
+
+Web 生产版在 HTTPS 或 localhost 通过 Service Worker 缓存静态界面，不代理 API。首次联网加载并完成静态缓存后可断网刷新原标签页；Cookie 账号只在已验证过该账号的标签页内恢复，关闭标签后需重新联网确认身份。清除应用数据、卸载、系统回收存储、主动退出账号或切换站点可能移除缓存。联网确认收回权限或题库已改版后，不再使用旧版题目。AI、导入、管理、在线时长和排行榜等仍需网络，Web 不预下载 Java 编译器。
 
 ## 通用构建
 
@@ -50,9 +56,9 @@ Debug 签名仅供测试。发布前在 Android Studio 中用 Generate Signed Bu
 
 ## iOS：GitHub Actions 云编译
 
-[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
+[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.1-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
 
-工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1，Android versionName 与 iOS Marketing Version 为 0.1，构建号为 2；npm 按语义化格式记录为 0.1.0。
+工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.1，Android、iOS 与 npm 均为 0.1.1，构建号为 3。默认每次更新只递增补丁号。
 
 ## iOS：借用 Mac 与 TestFlight
 

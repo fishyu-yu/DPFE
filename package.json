@@ -1,6 +1,6 @@
 {
   "name": "dpfe",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DPFE · 支持 Web、Android 和 iOS 的自托管期末复习平台",
   "directories": {
     "test": "tests"
@@ -50,6 +50,7 @@
     "clsx": "^2.1.1",
     "codemirror": "^6.0.2",
     "highlight.js": "^11.13.0",
+    "idb": "^8.0.4",
     "jotai": "^3.1.0",
     "katex": "^0.19.1",
     "lucide-react": "^1.94.0",

@@ -323,7 +323,11 @@ test("simulated Android bridge: launch, system bars, haptics and back actions", 
     page.evaluate(() => Reflect.get(window, "calls") as string[]);
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
-  await page.getByRole("button", { name: "返回公开题库" }).click();
+  await expect(page.getByLabel("站点根地址")).toHaveCount(0);
+  await page.getByText("使用自建服务器").click();
+  await expect(page.getByLabel("站点根地址")).toHaveValue("");
+  await page.getByText("使用自建服务器").click();
+  await page.getByRole("button", { name: "以游客身份使用" }).click();
   await page.getByRole("button", { name: "深色模式" }).click();
   await expect.poll(calls).toContain("StatusBar.setStyle:DARK");
   expect(await calls()).toEqual(

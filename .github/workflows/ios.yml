@@ -40,6 +40,7 @@ jobs:
       - name: Build web assets and sync the iOS project
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "APP_VERSION=$(node -p 'require("./package.json").version')" >> "$GITHUB_ENV"
           xcodebuild -version
           npm ci --no-audit --no-fund
           npm run build
@@ -56,7 +57,7 @@ jobs:
           app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/App.app"
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = dpfe.f1shyu.com
           test "$(plutil -extract DTPlatformName raw "$app/Info.plist")" = iphoneos
-          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 0.1
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$APP_VERSION"
           test "$(plutil -extract CFBundleDisplayName raw "$app/Info.plist")" = DPFE
           lipo "$app/App" -verify_arch arm64
           plutil -lint "$app/PrivacyInfo.xcprivacy"
@@ -64,12 +65,12 @@ jobs:
           test -s "$app/capacitor.config.json"
           mkdir "$RUNNER_TEMP/Payload"
           ditto "$app" "$RUNNER_TEMP/Payload/App.app"
-          ditto -c -k --keepParent --norsrc "$RUNNER_TEMP/Payload" DPFE-v0.1-unsigned.ipa
-          unzip -tq DPFE-v0.1-unsigned.ipa
-          shasum -a 256 DPFE-v0.1-unsigned.ipa | tee -a "$GITHUB_STEP_SUMMARY"
+          ditto -c -k --keepParent --norsrc "$RUNNER_TEMP/Payload" "DPFE-v${APP_VERSION}-unsigned.ipa"
+          unzip -tq "DPFE-v${APP_VERSION}-unsigned.ipa"
+          shasum -a 256 "DPFE-v${APP_VERSION}-unsigned.ipa" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: DPFE-v0.1-unsigned.ipa
+          path: DPFE-v${{ env.APP_VERSION }}-unsigned.ipa
           archive: false
           if-no-files-found: error
           retention-days: 3

@@ -122,6 +122,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
       guest,
       user,
       conflict,
+      offline,
       saveProblem,
       storageProblem,
     } = useHome(),
@@ -129,7 +130,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     [chat, C] = useState(false),
     [view, V] = useState(false),
     [busy, B] = useState(false);
-  usePracticeClock(guest || r.finished ? undefined : user, c.id);
+  usePracticeClock(offline || guest || r.finished ? undefined : user, c.id);
   const lookup = new Map(
     c.questions.map((q) => {
       const cached = s.extra[q.id];
@@ -272,7 +273,15 @@ function Player({ c, r }: { c: Full; r: Run }) {
     return () => window.removeEventListener("keydown", key);
   });
   useEffect(() => {
-    if (show && !q.answer && ai.ready && !busy && !r.finished && s.autoFill)
+    if (
+      !offline &&
+      show &&
+      !q.answer &&
+      ai.ready &&
+      !busy &&
+      !r.finished &&
+      s.autoFill
+    )
       void fill();
   }, [id, show]);
   async function fill() {
@@ -402,7 +411,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
                 </Button>
               )
             )}
-            {!exam && (!local || ai.ready) && (
+            {!offline && !exam && (!local || ai.ready) && (
               <Button
                 className="quizAsk"
                 variant="outline"
@@ -415,7 +424,12 @@ function Player({ c, r }: { c: Full; r: Run }) {
             )}
           </div>
         </div>
-        {(conflict || saveProblem || storageProblem) && (
+        {offline && !conflict && !storageProblem && (
+          <p className="syncAlert" role="status">
+            离线练习 · 进度保存在本机
+          </p>
+        )}
+        {(conflict || (!offline && saveProblem) || storageProblem) && (
           <button className="syncAlert" onClick={() => go("settings")}>
             {storageProblem
               ? "本机无法保存，请勿关闭页面"
@@ -607,7 +621,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
             )}
           </div>
         )}
-        {!guest && s.danmaku && !exam && !r.finished && (
+        {!offline && !guest && s.danmaku && !exam && !r.finished && (
           <StudyChat user={user} opacity={s.danmakuOpacity} />
         )}
         <div className="quizActions">
