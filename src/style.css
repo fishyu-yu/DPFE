@@ -950,6 +950,40 @@ main > .loadingRegion {
   width: 28px;
   height: 28px;
 }
+.importHistory {
+  font-size: 14px;
+  min-width: 0;
+}
+.importHistory article {
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+  margin-top: 8px;
+}
+.importHistory article strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.importHistory [role="status"]:not(.no),
+.importHistory summary {
+  color: var(--teal);
+}
+.importHistory p,
+.importHistory details,
+.importHistory details .row,
+.importHistory article > button {
+  margin-top: 8px;
+}
+.importHistory summary {
+  cursor: pointer;
+  width: fit-content;
+  padding-block: 4px;
+}
+.importWarning {
+  color: var(--red);
+  border-left: 3px solid currentColor;
+  background: color-mix(in srgb, var(--red) 6%, var(--paper));
+  padding: 8px 12px;
+}
 .bankTable {
   table-layout: fixed;
   width: 100%;

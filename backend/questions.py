@@ -1,7 +1,10 @@
 import json
 import re
 import secrets
+import subprocess
+import tempfile
 from io import BytesIO
+from pathlib import Path
 from zipfile import ZipFile
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
@@ -16,9 +19,14 @@ KINDS = [
     "论述题",
     "编程题",
     "应用题",
+    "实验操作题",
+    "案例分析题",
+    "名词解释题",
+    "材料分析题",
+    "匹配题",
 ]
 
-CHOICE_BLANK = re.compile(r"[（(]\s*[　\s]*[）)]")
+CHOICE_BLANK = re.compile(r"[（(]\s*[）)]")
 KIND_ALIASES = {
     "选择题": "单选题",
     "单项选择题": "单选题",
@@ -31,35 +39,38 @@ KIND_ALIASES = {
     "程序题": "编程题",
     "程序设计题": "编程题",
     "代码题": "编程题",
+    "实操题": "实验操作题",
+    "实验题": "实验操作题",
+    "操作题": "实验操作题",
+    "案例题": "案例分析题",
+    "材料题": "材料分析题",
+    "连线题": "匹配题",
+    "配对题": "匹配题",
+    "搭配题": "匹配题",
 }
-SECTION_KINDS = {
-    "单项选择题": "单选题",
-    "多项选择题": "多选题",
-    "不定项选择题": "多选题",
-    "选择题": "单选题",
-    "单选题": "单选题",
-    "多选题": "多选题",
-    "判断题": "判断题",
-    "填空题": "填空题",
-    "简答题": "简答题",
-    "计算题": "计算题",
-    "应用题": "应用题",
-    "论述题": "论述题",
-    "编程题": "编程题",
-    "问答题": "简答题",
-    "程序题": "编程题",
-    "程序设计题": "编程题",
-}
+SECTION_KINDS = {**{k: k for k in KINDS}, **KIND_ALIASES, "名词解释": "名词解释题"}
 KIND_WORDS = "|".join(sorted(SECTION_KINDS, key=len, reverse=True))
+KIND_LABEL = rf"(?:{KIND_WORDS}|(?![\u4e00-\u9fff]*(?:练习|复习|测试|模拟|试卷|问)题)[\u4e00-\u9fff]{{2,10}}题)"
 SECTION_HEADING = re.compile(
-    r"^\s*(?:(?:[（(]?[一二三四五六七八九十]+[）)]?|[（(]\d+[）)])\s*[．.、:：]?\s*)?"
-    r"(" + KIND_WORDS + r")\s*(?:[（(][^\n]*)?\s*[:：]?\s*$"
+    r"^\s*(?:(?:[（(]?[一二三四五六七八九十]+[）)]?|[（(]\d+[）)])\s*[．.、:：]?\s*"
+    rf"|\d+[．.、:：]\s*(?={KIND_WORDS}))?"
+    rf"({KIND_LABEL})\s*(?:[（(][^\n]*)?\s*[:：]?\s*$"
 )
 PART_HEADING = re.compile(
     r"^\s*第\s*[一二三四五六七八九十\d]+\s*部分\s*(?:[：:·\-—]?\s*[^\n]*)?$"
 )
 CHAPTER_HEADING = re.compile(r"^\s*第\s*[^\n]{1,12}章[^\n]*$")
-QUESTION_START = re.compile(r"^\s*(?:第\s*)?(\d+)\s*(?:[.、．)）]|题[：:]?)\s*")
+QUESTION_START = re.compile(
+    r"^\s*(?:[（(]讲[）)]\s*)?(?:第\s*)?(\d+)\s*(?:[.、．)）]|题[：:]?)\s*"
+)
+INLINE_KIND = re.compile(rf"^[【\[(（]({KIND_LABEL})[】\])）]\s*")
+CHOICE_ANSWER = re.compile(
+    r"[（(]\s*([A-Ha-h](?:[ \t　、,，;；]*[A-Ha-h]){0,7})\s*[）)]"
+)
+# In （ A B D） the trailing D） is not an option label.
+CHOICE_TOKEN = re.compile(CHOICE_ANSWER.pattern + r"|(?:^|\s)[A-H][.、．)）:：]\s*")
+JUDGE_ANSWER = re.compile(r"[（(]\s*(正确|错误|[对错√✓✔×✗✘ABTF])\s*[）)]", re.I)
+FILL_ANSWER = re.compile(r"[（(][ \t　]+([^\s()（）][^\n()（）]{0,199}?)[ \t　]+[）)]")
 OPTION_PREFIX = re.compile(
     r"^\s*(?:[•·▪●○\-*]\s*)?(?:[（(]\s*[A-Ha-h]\s*[）)]\s*[.．、:：]?|[A-Ha-h]\s*[.．、:：)）])\s*"
 )
@@ -134,6 +145,8 @@ class Question(BaseModel):
             if len(self.options) < 2 or not all(self.options):
                 raise ValueError("选项不足或有空选项")
             a = re.sub(r"[。．.]+$", "", self.answer.upper())
+            if marker := CHOICE_ANSWER.fullmatch(a):
+                a = marker[1]
             a = re.sub(r"[、,，;；\s]", "", a)
             if a and (
                 any(v not in "ABCDEFGH"[: len(self.options)] for v in a)
@@ -162,6 +175,8 @@ def docx_text(root):
             tag = node.tag.split("}")[-1]
             if tag == "t":
                 parts.append(node.text or "")
+            elif tag in ("drawing", "pict", "object"):
+                parts.append("[pic]")
             elif tag in ("tab", "br", "cr"):
                 parts.append("\t" if tag == "tab" else "\n")
         text = "".join(parts)
@@ -194,8 +209,51 @@ def docx_text(root):
     return "\n".join(lines)
 
 
-def extract(name, raw, layout=False):
+def doc_text(raw):
+    if len(raw) > 8_000_000:
+        raise InvalidQuestions("文件不能超过 8 MB")
+    if not raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        raise InvalidQuestions("不是可读取的 Word DOC 文件，请另存为 DOCX 后上传。")
+    with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile() as out:
+        source = Path(folder) / "source.doc"
+        source.write_bytes(raw)
+        try:
+            subprocess.run(
+                ["antiword", "-m", "UTF-8.txt", "-w", "0", str(source)],
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=subprocess.DEVNULL,
+                check=True,
+                timeout=12,
+            )
+        except FileNotFoundError as exc:
+            raise InvalidQuestions(
+                "服务器未安装 antiword，请将 DOC 另存为 DOCX 后上传。"
+            ) from exc
+        except subprocess.TimeoutExpired as exc:
+            raise InvalidQuestions("DOC 读取超时，请拆分文件或另存为 DOCX。") from exc
+        except subprocess.CalledProcessError as exc:
+            raise InvalidQuestions(
+                "DOC 读取失败，请检查文件是否损坏或加密，或另存为 DOCX。"
+            ) from exc
+        out.seek(0)
+        data = out.read(1_200_001)
+        if len(data) > 1_200_000:
+            raise InvalidQuestions("DOC 文字过长，请拆分文档后上传。")
+        text = data.decode("utf-8", errors="replace").replace("\r\n", "\n")
+        if len(text) > 300_000:
+            raise InvalidQuestions("文档文字超过 30 万字符，请按章节拆分后上传。")
+        if not text.replace("[pic]", "").strip():
+            raise InvalidQuestions("DOC 中未读到文字，请先将图片转换成文字。")
+        return text
+
+
+def extract(name, raw, layout=False, on_invalid=None, on_kind=None):
     ext = name.lower().split(".")[-1]
+    if ext == "doc":
+        if not raw.startswith(b"PK\x03\x04"):
+            return doc_text(raw)
+        ext = "docx"
     buf = BytesIO(raw)
     if ext in ["docx", "xlsx"]:
         with ZipFile(buf) as z:
@@ -203,7 +261,7 @@ def extract(name, raw, layout=False):
                 len(z.filelist) > 4000
                 or sum(f.file_size for f in z.filelist) > 28_000_000
             ):
-                raise ValueError("文档过大，请拆分后上传")
+                raise InvalidQuestions("文档过大，请拆分后上传")
             if ext == "docx":
                 from defusedxml.ElementTree import fromstring
 
@@ -216,26 +274,29 @@ def extract(name, raw, layout=False):
             rows = wb.active.iter_rows(values_only=True, max_col=22, max_row=502)
             head = [str(v).strip() for v in next(rows)]
             a = []
-            for row in rows:
+            for i, row in enumerate(rows, 1):
                 d = {k: str(v).strip() for k, v in zip(head, row) if v is not None}
                 if not d:
                     continue
                 kind = d.get("题型", "")
+                if kind and on_kind:
+                    on_kind(kind)
                 opts = [d.get(x, d.get("选项" + x, "")) for x in "ABCDEFGH"]
                 stem = d.get("题目", d.get("题干", ""))
-                if not stem:
-                    raise ValueError("首行需要「题目」列；选项列用 A、B、C、D")
-                a.append(
-                    make(
-                        stem,
-                        [v for v in opts if v],
-                        d.get("答案", ""),
-                        d.get("章节", ""),
-                        kind,
-                        d.get("解析", ""),
-                        d.get("标准输入", ""),
-                        d.get("预期输出", ""),
-                    )
+                if not stem and on_invalid is None:
+                    raise InvalidQuestions("首行需要「题目」列；选项列用 A、B、C、D")
+                append_question(
+                    a,
+                    on_invalid,
+                    i,
+                    kind,
+                    stem,
+                    [v for v in opts if v],
+                    d.get("答案", ""),
+                    d.get("章节", ""),
+                    d.get("解析", ""),
+                    d.get("标准输入", ""),
+                    d.get("预期输出", ""),
                 )
             return a
         finally:
@@ -245,16 +306,48 @@ def extract(name, raw, layout=False):
 
         doc = PdfReader(buf)
         if len(doc.pages) > 100:
-            raise ValueError("单份最多 100 页，请先拆分")
+            raise InvalidQuestions("单份最多 100 页，请先拆分")
         if layout:
             return "\n".join(
                 page.extract_text(extraction_mode="layout") or "" for page in doc.pages
             )
         return "\n".join(page.extract_text() or "" for page in doc.pages)
     if ext not in ("txt", "md", "json"):
-        raise ValueError("支持 PDF、DOCX、XLSX、TXT、MD、JSON")
+        raise InvalidQuestions("支持 PDF、DOC、DOCX、XLSX、TXT、MD、JSON")
     text = raw.decode("utf-8-sig")
     return json.loads(text) if ext == "json" else text
+
+
+def append_question(
+    result,
+    on_invalid,
+    index,
+    kind,
+    stem,
+    opts,
+    answer,
+    chapter,
+    exp,
+    stdin="",
+    expected="",
+):
+    try:
+        result.append(make(stem, opts, answer, chapter, kind, exp, stdin, expected))
+    except ValueError:
+        if on_invalid is None:
+            raise
+        normalized = normalize_kind(kind)
+        if normalized and normalized not in KINDS:
+            message = "不支持的题型"
+        elif not stem.strip():
+            message = "缺少题干"
+        elif normalized in KINDS[:2] and len(opts) < 2:
+            message = "选项不足"
+        elif normalized in KINDS[:3] or opts:
+            message = "请核对选项和答案"
+        else:
+            message = "请核对题干、题型和字段长度"
+        on_invalid(index, kind, message)
 
 
 def make(stem, opts, answer, chapter, kind, exp, stdin="", expected=""):
@@ -307,7 +400,7 @@ def split_written(body, kind, chapter):
         marker = CODE_ANSWER.search(body)
         if marker:
             return [body[: marker.start()], body[marker.end() :].strip(" \t\n：:")]
-    if kind == "简答题":
+    if kind in KINDS[4:]:
         labeled = re.split(r"(?m)^[ \t]*答[：:]", body, maxsplit=1)
         if len(labeled) == 2:
             return labeled
@@ -322,18 +415,63 @@ def split_written(body, kind, chapter):
     return [body]
 
 
-def parse(text):
-    tail = re.split(
-        r"(?m)^\s*(?:参考答案|答案汇总|答案)\s*[:：]?\s*(?=\d+\s*[.、．:：])",
-        text,
-        maxsplit=1,
+def choice_parts(body):
+    start = 0
+    for token in CHOICE_TOKEN.finditer(body):
+        if token[1] is None:
+            yield body[start : token.start()].strip()
+            start = token.end()
+    yield body[start:].strip()
+
+
+def inline_answer(stem, kind, answer):
+    if kind == "填空题":
+        blanks = [m[1].strip() for m in FILL_ANSWER.finditer(stem)]
+        if blanks:
+            return FILL_ANSWER.sub("（  ）", stem), answer or "；".join(blanks)
+    if kind in KINDS[:3]:
+        pattern = JUDGE_ANSWER if kind == "判断题" else CHOICE_ANSWER
+        # A technical abbreviation in parentheses can precede the real answer.
+        matches = list(pattern.finditer(stem))
+        if matches:
+            marker = matches[-1]
+            value = marker[1].upper()
+            compact = re.fullmatch(r"[A-H]{2,}", marker[0][1:-1].upper())
+            if not compact or (kind != "单选题" and not CHOICE_BLANK.search(stem)):
+                stem = stem[: marker.start()] + "（  ）" + stem[marker.end() :]
+                answer = answer or value
+    return stem, answer
+
+
+def answer_key(text):
+    headings = list(
+        re.finditer(
+            r"(?m)^[ \t]*(参考答案|答案汇总|答案速查|答案)\s*(?:[:：]\s*)?(?=\d+\s*[.、．:：])",
+            text,
+        )
     )
+    if not headings:
+        return text, {}
+    marker = headings[-1]
+    body, tail = text[: marker.start()], text[marker.end() :]
+    if re.search(r"(?:参考|正确)?答案\s*[:：]", tail) or any(
+        SECTION_HEADING.match(line) for line in tail.splitlines()
+    ):
+        return text, {}
     answers = {}
-    if len(tail) > 1:
-        for k, v in re.findall(
-            r"(\d+)\s*[.、．:：]\s*(.*?)(?=\s*\d+\s*[.、．:：]|\n|$)", tail[1]
-        ):
-            answers[k] = v.strip()
+    for line in tail.splitlines():
+        fields = re.split(r"(?<!\S)(\d+)\s*[.、．:：]", line)
+        for n, value in zip(fields[1::2], fields[2::2]):
+            answers[n] = value.strip()
+    # A numbered list inside a written answer is not an end-of-paper key.
+    numbers = {m[1] for line in body.splitlines() if (m := QUESTION_START.match(line))}
+    if not answers or not answers.keys() <= numbers:
+        return text, {}
+    return body, answers
+
+
+def parse(text, on_invalid=None):
+    body, answers = answer_key(text)
     chapter = ""
     kind = ""
     preamble = []
@@ -347,7 +485,7 @@ def parse(text):
             blocks.append(current)
             current = None
 
-    for raw in tail[0].strip().splitlines():
+    for raw in body.strip().splitlines():
         line = raw.rstrip()
         stripped = line.strip()
         if not stripped:
@@ -358,7 +496,7 @@ def parse(text):
         if match:
             close()
             chapter = stripped[:80]
-            kind = SECTION_KINDS[match[1]]
+            kind = normalize_kind(match[1])
             headed = True
             continue
         if PART_HEADING.match(line):
@@ -386,9 +524,16 @@ def parse(text):
                 and current["delimiter"] == "、"
                 and delimiter in ".．"
             )
-            if kind == "简答题" and (point or sublist):
+            if kind in KINDS[4:] and (
+                point or sublist or re.match(r"[_＿]{3,}", line[match.end() :])
+            ):
                 match = None
             elif kind == "编程题" and CODE_ANSWER.fullmatch(stripped):
+                match = None
+            elif current.get("next_point") == match[1] and not stripped.endswith(
+                ("?", "？", "分）", "分)")
+            ):
+                current["next_point"] = str(int(match[1]) + 1)
                 match = None
         if match:
             if not headed and not chapter and preamble:
@@ -397,6 +542,8 @@ def parse(text):
                 current
                 and not current["delimiter"]
                 and match[1] == "1"
+                and not current.get("answered")
+                and not current.get("options")
                 and not CODE_ANSWER.search("\n".join(current["lines"]))
             ):
                 current = None
@@ -409,7 +556,21 @@ def parse(text):
                 "kind": kind,
             }
             continue
-        if current is None and kind == "编程题":
+        # Word automatic numbering can disappear while the literal B–D survive.
+        if kind in KINDS[:2] and current:
+            if not OPTION_PREFIX.match(line) and re.match(
+                r"^[^\t]+\t[ \t]*B[.．、:]", line
+            ):
+                line = "A. " + line
+            if OPTION_PREFIX.match(line):
+                current["options"] = True
+            elif (
+                current.get("options")
+                and CHOICE_ANSWER.search(line)
+                and not re.match(r"^(?:(?:参考|正确)?答案|解析|详解)\s*[:：]", stripped)
+            ):
+                close()
+        if current is None and kind:
             current = {
                 "n": "1",
                 "lines": [],
@@ -418,6 +579,13 @@ def parse(text):
                 "delimiter": "",
             }
         if current is not None:
+            if re.match(r"^(?:参考|正确)?答案\s*[:：]", stripped):
+                current["answered"] = True
+                if kind in KINDS[4:]:
+                    if re.search(r"[:：]\s*1[.、．]", stripped):
+                        current["next_point"] = "2"
+                    elif stripped.endswith(("：", ":")):
+                        current["next_point"] = "1"
             current["lines"].append(line)
         else:
             preamble.append(stripped)
@@ -426,10 +594,10 @@ def parse(text):
         blocks.append({"n": "1", "lines": preamble, "chapter": chapter, "kind": kind})
 
     result = []
-    for item in blocks:
+    for i, item in enumerate(blocks, 1):
         b = "\n".join(item["lines"]).strip()
-        m = re.match(r"^[【\[(（](" + KIND_WORDS + r")[】\])）]\s*", b)
-        kind = SECTION_KINDS[m[1]] if m else item["kind"]
+        m = INLINE_KIND.match(b)
+        kind = normalize_kind(m[1]) if m else item["kind"]
         if m:
             b = b[m.end() :]
         detail = re.split(
@@ -451,12 +619,20 @@ def parse(text):
             )
             if found:
                 answer = found[1].strip()
-        chunks = (
-            [pair[0]]
-            if kind and kind not in KINDS[:2]
-            else re.split(r"(?:^|\s)[A-H][.、．)）:：]\s*", pair[0])
-        )
-        stem = chunks[0].strip()
+        if not kind or kind in KINDS[:2]:
+            stem, *opts = choice_parts(pair[0])
+        else:
+            stem, opts = pair[0].strip(), []
+        stem, answer = inline_answer(stem, kind or ("单选题" if opts else ""), answer)
+        if kind == "判断题":
+            labels = re.search(
+                r"\s+A[.、．)）:：]\s*(正确|错误|对|错)\s+B[.、．)）:：]\s*(正确|错误|对|错)\s*$",
+                stem,
+            )
+            if labels:
+                stem = stem[: labels.start()].strip()
+                if answer.upper() in ("A", "B"):
+                    answer = labels[1 if answer.upper() == "A" else 2]
         fields = {}
         if kind == "编程题":
             parts = re.split(
@@ -467,16 +643,19 @@ def parse(text):
                 fields["stdin" if label.endswith("输入") else "expected"] = (
                     value.strip()
                 )
-        result.append(
-            make(
-                stem,
-                [x.strip() for x in chunks[1:]],
-                answer,
-                item["chapter"],
-                kind,
-                explanation,
-                **fields,
-            )
+        heading = SECTION_HEADING.match(item["chapter"])
+        raw_kind = m[1] if m else heading[1] if heading else kind
+        append_question(
+            result,
+            on_invalid,
+            i,
+            raw_kind,
+            stem,
+            opts,
+            answer,
+            item["chapter"],
+            explanation,
+            **fields,
         )
     return result
 

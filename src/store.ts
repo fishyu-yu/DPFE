@@ -11,6 +11,11 @@ export const kinds = [
   "论述题",
   "编程题",
   "应用题",
+  "实验操作题",
+  "案例分析题",
+  "名词解释题",
+  "材料分析题",
+  "匹配题",
 ];
 export interface Item {
   id: string;
