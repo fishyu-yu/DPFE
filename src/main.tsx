@@ -10,6 +10,7 @@ import { installKeyboard } from "./platform/keyboard";
 import { createRoot } from "react-dom/client";
 import {
   lazy,
+  Suspense,
   useEffect,
   useEffectEvent,
   useRef,
@@ -46,6 +47,9 @@ import {
   SidebarGroupLabel,
   SidebarContent,
 } from "./components/ui/sidebar";
+const NativeRuntime = lazy(() =>
+  import("./deviceSettings").then((m) => ({ default: m.NativeRuntime })),
+);
 const homePages = () => import("./home");
 const Home = lazy(() => homePages().then((m) => ({ default: m.Home })));
 const PublicCourses = lazy(() =>
@@ -370,6 +374,11 @@ function App() {
         "shell " + (fold || quiz ? "fold " : "") + (quiz ? "practice" : "")
       }
     >
+      {native && (
+        <Suspense fallback={null}>
+          <NativeRuntime key={h.user} />
+        </Suspense>
+      )}
       {!fold && !quiz && (
         <aside className="sidebar">
           <SidebarHeader className="sideHead">

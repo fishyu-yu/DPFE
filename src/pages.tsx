@@ -1,8 +1,9 @@
+import { native } from "./platform/storage";
 import { version as appVersion } from "../package.json";
 import { chooseGuest, currentServer, defaultServer } from "./apiClient";
 import { DeleteAccount } from "./AccountPrivacy";
 import { ServerSettings } from "./ServerSettings";
-import { useEffect, useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import type { ThemeMode } from "./main";
 import { PasswordChange } from "./members";
 import { useForm } from "react-hook-form";
@@ -51,6 +52,9 @@ import { TrendBlock } from "./home";
 import { Subject } from "./art";
 import { BlockList, chatRules, defaultOpacity } from "./studyRoom";
 import { ProgressSync } from "./progressSync";
+const DeviceSettings = lazy(() =>
+  import("./deviceSettings").then((m) => ({ default: m.DeviceSettings })),
+);
 export function Setup({ id, exam = false }: { id: string; exam?: boolean }) {
   const { courses, state: s } = useHome(),
     [which, W] = useState(id || s.last || courses[0]?.id);
@@ -431,6 +435,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
           </Button>
         </div>
         {!local && <ProgressSync />}
+        {native && <DeviceSettings />}
         {local && (
           <p className="muted">
             清除浏览器数据会删除本机记录。登录或注册后，本机练习会自动合并到该账号。

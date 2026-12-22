@@ -167,6 +167,10 @@ async function remember(next: Tokens) {
 
 export async function clearSession() {
   const previous = offlineUser();
+  if (native)
+    await import("./platform/reminders")
+      .then((m) => m.replaceReminders([]))
+      .catch(() => {});
   tokens = null;
   if (usesTokens()) await secureStorage.remove(tokenKey());
   else {

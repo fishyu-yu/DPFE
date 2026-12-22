@@ -2301,3 +2301,20 @@ main > .loadingRegion {
   user-select: text;
   -webkit-user-select: text;
 }
+
+.deviceSettings {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.deviceSettings .listRow {
+  gap: 12px;
+}
+.deviceSettings small {
+  display: block;
+  line-height: 1.6;
+}
+.deviceSettings button[role="switch"][aria-checked="true"] {
+  border-color: var(--teal);
+  color: var(--teal);
+}
