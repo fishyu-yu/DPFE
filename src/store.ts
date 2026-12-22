@@ -1,6 +1,15 @@
 import { useSyncExternalStore } from "react";
 import { choiceAnswer, judgeAnswer } from "./aiImport";
-import { archivePending, normalize, readPending, rebase } from "./sync";
+import {
+  archivePending,
+  backups,
+  equal,
+  normalize,
+  readPending,
+  rebase,
+  recoverRound,
+  restorable,
+} from "./sync";
 export const kinds = [
   "单选题",
   "多选题",
@@ -115,6 +124,14 @@ interface Home {
   local?: boolean;
   guestPending?: boolean;
   saveProblem?: string;
+  pending?: boolean;
+  storageProblem?: boolean;
+  conflict?: {
+    state: State;
+    version: number;
+    ancestor?: State;
+    active?: string;
+  };
   canDemo?: boolean;
   login?: boolean;
   version: number;
@@ -200,11 +217,12 @@ let home: Home,
   version = 0,
   dirty = false,
   base: State,
+  sent: State | undefined,
   pendingRaw: string | undefined;
 const syncOptions = () => ({ signal: AbortSignal.timeout(8000) });
 const listeners = new Set<() => void>();
 function emit() {
-  home = { ...home };
+  home = { ...home, pending: dirty };
   listeners.forEach((l) => l());
 }
 export function useHome() {
@@ -346,20 +364,76 @@ async function syncGuest(manual: boolean) {
     undefined,
     syncOptions(),
   ).catch(() => null);
-  if (fresh?.user === user && home.state === before) applyCloud(fresh);
+  if (
+    fresh?.user === user &&
+    home.state === before &&
+    !dirty &&
+    fresh.version >= version
+  )
+    applyCloud(fresh);
   if (!failed && !skipped && home.user === user)
     notify("游客记录已同步，已保留较快的进度");
   return failed || !!skipped;
 }
 
 function applyCloud(next: Home) {
+  const active = activeCourse();
+  if (
+    home?.user === next.user &&
+    next.user &&
+    !next.reset &&
+    active &&
+    home.state.runs[active] &&
+    !equal(home.state.runs[active], next.state.runs?.[active])
+  ) {
+    reconcile(next, home.state, base);
+    return;
+  }
   home = next;
   version = next.version;
   dirty = false;
+  sent = undefined;
   pendingRaw = undefined;
   if (next.login || next.reset) return;
   base = normalize(next.state);
   home.state = next.local ? { ...base, ...readGuest() } : base;
+}
+
+function activeCourse() {
+  return location.hash.startsWith("#/quiz/")
+    ? location.hash.split("/")[2]
+    : undefined;
+}
+
+function reconcile(
+  next: Home,
+  local: State,
+  ancestor?: State,
+  hold = false,
+  active = activeCourse(),
+) {
+  const cloud = normalize(next.state);
+  const merged = equal(local, cloud)
+    ? cloud
+    : hold
+      ? undefined
+      : equal(ancestor, cloud)
+        ? local
+        : ancestor && rebase(ancestor, local, cloud, active);
+  base = cloud;
+  version = next.version;
+  sent = undefined;
+  home = {
+    ...next,
+    state: merged ?? local,
+    guestPending: home.guestPending,
+    conflict: merged ? undefined : { state: cloud, version, ancestor, active },
+  };
+  if (merged && equal(merged, cloud)) clearPending(home.user);
+  else {
+    dirty = true;
+    saveLocal();
+  }
 }
 
 export async function refresh(retryGuest = false) {
@@ -373,10 +447,14 @@ export async function refresh(retryGuest = false) {
       try {
         const pending = readPending(next.user, version, base);
         if (pending) {
-          home.state = pending;
-          pendingRaw =
-            localStorage.getItem("pending-" + next.user) ?? undefined;
-          dirty = true;
+          const { saved, raw } = pending;
+          pendingRaw = raw;
+          const ancestor =
+            !saved.conflict &&
+            (saved.version === version || equal(saved.sent, base))
+              ? base
+              : saved.base;
+          reconcile(next, saved.state, ancestor, saved.conflict, saved.active);
         }
       } catch {
         home.saveProblem = "无法读取本机进度，已载入云端记录";
@@ -386,7 +464,7 @@ export async function refresh(retryGuest = false) {
     // Course-list refreshes may race edits or an in-flight save.
     next.guestPending = home.guestPending;
     if (dirty || home.state !== before || next.version < version)
-      home = { ...next, state: home.state, saveProblem: home.saveProblem };
+      home = { ...home, courses: next.courses, ai: next.ai, site: next.site };
     else applyCloud(next);
   }
   if (next.user && !next.guest && (initial || retryGuest)) {
@@ -413,9 +491,10 @@ export function change(p: Partial<State>) {
     return;
   }
   dirty = true;
-  emit();
   saveLocal();
+  emit();
   clearTimeout(timer);
+  if (home.conflict) return;
   // Save a scored round before a quick restart can replace its answers.
   if (p.marks && !home.guest) void flush();
   else saveSoon();
@@ -426,12 +505,31 @@ function saveSoon() {
   timer = window.setTimeout(() => void flush(), 230);
 }
 function saveLocal() {
+  const key = "pending-" + home.user;
+  const snapshot = { version, state: home.state, conflict: !!home.conflict };
+  // A later edit can arrive before the reply to the previous POST. On reload
+  // we need both the common base and that unconfirmed intermediate snapshot.
   try {
-    pendingRaw = JSON.stringify({ version, state: home.state });
-    localStorage.setItem("pending-" + home.user, pendingRaw);
+    const old = localStorage.getItem(key);
+    if (old && old !== pendingRaw) archivePending(home.user, old);
+    let raw = JSON.stringify({
+      ...snapshot,
+      base: home.conflict ? home.conflict.ancestor : base,
+      active: home.conflict?.active,
+      sent: sent !== home.state ? sent : undefined,
+    });
+    try {
+      localStorage.setItem(key, raw);
+    } catch {
+      // Keep the user's edits even when storage cannot fit the merge metadata.
+      raw = JSON.stringify(snapshot);
+      localStorage.setItem(key, raw);
+    }
+    pendingRaw = raw;
+    home.storageProblem = false;
   } catch {
     pendingRaw = undefined;
-    notify("浏览器存储不足，请保持联网");
+    home.storageProblem = true;
   }
 }
 function clearPending(user: string) {
@@ -445,9 +543,20 @@ function clearPending(user: string) {
   }
   pendingRaw = undefined;
 }
+async function latestFor(user: string) {
+  const latest = await api<Home>("home", undefined, undefined, syncOptions());
+  if (home.user !== user || latest.user !== user || latest.reset)
+    throw new ApiError(409, "账号已变更，请重新登录");
+  if (latest.version < version)
+    throw new ApiError(409, "云端版本过旧，已暂停同步");
+  return latest;
+}
+
 async function save(retry = true): Promise<void> {
-  if (!dirty || !home?.user) return;
+  if (!dirty || !home?.user || home.conflict) return;
   const { state, user } = home;
+  const previous = sent;
+  sent = state;
   try {
     const saved = await api<number>(
       "state",
@@ -455,57 +564,113 @@ async function save(retry = true): Promise<void> {
       undefined,
       syncOptions(),
     );
+    if (home.user !== user) return;
     if (saved !== version + 1) throw Error("未收到保存确认");
     version = saved;
     base = state;
+    sent = undefined;
     if (state === home.state) clearPending(user);
     else saveLocal();
   } catch (error) {
-    if (!retry || !(error instanceof ApiError) || error.status !== 409)
-      throw error;
-    const latest = await api<Home>("home", undefined, undefined, syncOptions());
-    if (latest.user !== user || latest.reset || latest.version === version)
-      throw error;
+    if (!(error instanceof ApiError) || error.status !== 409) throw error;
+    sent = previous;
+    if (!retry) throw error;
+    const latest = await latestFor(user);
+    if (latest.version === version) throw error;
     const cloud = normalize(latest.state);
-    const merged = rebase(base, home.state, cloud);
-    if (!merged) {
-      archivePending(user, JSON.stringify({ version, state: home.state }));
-      notify("两台设备同时修改了进度，已载入云端版本，本机记录已备份");
-    }
-    base = cloud;
-    version = latest.version;
-    home = {
-      ...latest,
-      state: merged ?? cloud,
-      guestPending: home.guestPending,
-    };
-    if (!merged || JSON.stringify(merged) === JSON.stringify(cloud))
-      clearPending(user);
-    else saveLocal();
+    // A lost reply is not a concurrent edit. Replay only changes since the
+    // already committed snapshot, including edits made during the GET.
+    const confirmed = equal(cloud, previous) || equal(cloud, state);
+    reconcile(latest, home.state, confirmed ? cloud : base);
     emit();
-    if (dirty) await save(false);
+    if (dirty && !home.conflict) await save(false);
   }
 }
 export function flush(silent = false) {
   chain = chain.then(async () => {
-    if (!dirty) return;
+    if (!dirty || home.conflict) return;
+    const user = home.user;
     try {
       await save();
-      if (home.saveProblem) {
-        home.saveProblem = undefined;
-        emit();
-      }
+      if (home.user !== user || home.conflict) return;
+      home.saveProblem = undefined;
+      if (!dirty) home.storageProblem = false;
+      emit();
     } catch (error) {
-      if (home.saveProblem) return;
+      if (home.user !== user || home.saveProblem) return;
       home.saveProblem =
         error instanceof ApiError ? error.message : "暂时无法连接云端";
-      if (!silent)
-        notify(home.saveProblem + (pendingRaw ? "，进度已暂存本机" : ""));
+      if (!silent && !pendingRaw) notify("暂时无法保存，请勿关闭页面");
       emit();
     }
   });
   return chain;
 }
+function backupBeforeReplace(state: State) {
+  try {
+    archivePending(home.user, JSON.stringify({ version, state }));
+  } catch {
+    throw Error("无法创建恢复前备份，未替换进度。请检查浏览器存储空间。");
+  }
+}
+
+export async function resolveConflict(choice: "local" | "cloud") {
+  const { user, state, conflict } = home;
+  if (!conflict) throw Error("冲突已处理");
+  const latest = await latestFor(user);
+  if (home.conflict !== conflict || home.state !== state)
+    throw Error("本机记录已变化，请重新确认");
+  if (
+    latest.version !== conflict.version ||
+    !equal(normalize(latest.state), conflict.state)
+  ) {
+    reconcile(latest, state, conflict.ancestor, true, conflict.active);
+    emit();
+    throw Error("云端记录已变化，请重新比较后选择");
+  }
+  const selected =
+    conflict.ancestor &&
+    rebase(conflict.ancestor, state, conflict.state, conflict.active, choice);
+  backupBeforeReplace(choice === "cloud" ? state : conflict.state);
+  home.conflict = undefined;
+  home.state = selected ?? (choice === "local" ? state : conflict.state);
+  if (equal(home.state, base)) {
+    clearPending(user);
+    home.storageProblem = false;
+    emit();
+  } else {
+    saveLocal();
+    emit();
+    await flush();
+  }
+}
+
+export async function restoreRound(key: string, cid: string) {
+  const { user, state } = home;
+  if (!user || home.conflict) throw Error("请先处理同步冲突");
+  await flush();
+  if (dirty || home.user !== user || home.state !== state)
+    throw Error("当前记录未同步或已变化，请重新确认");
+  const backup = backups(user).find((b) => b.key === key);
+  const course = home.courses.find((c) => c.id === cid);
+  if (!backup || !course || !restorable(backup.state.runs[cid], course))
+    throw Error("备份不可用或题库已更新");
+  const run = state.runs[cid];
+  if (run?.end && !run.finished)
+    throw Error("请先完成该题库正在进行的模拟考试");
+  const latest = await latestFor(user);
+  if (
+    latest.version !== version ||
+    home.state !== state ||
+    dirty ||
+    latest.courses.find((c) => c.id === cid)?.rev !== course.rev
+  )
+    throw Error("题库或进度已更新，请刷新后重新确认");
+  backupBeforeReplace(state);
+  change(recoverRound(state, backup.state, cid));
+  await flush();
+}
+
 export async function flushBeforeAuth() {
   if (!dirty) return;
   // A slow save must not hold the session open. Pending records are account-scoped.

@@ -187,7 +187,13 @@ test("another device can save while this tab is open, without freezing subsequen
   await otherDevice({ goal: 61 });
   await goal.fill("65");
   await goal.blur();
-  await expect(page.locator(".notice")).toContainText("本机记录已备份");
+  const compare = page.getByRole("button", { name: "比较进度" });
+  await expect(compare).toBeVisible();
+  await expect(goal).toHaveValue("65");
+  expect((await home()).state.goal).toBe(61);
+  await compare.click();
+  await page.getByRole("button", { name: "使用云端" }).click();
+  await page.getByRole("button", { name: "确认使用云端记录" }).click();
   await expect(goal).toHaveValue("61");
   await goal.fill("70");
   await goal.blur();
