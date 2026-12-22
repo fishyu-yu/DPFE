@@ -364,3 +364,114 @@ test("external text is staged, then previewed and saved only after explicit conf
   await page.getByRole("button", { name: "保存题库" }).click();
   await expect(page).toHaveURL(/#\/setup\//);
 });
+
+test("widget receives only a summary; native pull, badge, deep links and disabled haptics", async ({
+  page,
+  request,
+}) => {
+  const home = await (await request.get("/api/home")).json();
+  const bank = await (await request.get("/api/public/course/math")).json();
+  const account = {
+    ...home,
+    user: "device-test",
+    local: false,
+    guest: false,
+    name: "测试用户",
+    state: {
+      goal: 12,
+      marks: {
+        [bank.questions[0].id]: { ok: false, at: 1, tries: 1, first: false },
+      },
+    },
+    version: 0,
+  };
+  await bridge(page, {
+    user: account.user,
+    access_token: "test-only",
+    refresh_token: "mock-only",
+  });
+  let reads = 0;
+  await page.route("https://exam.f1shyu.com/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/home") reads++;
+    const json =
+      path === "/api/health"
+        ? { ok: true, version: "0.1.2", api_version: 1, token_auth: true }
+        : path === "/api/home"
+          ? account
+          : path === "/api/course/math"
+            ? bank
+            : path === "/api/state"
+              ? ++account.version
+              : [];
+    return route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json,
+    });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#/courses");
+  await page.getByRole("heading", { name: "我的题库" }).waitFor();
+  const args = (method: string) =>
+    page.evaluate(
+      (m) =>
+        Reflect.get(window, "device")
+          .calls.filter((c: any) => c.method === m)
+          .at(-1)?.args,
+      method,
+    );
+  await expect.poll(() => args("setBadge")).toEqual({ count: 1 });
+  expect(Object.keys(await args("update")).sort()).toEqual([
+    "day",
+    "done",
+    "exam",
+    "goal",
+    "loggedIn",
+    "wrong",
+  ]);
+  expect(
+    await page
+      .locator("main > .loadingRegion > .regionContent")
+      .evaluate((e) => getComputedStyle(e).transitionDuration),
+  ).toBe("0s");
+  await page.locator("main h1").evaluate((el) => {
+    const touch = (y: number) =>
+      new Touch({ identifier: 1, target: el, clientX: 122, clientY: y });
+    for (const [type, touches] of [
+      ["touchstart", [touch(100)]],
+      ["touchmove", [touch(210)]],
+      ["touchend", []],
+    ] as const)
+      el.dispatchEvent(
+        new TouchEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          touches: [...touches],
+        }),
+      );
+  });
+  await expect.poll(() => reads).toBe(2);
+  await page.evaluate(() =>
+    Reflect.get(window, "device").events.appUrlOpen({
+      url: "dpfe://open/review",
+    }),
+  );
+  await expect(page).toHaveURL(/#\/review$/);
+  await page.getByRole("button", { name: "我的", exact: true }).click();
+  await page.getByRole("switch", { name: "待复习角标" }).click();
+  await expect.poll(() => args("setBadge")).toEqual({ count: 0 });
+  await page.getByRole("switch", { name: "答题震动" }).click();
+  await expect(
+    page.getByRole("switch", { name: "答题震动" }),
+  ).not.toBeChecked();
+  await page.getByRole("button", { name: "题库", exact: true }).click();
+  await page
+    .locator(".courseRow")
+    .filter({ hasText: "高等数学" })
+    .locator(".actions button")
+    .first()
+    .click();
+  await page.locator(".options button").first().click();
+  await expect(page.locator(".feedback")).toBeVisible();
+  expect(await args("impact")).toBeUndefined();
+});

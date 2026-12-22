@@ -175,3 +175,33 @@ test("old conflict backups are account scoped, previewed, and restored one cours
   await button(page, "刷题").click();
   await expect(page.locator(".quizMeta")).toContainText("10 / 12");
 });
+
+test("offline divergence requires an explicit choice before replacing a remote round", async ({
+  page,
+  context,
+}) => {
+  await start(page);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await button(page, "下一题").click();
+  await expect(page.locator(".quizMeta")).toContainText("7 / 12");
+  await page.reload();
+  await expect(page.locator(".quizMeta")).toContainText("7 / 12");
+  await saveElsewhere(page, (state) => {
+    state.runs.math.pos = 1;
+    state.notes = { "eng-2": "其他设备的新笔记" };
+  });
+  await context.setOffline(false);
+  await expect(page.locator(".syncAlert")).toContainText("同步冲突");
+  expect((await home(page)).state.runs.math.pos).toBe(1);
+  await page.locator(".syncAlert").click();
+  await button(page, "比较进度").click();
+  await expect(page.getByRole("dialog")).toContainText("第 7 / 12 题");
+  await expect(page.getByRole("dialog")).toContainText("第 2 / 12 题");
+  await button(page, "保留本机").click();
+  await button(page, "确认使用本机记录").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const result = await home(page);
+  expect(result.state.runs.math.pos).toBe(6);
+  expect(result.state.notes["eng-2"]).toBe("其他设备的新笔记");
+});
