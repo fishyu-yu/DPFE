@@ -355,6 +355,12 @@ class MobileAuthTests(unittest.TestCase):
             remove(user="other", password=data["password"]).status_code, 403
         )
         self.site.room.post(user, "private message")
+        upload = self.app.post(
+            "/api/imports",
+            headers=headers,
+            files={"file": ("mine.txt", b"private upload")},
+        )
+        self.assertEqual(upload.status_code, 202, upload.text)
         with self.site.db() as c:
             c.execute("INSERT INTO courses VALUES('mine',?,'share',0,'{}',1)", (user,))
             c.execute("INSERT INTO joined VALUES('other','mine')")
@@ -368,6 +374,10 @@ class MobileAuthTests(unittest.TestCase):
         self.assert_revoked(pair)
         self.assertEqual(self.web.get("/api/square").status_code, 401)
         self.assertFalse(self.site.room.messages)
+        with self.site.imports.db() as c:
+            self.assertFalse(
+                c.execute("SELECT 1 FROM jobs WHERE owner=?", (user,)).fetchone()
+            )
         with self.site.db() as c:
             for table in ("sessions", "joined", "practice", "usage"):
                 self.assertFalse(

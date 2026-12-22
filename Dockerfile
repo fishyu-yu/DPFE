@@ -15,7 +15,9 @@ LABEL org.opencontainers.image.title="DPPFFE" \
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DATA_DIR=/data
 WORKDIR /app
 COPY requirements.lock ./
-RUN pip install --no-cache-dir --no-compile -r requirements.lock && \
+RUN apt-get update && apt-get install -y --no-install-recommends antiword && \
+    rm -rf /var/lib/apt/lists/* && \
+    pip install --no-cache-dir --no-compile -r requirements.lock && \
     useradd -u 10001 -M -s /usr/sbin/nologin app && mkdir /data && chown app:app /data
 COPY backend/*.py ./backend/
 COPY LICENSE NOTICE.md ./

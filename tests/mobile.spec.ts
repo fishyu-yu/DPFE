@@ -177,22 +177,55 @@ test("photo goes through import and the AI preview, sharing excludes answers", a
       json: { ...home, ai: { ...home.ai, ready: true, shared: false } },
     });
   });
-  await page.route("**/api/ai/parse", async (route) => {
-    expect(route.request().postDataJSON().image).toMatch(
-      /^data:image\/png;base64,/,
-    );
-    const text = JSON.stringify([
-      {
-        kind: "单选题",
-        stem: "图片中的问题",
-        options: ["蓝", "绿"],
-        answer: "A",
-      },
-    ]);
-    await route.fulfill({
-      contentType: "text/event-stream",
-      body: "data: " + JSON.stringify({ text }) + "\n\ndata: [DONE]\n\n",
-    });
+  const job = {
+    id: "photo",
+    filename: "测试照片.png",
+    created: Date.now() / 1000,
+    status: "completed",
+    report: {
+      format: "png",
+      ai: true,
+      total: 1,
+      done: 1,
+      count: 1,
+      kinds: { 单选题: 1 },
+      detected: [],
+      warnings: [],
+      logs: [],
+    },
+  };
+  let submitted = false;
+  await page.route("**/api/imports**", async (route) => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      expect(req.url()).toMatch(/imports\?ai=true$/);
+      expect(
+        req.postDataBuffer()?.includes(Buffer.from("image/png")),
+      ).toBeTruthy();
+      submitted = true;
+      return route.fulfill({ status: 202, json: { ...job, status: "queued" } });
+    }
+    if (req.url().endsWith("/photo"))
+      return route.fulfill({
+        json: {
+          ...job,
+          questions: [
+            {
+              id: "sample",
+              kind: "单选题",
+              chapter: "综合练习",
+              level: "基础",
+              stem: "图片中的问题",
+              options: ["蓝", "绿"],
+              answer: "A",
+              explanation: "",
+              pitfall: "",
+              source: "",
+            },
+          ],
+        },
+      });
+    return route.fulfill({ json: submitted ? [job] : [] });
   });
   await page.goto("/#/import");
   await page.getByLabel(/AI 识别/).check();
@@ -209,6 +242,7 @@ test("photo goes through import and the AI preview, sharing excludes answers", a
       "base64",
     ),
   });
+  await page.getByRole("button", { name: /加入预览/ }).click();
   await expect(page.locator(".bankstem")).toContainText("图片中的问题");
   await page.getByRole("button", { name: "保存题库" }).click();
   await page.getByTitle("分享").click();

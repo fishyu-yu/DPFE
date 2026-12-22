@@ -115,7 +115,16 @@ export default function Quiz({ id }: { id: string }) {
   return <Player c={c} r={r} key={r.time} />;
 }
 function Player({ c, r }: { c: Full; r: Run }) {
-  const { state: s, ai, local, guest, user } = useHome(),
+  const {
+      state: s,
+      ai,
+      local,
+      guest,
+      user,
+      conflict,
+      saveProblem,
+      storageProblem,
+    } = useHome(),
     [panel, P] = useState(""),
     [chat, C] = useState(false),
     [view, V] = useState(false),
@@ -406,6 +415,18 @@ function Player({ c, r }: { c: Full; r: Run }) {
             )}
           </div>
         </div>
+        {(conflict || saveProblem || storageProblem) && (
+          <button className="syncAlert" onClick={() => go("settings")}>
+            {storageProblem
+              ? "本机无法保存，请勿关闭页面"
+              : conflict
+                ? "同步冲突，当前作答已留在本机"
+                : "进度暂存本机，等待同步"}
+            <span>
+              查看 <ChevronRight size={14} />
+            </span>
+          </button>
+        )}
         <div className="quizMeta">
           <small>
             {q.kind} · {q.chapter} · {q.level}

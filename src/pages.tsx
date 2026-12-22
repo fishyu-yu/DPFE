@@ -48,6 +48,7 @@ import { Button, Tabs, Empty, Line, Share, RouteButton } from "./common";
 import { TrendBlock } from "./home";
 import { Subject } from "./art";
 import { defaultOpacity } from "./studyRoom";
+import { ProgressSync } from "./progressSync";
 export function Setup({ id, exam = false }: { id: string; exam?: boolean }) {
   const { courses, state: s } = useHome(),
     [which, W] = useState(id || s.last || courses[0]?.id);
@@ -388,17 +389,7 @@ async function logout(path = "/#/login") {
   }
 }
 export function Settings({ mode }: { mode: ThemeMode }) {
-  const {
-      guest,
-      local,
-      canDemo,
-      name,
-      ai,
-      admin,
-      guestPending,
-      saveProblem,
-      state: s,
-    } = useHome(),
+  const { guest, local, canDemo, name, ai, admin, state: s } = useHome(),
     [key, K] = useState(""),
     [model, M] = useState(ai.model),
     [base, B] = useState(ai.base || "https://api.openai.com/v1"),
@@ -437,30 +428,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             {guest ? "登录 / 注册" : "退出登录"}
           </Button>
         </div>
-        {(saveProblem || guestPending) && (
-          <div className="listRow">
-            <p className="muted">
-              {saveProblem || "有游客记录尚未合并，仍保留在本机。"}
-            </p>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={async () => {
-                L(true);
-                try {
-                  if (saveProblem) await flush();
-                  else await refresh(true);
-                } catch (error) {
-                  notify(error);
-                } finally {
-                  L(false);
-                }
-              }}
-            >
-              重试同步
-            </Button>
-          </div>
-        )}
+        {!local && <ProgressSync />}
         {local && (
           <p className="muted">
             清除浏览器数据会删除本机记录。登录或注册后，本机练习会自动合并到该账号。

@@ -89,7 +89,7 @@ def _set_password(c, user, digest, *, reset):
     c.execute("DELETE FROM sessions WHERE user=?", (user,))
 
 
-def routes(db, admin, auth, digest_password, room):
+def routes(db, admin, auth, digest_password, room, imports):
     router = APIRouter()
 
     @router.get("/api/admin/members")
@@ -215,6 +215,8 @@ def routes(db, admin, auth, digest_password, room):
                 ).fetchone()
             ):
                 raise HTTPException(403, "请先指定另一位可用管理员，再删除账号")
+            c.execute("ATTACH DATABASE ? AS uploads", (str(imports.path()),))
+            c.execute("DELETE FROM uploads.jobs WHERE owner=?", (user,))
             keys = [
                 r[0]
                 for r in c.execute("SELECT token FROM sessions WHERE user=?", (user,))

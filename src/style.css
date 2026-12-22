@@ -658,6 +658,45 @@ fieldset {
 .settingsBlock {
   max-width: 740px;
 }
+.progressSync {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.progressSync .listRow {
+  padding: 0;
+  border: 0;
+}
+.progressSync > :not(:first-child) {
+  margin-top: 10px;
+}
+.progressSync .row > svg {
+  color: var(--teal);
+}
+.progressCompare {
+  display: grid;
+  gap: 6px;
+  line-height: 1.8;
+  font-size: 14px;
+}
+.progressCompare strong {
+  color: var(--teal);
+}
+.syncAlert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 42px;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--teal);
+  border-bottom: 1px solid var(--line);
+}
+.syncAlert span {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
 .settingsLinks {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -970,6 +1009,40 @@ main > .loadingRegion {
 .drop svg {
   width: 28px;
   height: 28px;
+}
+.importHistory {
+  font-size: 14px;
+  min-width: 0;
+}
+.importHistory article {
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+  margin-top: 8px;
+}
+.importHistory article strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.importHistory [role="status"]:not(.no),
+.importHistory summary {
+  color: var(--teal);
+}
+.importHistory p,
+.importHistory details,
+.importHistory details .row,
+.importHistory article > button {
+  margin-top: 8px;
+}
+.importHistory summary {
+  cursor: pointer;
+  width: fit-content;
+  padding-block: 4px;
+}
+.importWarning {
+  color: var(--red);
+  border-left: 3px solid currentColor;
+  background: color-mix(in srgb, var(--red) 6%, var(--paper));
+  padding: 8px 12px;
 }
 .bankTable {
   table-layout: fixed;
