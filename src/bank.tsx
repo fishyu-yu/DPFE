@@ -1,5 +1,12 @@
+import {
+  observeShares,
+  discardShared,
+  sharedImage,
+  type SharedItem,
+} from "./platform/inbox";
+import { currentServer } from "./apiClient";
 import { pickPhoto } from "./platform/camera";
-import { useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import {
   FileUp,
   Plus,
@@ -234,6 +241,31 @@ function Workspace({
     [aiRead, A] = useState(false),
     [err, E] = useState("");
   const cancel = useRef(false);
+  const [shared, setShared] = useState<SharedItem>();
+  useEffect(() => {
+    if (!adminMode && !c) return observeShares(setShared);
+  }, [c, adminMode]);
+  async function consumeShared(use: boolean) {
+    if (!shared) return;
+    try {
+      if (use && shared.text) {
+        T([text, shared.text].filter(Boolean).join("\n"));
+        U(true);
+      } else if (use && shared.image) {
+        if (
+          !confirm(
+            "整张图片将上传到当前站点并发给配置的 AI 服务进行识别，是否继续？",
+          )
+        )
+          return;
+        if (!(await read(sharedImage(shared), true))) return;
+      }
+      await discardShared(shared.id);
+      setShared(undefined);
+    } catch (e) {
+      fail(e);
+    }
+  }
   const missing = qs.filter((q) => !q.answer).length;
   function fail(e: unknown) {
     E(e instanceof Error ? e.message : "操作失败，请检查内容");
@@ -254,16 +286,17 @@ function Workspace({
       fail(error);
     }
   }
-  async function read(f?: File) {
+  async function read(f?: File, useAI = aiRead) {
     E("");
     B("正在上传，请先不要关闭页面…");
     try {
       const form = new FormData();
       form.set("file", f || new File([text], "paste.txt"));
-      const job = await api<ImportJob>(`imports?ai=${aiRead}`, form);
+      const job = await api<ImportJob>(`imports?ai=${useAI}`, form);
       submit(job);
       if (!f) T("");
       notify("上传完成，可稍后在导入记录中查看结果");
+      return true;
     } catch (e) {
       fail(e);
     } finally {
@@ -352,7 +385,10 @@ function Workspace({
         cell: ({ row: { original: q } }) => (
           <button className="bankstem" onClick={() => I(q)}>
             <small>
-              {q.kind} · {q.chapter} · {q.source}
+              {q.kind} · {q.chapter} ·{" "}
+              {q.source === "AI 生成" || q.ai_explanation
+                ? "AI 生成，仅供参考"
+                : q.source}
             </small>
             <b>{q.stem}</b>
             <small>答案：{q.answer || "待补充"}</small>
@@ -420,6 +456,49 @@ function Workspace({
           />
         </label>
         <ImportHistory submitted={submitted} busy={!!busy} append={append} />
+        {shared && (
+          <section
+            aria-label="分享内容预览"
+            className="grid gap-3 border-b pb-4"
+          >
+            <h2>分享内容预览</h2>
+            {shared.image ? (
+              <img
+                src={`data:${shared.type};base64,${shared.image}`}
+                className="max-h-60 max-w-full object-contain"
+                alt="分享的题目"
+              />
+            ) : (
+              <pre className="max-h-48 overflow-auto whitespace-pre-wrap">
+                {shared.text}
+              </pre>
+            )}
+            <small>
+              当前站点：{currentServer()}。
+              {shared.image
+                ? "图片识别需要配置支持视觉的 AI。"
+                : "加入文本框后可修改，点识别题目才会上传。"}
+            </small>
+            <div className="row wrap">
+              <Button
+                disabled={!!busy}
+                variant="outline"
+                onClick={() => consumeShared(false)}
+              >
+                丢弃
+              </Button>
+              <Button
+                disabled={
+                  !!busy ||
+                  (!!shared.image && (!ai.ready || (guest && ai.shared)))
+                }
+                onClick={() => consumeShared(true)}
+              >
+                {shared.image ? "确认并识别图片" : "加入文本框"}
+              </Button>
+            </div>
+          </section>
+        )}
         {upload && (
           <>
             <label className="row">

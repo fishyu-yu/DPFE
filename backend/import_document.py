@@ -267,6 +267,9 @@ class Document:
             try:
                 items = await ai_items(stream, job["owner"], self.target, body)
                 rows = self.validated(items, f"{index} 段第 ")
+                for row in rows:
+                    if row["explanation"] or row["pitfall"]:
+                        row["ai_explanation"] = True
             except HTTPException as error:
                 raise ImportFailure(f"第 {index} 段：{error.detail}") from error
             except (

@@ -191,6 +191,24 @@ export function prepare(mode: Mode, stem: string, code: string) {
   };
 }
 
+export const javaUnavailable =
+  "当前设备暂不支持 Java 在线编译，可在电脑浏览器使用";
+
+export function supportsJava() {
+  // The bundled TeaVM compiler requires WebAssembly GC (an empty struct type).
+  try {
+    return (
+      typeof Worker === "function" &&
+      typeof WebAssembly !== "undefined" &&
+      WebAssembly.validate(
+        new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 3, 1, 95, 0]),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function execute(
   program: ReturnType<typeof prepare>,
   input: string,
@@ -198,11 +216,14 @@ export function execute(
   ready: () => void,
 ) {
   return new Promise<string>((resolve, reject) => {
-    const worker = new Worker("/java-lab/worker-java.js");
-    let timeout = window.setTimeout(
-      () => fail("加载编译器超时，请检查网络后重试"),
-      45000,
-    );
+    if (!supportsJava()) return reject(Error(javaUnavailable));
+    let worker: Worker;
+    try {
+      worker = new Worker("/java-lab/worker-java.js");
+    } catch {
+      return reject(Error(javaUnavailable));
+    }
+    let timeout = window.setTimeout(() => fail(javaUnavailable), 45000);
     const stop = () => fail("已停止运行");
     function close() {
       worker.terminate();
@@ -214,8 +235,7 @@ export function execute(
       reject(Error(reason));
     }
     signal.addEventListener("abort", stop);
-    worker.onerror = () =>
-      fail("编译器启动失败，请使用支持 WasmGC 的新版浏览器");
+    worker.onerror = () => fail(javaUnavailable);
     worker.onmessage = ({ data: d }) => {
       if (d.type === "initialized") {
         clearTimeout(timeout);
@@ -230,8 +250,7 @@ export function execute(
           mainClass: program.mainClass,
           input,
         });
-      } else if (d.type === "init-error")
-        fail("编译器加载失败，请使用支持 WasmGC 的新版浏览器：" + d.error);
+      } else if (d.type === "init-error") fail(javaUnavailable);
       else if (d.type === "result") {
         if (!d.ok || d.stderr) {
           const message = String(d.stderr || d.error || "运行失败").replace(
@@ -245,6 +264,11 @@ export function execute(
         }
       }
     };
-    worker.postMessage({ cmd: "init" });
+    worker.onmessageerror = () => fail(javaUnavailable);
+    try {
+      worker.postMessage({ cmd: "init" });
+    } catch {
+      fail(javaUnavailable);
+    }
   });
 }

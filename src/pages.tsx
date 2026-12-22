@@ -1,6 +1,14 @@
+import { native } from "./platform/storage";
+import { version as appVersion } from "../package.json";
+import {
+  chooseGuest,
+  currentServer,
+  defaultServer,
+  offlineUser,
+} from "./apiClient";
 import { DeleteAccount } from "./AccountPrivacy";
 import { ServerSettings } from "./ServerSettings";
-import { useEffect, useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import type { ThemeMode } from "./main";
 import { PasswordChange } from "./members";
 import { useForm } from "react-hook-form";
@@ -47,8 +55,11 @@ import {
 import { Button, Tabs, Empty, Line, Share, RouteButton } from "./common";
 import { TrendBlock } from "./home";
 import { Subject } from "./art";
-import { defaultOpacity } from "./studyRoom";
+import { BlockList, chatRules, defaultOpacity } from "./studyRoom";
 import { ProgressSync } from "./progressSync";
+const DeviceSettings = lazy(() =>
+  import("./deviceSettings").then((m) => ({ default: m.DeviceSettings })),
+);
 export function Setup({ id, exam = false }: { id: string; exam?: boolean }) {
   const { courses, state: s } = useHome(),
     [which, W] = useState(id || s.last || courses[0]?.id);
@@ -381,6 +392,14 @@ export function Stats() {
 async function logout(path = "/#/login") {
   try {
     await flushBeforeAuth();
+    const user = offlineUser();
+    if (native && user) {
+      const { practiceScope } = await import("./offline");
+      const { clearPacks } = await import("./platform/packs");
+      await clearPacks(practiceScope(currentServer(), user), true).catch(() =>
+        notify("未能清除本机题包"),
+      );
+    }
     await api("auth/logout", {});
     history.replaceState(null, "", path);
     location.reload();
@@ -429,6 +448,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
           </Button>
         </div>
         {!local && <ProgressSync />}
+        {native && <DeviceSettings />}
         {local && (
           <p className="muted">
             清除浏览器数据会删除本机记录。登录或注册后，本机练习会自动合并到该账号。
@@ -451,7 +471,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             <div>
               聊天弹幕
               <p className="muted" id="danmakuInfo">
-                全站同学发送的消息会从右向左飘过刷题页，模考期间暂停。
+                消息全站可见，模考期间暂停。{chatRules}
               </p>
             </div>
             <Button
@@ -470,6 +490,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             </Button>
           </div>
         )}
+        {!guest && <BlockList />}
         {!guest && s.danmaku && (
           <label className="danmakuSetting">
             <span className="row">
@@ -679,7 +700,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
           隐私政策
         </a>
         {!guest && <DeleteAccount />}
-        <small>DPFE v0.1 · Whale Network Inc.</small>
+        <small>DPFE v{appVersion} · Whale Network Inc.</small>
       </div>
     </>
   );
@@ -698,7 +719,7 @@ export function ResetPassword() {
       </Button>
       <ServerSettings />
       <small>
-        <a href="#/privacy">隐私政策</a> · DPFE v0.1
+        <a href="#/privacy">隐私政策</a> · DPFE v{appVersion}
       </small>
     </div>
   );
@@ -710,7 +731,7 @@ export function Login({
   closed?: boolean;
   guest?: boolean;
 }) {
-  const { site, local } = useHome();
+  const { site, local, offline } = useHome();
   const [reg, R] = useState(false),
     [busy, B] = useState(false),
     [error, E] = useState("");
@@ -745,7 +766,7 @@ export function Login({
     }
   }
   return (
-    <div className="login">
+    <div className="login loginEntry">
       <div className="brand">
         <img
           className={site.logo ? "customLogo" : ""}
@@ -754,7 +775,15 @@ export function Login({
         />
         <span className="truncate">{site.name}</span>
       </div>
+      {currentServer() !== defaultServer && (
+        <p className="serverIdentity">当前服务器：{currentServer()}</p>
+      )}
       {site.description && <p className="muted">{site.description}</p>}
+      {offline && (
+        <p className="muted">
+          当前离线，登录和注册需要联网。已缓存的题库仍可练习。
+        </p>
+      )}
       <h1>{reg ? "创建账号" : "登录"}</h1>
       <Form {...form}>
         <form
@@ -866,7 +895,7 @@ export function Login({
             </p>
           )}
           {local ? (
-            <small>本机游客练习将自动合并到此账号，保留较快的进度。</small>
+            <small>登录后，本机游客进度将合并到此账号。</small>
           ) : (
             guest &&
             reg && <small>注册后保留自建题库，清空体验数据和练习记录。</small>
@@ -891,13 +920,22 @@ export function Login({
           {reg ? "已有账号，登录" : "注册新账号"}
         </Button>
       )}
-      {guest && (
-        <Button variant="outline" onClick={() => go("home")}>
-          {local ? "返回公开题库" : "返回体验"}
-        </Button>
-      )}
+      <div className="loginOptions">
+        {guest && (
+          <button
+            type="button"
+            className="guestEntry"
+            disabled={busy || sending}
+            onClick={() => (local ? chooseGuest() : go("home"))}
+          >
+            <UsersRound size={17} />
+            {local ? "以游客身份使用" : "返回体验"}
+          </button>
+        )}
+        <ServerSettings login />
+      </div>
       <small>
-        <a href="#/privacy">隐私政策</a> · DPFE v0.1
+        <a href="#/privacy">隐私政策</a> · DPFE v{appVersion}
       </small>
     </div>
   );

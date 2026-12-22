@@ -110,6 +110,7 @@ class Question(BaseModel):
     expected: str = Field(default="", max_length=4000)
     answer: str = Field(default="", max_length=8000)
     source: str = "题库原答"
+    ai_explanation: bool = False
     explanation: str = Field(default="", max_length=10000)
     pitfall: str = Field(default="", max_length=2000)
 

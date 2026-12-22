@@ -4,12 +4,19 @@
 <dict>
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>开启生物识别解锁后，验证你的身份以保护本机学习记录与题包。</string>
 	<key>NSCameraUsageDescription</key>
 	<string>拍摄题目照片，在你确认后交给 AI 识别。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>选择题目图片，在你确认后导入并交给 AI 识别。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>仅在你选择保存照片时写入相册，拍题默认不保存。</string>
+	<key>CFBundleURLTypes</key>
+	<array><dict>
+		<key>CFBundleURLName</key><string>com.f1shyu.dpfe</string>
+		<key>CFBundleURLSchemes</key><array><string>dpfe</string></array>
+	</dict></array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>

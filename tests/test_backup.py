@@ -215,6 +215,14 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(self.restore(self.changed(data, sql)).status_code, 400)
         self.assertEqual(len(self.admin.get(URL).json()), 1)
 
+    def test_restore_before_moderation(self):
+        legacy = self.download(self.create())
+        for name in ("chat_reports", "chat_blocks", "chat_mutes"):
+            legacy = self.changed(legacy, f"DROP TABLE {name}")
+        self.restore(legacy).raise_for_status()
+        with self.site.db() as c:
+            self.assertFalse(c.execute("SELECT 1 FROM chat_reports").fetchone())
+
     def test_restore_before_guest_ai_disables_sharing(self):
         legacy = self.changed(self.download(self.create()), "DROP TABLE guest_ai")
         with self.site.db() as c:

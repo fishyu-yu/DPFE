@@ -1,8 +1,15 @@
+import { createHash } from "node:crypto";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 
 // The toolchain uses relative URLs inside a classic Worker. Keep it out of the page bundle.
 function javaAssets() {
@@ -46,11 +53,63 @@ function javaAssets() {
 }
 javaAssets();
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  define: {
+    __FCM_CONFIGURED__: JSON.stringify(
+      existsSync("android/app/google-services.json"),
+    ),
+  },
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: "dpfe-web-shell",
+      apply: "build",
+      enforce: "post",
+      generateBundle(_, bundle) {
+        const optional = (file: string) =>
+          /^assets\/(codeLab|codemirror|trend|notes|editorCore|editorLang)-/.test(
+            file,
+          );
+        const files = [
+          "/",
+          "/icon.svg",
+          "/theme.js",
+          "/app.webmanifest",
+          ...Object.keys(bundle)
+            .filter(
+              (file) =>
+                /^assets\/.*\.(js|css|woff2)$/.test(file) && !optional(file),
+            )
+            .map((file) => "/" + file)
+            .sort(),
+        ];
+        const worker = readFileSync("src/offline-worker.js", "utf8");
+        const revision = createHash("sha256")
+          .update(JSON.stringify(files))
+          .update(worker)
+          .update(readFileSync("index.html"))
+          .update(readFileSync("public/theme.js"))
+          .digest("hex")
+          .slice(0, 16);
+        this.emitFile({
+          type: "asset",
+          fileName: "offline-worker.js",
+          source: `const SHELL_FILES = ${JSON.stringify(files)};\nconst SHELL_CACHE = "dpfe-shell-${revision}";\n${worker}`,
+        });
+      },
+    },
+  ],
   build: {
     rollupOptions: {
       output: {
+        onlyExplicitManualChunks: true,
         manualChunks(id) {
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id))
+            return "react-runtime";
+          if (/\/node_modules\/@codemirror\/(state|view)\//.test(id))
+            return "editorCore";
+          if (/\/node_modules\/(@codemirror|@lezer|codemirror)\//.test(id))
+            return "editorLang";
           if (id.includes("/node_modules/katex/")) return "formula";
           if (id.includes("/node_modules/highlight.js/")) return "code";
         },

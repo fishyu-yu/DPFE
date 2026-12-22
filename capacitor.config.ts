@@ -2,7 +2,7 @@ import { KeyboardResize } from "@capacitor/keyboard";
 import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
-  appId: "dpfe.f1shyu.com",
+  appId: "com.f1shyu.dpfe",
   appName: "DPFE",
   webDir: "dist",
   backgroundColor: "#171717",

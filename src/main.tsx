@@ -1,13 +1,25 @@
+import { usePullToRefresh } from "./platform/gestures";
+import { gateEnabled, watchIdle } from "./platform/biometrics";
+import { version as appVersion } from "../package.json";
+import { native } from "./platform/storage";
 import { installExternalLinks } from "./platform/externalLinks";
 import { onBackButton, exitApp } from "./platform/backButton";
 import { PrivacyPolicy } from "./AccountPrivacy";
 import { statusBar, hideSplash } from "./platform/statusBar";
-import { initClient } from "./apiClient";
+import {
+  initClient,
+  capabilities,
+  needsUpgrade,
+  outdated,
+  offlineUser,
+  currentServer,
+} from "./apiClient";
 import { ServerSettings } from "./ServerSettings";
 import { installKeyboard } from "./platform/keyboard";
 import { createRoot } from "react-dom/client";
 import {
   lazy,
+  Suspense,
   useEffect,
   useEffectEvent,
   useRef,
@@ -44,11 +56,22 @@ import {
   SidebarGroupLabel,
   SidebarContent,
 } from "./components/ui/sidebar";
-import { Home, Courses, PublicCourses } from "./home";
-import { useHome, notify, refresh, start, go, stat } from "./store";
+const Unlock = lazy(() => import("./unlock"));
+const NativeRuntime = lazy(() =>
+  import("./deviceSettings").then((m) => ({ default: m.NativeRuntime })),
+);
+const homePages = () => import("./home");
+const Home = lazy(() => homePages().then((m) => ({ default: m.Home })));
+const PublicCourses = lazy(() =>
+  homePages().then((m) => ({ default: m.PublicCourses })),
+);
+const Courses = lazy(() => homePages().then((m) => ({ default: m.Courses })));
+import { useHome, notify, refresh, reconnect, start, go, stat } from "./store";
 import { Button, LoadingRegion, Popup, Wait } from "./common";
 import { Avatar } from "./art";
-import { OnlineStudents } from "./studyRoom";
+const OnlineStudents = lazy(() =>
+  import("./studyRoom").then((m) => ({ default: m.OnlineStudents })),
+);
 import "./style.css";
 const ResetPassword = lazy(() =>
   pages().then((p) => ({ default: p.ResetPassword })),
@@ -154,12 +177,16 @@ function App() {
       window.studyTheme.getSnapshot,
     ),
     [fold, F] = useState(false),
-    [err, E] = useState("");
+    [err, E] = useState(""),
+    [dismissed, dismiss] = useState(false),
+    [gate, setGate] = useState(false),
+    [locked, setLocked] = useState(false);
   const [, page = "home", id] = hash.split("/"),
     quiz = page === "quiz",
     title = titles[page] || "首页";
   const lastBack = useRef(0);
   const handleBack = useEffectEvent((canGoBack: boolean) => {
+    if (locked) return;
     const close = document.querySelector<HTMLElement>(
       '[data-state="open"] [data-slot="dialog-close"], .sheetShade',
     );
@@ -207,7 +234,21 @@ function App() {
   }, [title, h?.site]);
   useEffect(() => {
     void initClient()
-      .then(() => refresh())
+      .then(async () => {
+        const user = offlineUser();
+        if (
+          native &&
+          user &&
+          (await gateEnabled(JSON.stringify([currentServer(), user])).catch(
+            () => true,
+          ))
+        ) {
+          setGate(true);
+          setLocked(true);
+          return;
+        }
+        await refresh();
+      })
       .catch((e) => E(e.message));
     function hashchange() {
       lastBack.current = 0;
@@ -229,24 +270,79 @@ function App() {
       window.removeEventListener("keydown", keyboard);
     };
   }, []);
+  useEffect(() => {
+    const changed = (e: Event) => setGate(Boolean((e as CustomEvent).detail));
+    window.addEventListener("dpfe-gate", changed);
+    return () => window.removeEventListener("dpfe-gate", changed);
+  }, []);
+  useEffect(() => {
+    if (native && gate)
+      return watchIdle(() => {
+        S(false);
+        setLocked(true);
+      });
+  }, [gate]);
+  usePullToRefresh(
+    !!h && !locked && !h.login && !h.reset && !search,
+    page,
+    async () => {
+      try {
+        await refresh();
+        notify("已刷新");
+      } catch {
+        notify("暂时无法刷新，已保留本机内容");
+      }
+    },
+  );
+  if (locked)
+    return (
+      <Unlock
+        onSuccess={() => {
+          setLocked(false);
+          if (!h) void refresh().catch((e) => E(e.message));
+        }}
+      />
+    );
   if (page === "privacy") return <PrivacyPolicy />;
   if (!h)
     return err ? (
       <div className="login">
-        <h1>无法连接服务器</h1>
+        <h1>{err === outdated ? "选择服务器" : "无法连接服务器"}</h1>
         <p role="alert">{err}</p>
-        <ServerSettings open />
-        <a href="#/privacy">隐私政策</a>
+        <ServerSettings login open={err === outdated} />
         <Button onClick={() => location.reload()}>重新连接</Button>
+        <a href="#/privacy">隐私政策</a>
       </div>
     ) : (
       <Wait />
     );
+  if (!dismissed && needsUpgrade(capabilities()?.min_client_version))
+    return (
+      <Popup title="建议升级 App" close={() => dismiss(true)}>
+        <p>
+          当前站点建议使用 v{capabilities()?.min_client_version}{" "}
+          或更新版本。你仍可使用当前版本。
+        </p>
+        <Button onClick={() => dismiss(true)}>继续使用</Button>
+      </Popup>
+    );
   if (h.reset) return <ResetPassword />;
+  const requiresNetwork =
+    h.offline &&
+    [
+      "tutor",
+      "leaderboard",
+      "square",
+      "import",
+      "catalog",
+      "manage",
+      "admin",
+    ].includes(page);
   if (
     h.login ||
     page === "login" ||
-    (h.local &&
+    (!requiresNetwork &&
+      h.local &&
       ((page === "tutor" && !h.ai.ready) ||
         ["admin", "import", "manage", "catalog"].includes(page)))
   )
@@ -298,6 +394,8 @@ function App() {
     </button>
   );
   const content = () => {
+    if (requiresNetwork)
+      return <Wait error={`${title}需要联网，已下载的题库仍可继续练习。`} />;
     switch (page) {
       case "courses":
       case "square":
@@ -350,6 +448,11 @@ function App() {
         "shell " + (fold || quiz ? "fold " : "") + (quiz ? "practice" : "")
       }
     >
+      {native && (
+        <Suspense fallback={null}>
+          <NativeRuntime key={h.user} />
+        </Suspense>
+      )}
       {!fold && !quiz && (
         <aside className="sidebar">
           <SidebarHeader className="sideHead">
@@ -394,7 +497,7 @@ function App() {
               </div>
               <ChevronRight size={16} />
             </button>
-            <small className="legal">v0.1 · Whale Network Inc.</small>
+            <small className="legal">v{appVersion} · Whale Network Inc.</small>
           </SidebarFooter>
         </aside>
       )}
@@ -423,7 +526,17 @@ function App() {
                 />
                 <span className="truncate">{h.site.name}</span>
               </button>
-              {!h.guest && <OnlineStudents key={h.user} />}
+              {h.offline ? (
+                <button
+                  className="offlineBadge"
+                  onClick={() => void reconnect()}
+                  title="已缓存的题库可离线使用，点按重试连接"
+                >
+                  离线
+                </button>
+              ) : (
+                !h.guest && <OnlineStudents key={h.user} />
+              )}
             </div>
             <div className="headerRight">
               <span className="row date">
@@ -465,12 +578,15 @@ function App() {
             </div>
           </header>
         )}
-        <main className={page === "tutor" ? "tutorPage" : ""}>
+        <main
+          className={page === "tutor" ? "tutorPage" : ""}
+          data-native-nav={native && !quiz ? page : undefined}
+        >
           <LoadingRegion key={hash}>{content()}</LoadingRegion>
         </main>
         {!quiz && (
           <footer className="mobileOnly">
-            {h.site.name} v0.1 · Whale Network Inc.
+            {h.site.name} v{appVersion} · Whale Network Inc.
           </footer>
         )}
       </div>
@@ -515,6 +631,11 @@ function App() {
       )}
     </div>
   );
+}
+if (!native && import.meta.env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker
+    .register("/offline-worker.js")
+    .catch(() => notify("当前浏览器无法离线加载页面"));
 }
 installKeyboard();
 installExternalLinks(notify);

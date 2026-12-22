@@ -142,7 +142,7 @@ class Queue:
 
     def save(self, job_id, doc, status="running"):
         with self.db() as c:
-            c.execute(
+            result = c.execute(
                 "UPDATE jobs SET report=?,result=?,updated=?,status=? WHERE id=? AND status='running'",
                 (
                     encode(doc.report()),
@@ -152,6 +152,7 @@ class Queue:
                     job_id,
                 ),
             )
+            return result.rowcount
 
     async def run(self, row):
         doc = Document(row["filename"], row["target"])
@@ -173,7 +174,11 @@ class Queue:
             )
             if doc.warnings:
                 doc.log(f"处理结束 · {len(doc.rows)} 题可预览，请查看异常提示")
-            await asyncio.to_thread(self.save, row["id"], doc, status)
+            saved = await asyncio.to_thread(self.save, row["id"], doc, status)
+            if saved and status == "completed":
+                from . import push
+
+                push.notify(self.account_db, "import_completed", row["owner"])
 
     async def worker(self, ai):
         wake = self.wake[ai]
@@ -205,7 +210,7 @@ class Queue:
             await asyncio.gather(*tasks, return_exceptions=True)
 
     def routes(self, auth, target_for, stream, lock, account_db):
-        self.stream, self.lock = stream, lock
+        self.stream, self.lock, self.account_db = stream, lock, account_db
         router = APIRouter(prefix="/api/imports")
 
         def enqueue_for_member(owner, name, target, raw):

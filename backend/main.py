@@ -30,6 +30,8 @@ from . import (
     guest,
     leaderboard,
     study_room,
+    moderation,
+    push,
 )
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -61,7 +63,7 @@ cipher = Fernet((DATA / "key").read_bytes())
 imports = import_jobs.Queue(lambda: DATA / "imports.db")
 app = FastAPI(
     title="DPFE",
-    version="0.1",
+    version="0.1.2",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -118,6 +120,8 @@ with db() as c:
     """)
     initialize(c)
     sessions.initialize(c)
+    push.initialize(c)
+    moderation.initialize(c)
     leaderboard.initialize(c)
     seed(c)
 
@@ -280,6 +284,7 @@ def admin(u=Depends(auth)):
     return u
 
 
+app.include_router(push.routes(db, auth))
 app.include_router(routes(db, admin, today, LIMIT))
 app.include_router(mail.routes(db, admin, cipher))
 app.include_router(updates.routes(admin))
@@ -413,6 +418,7 @@ def output(b, user, full=False):
     obj = dict(
         **body,
         count=len(qs),
+        size_bytes=len(b["body"].encode()),
         mine=mine,
         public=bool(b["visible"]),
         builtIn=b["owner"] == "system",
@@ -429,7 +435,14 @@ def output(b, user, full=False):
 def health():
     with db() as c:
         c.execute("SELECT 1 FROM people LIMIT 1")
-    return {"ok": True}
+    return {
+        "ok": True,
+        "version": app.version,
+        "api_version": 1,
+        "token_auth": True,
+        "push_platforms": push.platforms(),
+        "min_client_version": os.getenv("DPFE_MIN_CLIENT_VERSION", ""),
+    }
 
 
 @app.post("/api/demo")
@@ -536,7 +549,7 @@ def token_auth(action: str, body: dict, req: Request):
         "请提供刷新令牌",
     )
     with db() as c:
-        grant = sessions.consume(c, refresh)
+        grant, device = push.consume(c, refresh)
         req.state.actor = grant
         if action == "logout":
             return {"ok": True}
@@ -545,7 +558,9 @@ def token_auth(action: str, body: dict, req: Request):
             "请重新登录",
             401,
         )
-        return sessions.issue(c, grant["id"], grant["expire"])
+        issued = sessions.issue(c, grant["id"], grant["expire"])
+        push.restore_device(c, device, issued)
+        return issued
 
 
 @app.post("/api/auth/{action}")
@@ -672,16 +687,22 @@ def chat_member(u=Depends(member)):
     return u
 
 
+app.include_router(moderation.routes(db, room, member, chat_member, admin))
+
+
 @app.get("/api/study/messages")
 def messages(after: int | None = None, u=Depends(chat_member)):
     with db() as c:
-        return room.read(c, after)
+        return room.read(c, after, moderation.hidden(c, u["id"]))
 
 
 @app.post("/api/study/messages")
-def send_message(data: study_room.Message, u=Depends(chat_member)):
+def send_message(data: study_room.Message, req: Request, u=Depends(chat_member)):
     check(data.user == u["id"], "账号已变更，请刷新", 409)
-    mid, text = room.post(u["id"], data.text)
+    with db() as c:
+        members._begin(c, req, u, require_admin=False)
+        moderation.check_speech(c, u["id"])
+        mid, text = room.post(u["id"], data.text)
     return dict(id=mid, text=text, name=u["name"])
 
 

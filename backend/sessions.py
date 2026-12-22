@@ -83,7 +83,7 @@ def issue(c, user, deadline=None):
     return dict(access_token=access, refresh_token=refresh, user=user)
 
 
-def consume(c, refresh):
+def consume(c, refresh, before_delete=None):
     # A refresh and a logout racing on the same grant cannot both redeem it.
     c.execute("BEGIN IMMEDIATE")
     row = c.execute(
@@ -94,5 +94,7 @@ def consume(c, refresh):
         (_digest(refresh), time.time()),
     ).fetchone()
     if row:
+        if before_delete:
+            before_delete(row["access"])
         c.execute("DELETE FROM sessions WHERE token=?", (row["access"],))
     return row

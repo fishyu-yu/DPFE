@@ -1,11 +1,12 @@
+import { native } from "./platform/storage";
 import { shareText } from "./platform/share";
 import { currentServer } from "./apiClient";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogTitle } from "./components/ui/dialog";
 import { Button } from "./components/ui/button";
 import {
   go,
-  api,
+  loadBank,
   notify,
   useHome,
   start,
@@ -62,15 +63,15 @@ export function Line({ n, total }: { n: number; total: number }) {
   );
 }
 export function useFull(id: string, adminMode = false) {
-  const { local } = useHome();
+  const { local, user, courses } = useHome();
+  const revision = courses.find((c) => c.id === id)?.rev;
   const [course, set] = useState<Full>(),
     [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    api<Full>(
-      (adminMode ? "admin/bank/" : local ? "public/course/" : "course/") +
-        encodeURIComponent(id),
-    )
+    set(undefined);
+    setError("");
+    loadBank(id, adminMode)
       .then((v) => {
         if (active) set(v);
       })
@@ -80,7 +81,7 @@ export function useFull(id: string, adminMode = false) {
     return () => {
       active = false;
     };
-  }, [id, adminMode, local]);
+  }, [id, adminMode, local, user, revision]);
   return { course: course?.id === id ? course : undefined, error, set };
 }
 export function LoadingLine() {
@@ -199,6 +200,7 @@ export function Share({ c, close }: { c: Course; close: () => void }) {
     </Popup>
   );
 }
+const Download = lazy(() => import("./download"));
 export function CourseRow({ c, home = false }: { c: Course; home?: boolean }) {
   const { state: s } = useHome(),
     [share, set] = useState(false);
@@ -250,6 +252,11 @@ export function CourseRow({ c, home = false }: { c: Course; home?: boolean }) {
           </button>
         )}
       </div>
+      {native && !home && c.count > 0 && (
+        <Suspense fallback={null}>
+          <Download course={c} />
+        </Suspense>
+      )}
       {share && <Share c={c} close={() => set(false)} />}
     </div>
   );

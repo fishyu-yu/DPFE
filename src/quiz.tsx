@@ -1,3 +1,4 @@
+import { useQuestionSwipe } from "./platform/gestures";
 import { answerHaptic } from "./platform/haptics";
 import { lazy, useEffect, useState } from "react";
 import {
@@ -43,8 +44,18 @@ import {
   LoadingLine,
 } from "./common";
 import { modeFor, target, checkOutput } from "./program";
-const CodeLab = lazy(() => import("./codeLab"));
-const Notes = lazy(() => import("./notes"));
+const CodeLab = lazy(() =>
+  import("./codeLab").catch(() => ({
+    default: () => (
+      <p role="status">当前设备暂不支持 Java 在线编译，可在电脑浏览器使用</p>
+    ),
+  })),
+);
+const Notes = lazy(() =>
+  import("./notes").catch(() => ({
+    default: () => <p role="status">暂时无法加载笔记编辑器，请联网后刷新。</p>,
+  })),
+);
 const abc = "ABCDEFGH";
 function normFill(v: string) {
   return v
@@ -122,6 +133,8 @@ function Player({ c, r }: { c: Full; r: Run }) {
       guest,
       user,
       conflict,
+      offline,
+      pending,
       saveProblem,
       storageProblem,
     } = useHome(),
@@ -129,7 +142,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     [chat, C] = useState(false),
     [view, V] = useState(false),
     [busy, B] = useState(false);
-  usePracticeClock(guest || r.finished ? undefined : user, c.id);
+  usePracticeClock(offline || guest || r.finished ? undefined : user, c.id);
   const lookup = new Map(
     c.questions.map((q) => {
       const cached = s.extra[q.id];
@@ -147,6 +160,11 @@ function Player({ c, r }: { c: Full; r: Run }) {
           ? {
               ...q,
               ...cached,
+              ai_explanation: !!(
+                cached.ai_explanation ||
+                cached.explanation ||
+                cached.pitfall
+              ),
               source: q.answer ? q.source : cached.source || q.source,
             }
           : !q.answer &&
@@ -186,6 +204,12 @@ function Player({ c, r }: { c: Full; r: Run }) {
     P("");
     window.scrollTo(0, 0);
   }
+  useQuestionSwipe(
+    !panel && !chat && !busy && (!r.finished || view),
+    r.pos,
+    qs.length,
+    jump,
+  );
   function submit(draft: string, ok = grade(q, draft, a.output)) {
     if (exam || a.done || r.finished) return;
     if (ok !== undefined) answerHaptic(ok);
@@ -272,7 +296,15 @@ function Player({ c, r }: { c: Full; r: Run }) {
     return () => window.removeEventListener("keydown", key);
   });
   useEffect(() => {
-    if (show && !q.answer && ai.ready && !busy && !r.finished && s.autoFill)
+    if (
+      !offline &&
+      show &&
+      !q.answer &&
+      ai.ready &&
+      !busy &&
+      !r.finished &&
+      s.autoFill
+    )
       void fill();
   }, [id, show]);
   async function fill() {
@@ -303,6 +335,13 @@ function Player({ c, r }: { c: Full; r: Run }) {
           {c.name} · {r.mode}
         </small>
         <h1>{r.end ? "已交卷" : "本轮完成"}</h1>
+        {r.end && (offline || pending || saveProblem || conflict) && (
+          <p className="muted" role="status">
+            {local
+              ? "成绩已保存在本机，登录后同步"
+              : "成绩待同步，已保存在本机"}
+          </p>
+        )}
         <div className="score">
           <b>{r.end ? sum(right) : pct(right.length, scored)}</b>
           <small>{r.end ? `/ ${sum(r.ids)} 分` : "本轮正确率"}</small>
@@ -402,7 +441,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
                 </Button>
               )
             )}
-            {!exam && (!local || ai.ready) && (
+            {!offline && !exam && (!local || ai.ready) && (
               <Button
                 className="quizAsk"
                 variant="outline"
@@ -415,7 +454,12 @@ function Player({ c, r }: { c: Full; r: Run }) {
             )}
           </div>
         </div>
-        {(conflict || saveProblem || storageProblem) && (
+        {offline && !conflict && !storageProblem && (
+          <p className="syncAlert" role="status">
+            离线练习 · 进度保存在本机
+          </p>
+        )}
+        {(conflict || (!offline && saveProblem) || storageProblem) && (
           <button className="syncAlert" onClick={() => go("settings")}>
             {storageProblem
               ? "本机无法保存，请勿关闭页面"
@@ -547,8 +591,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
                     : "参考答案"}
               </strong>
               <small>
-                {q.source}
-                {q.source === "AI 生成" ? " · 请核对" : ""}
+                {q.source === "AI 生成" || q.ai_explanation
+                  ? "AI 生成，仅供参考"
+                  : q.source}
               </small>
             </div>
             {auto && (
@@ -595,19 +640,22 @@ function Player({ c, r }: { c: Full; r: Run }) {
                 <Rich text={q.pitfall} />
               </>
             )}
-            {(!local || ai.ready) && (!q.answer || !q.explanation) && (
-              <Button variant="outline" disabled={busy} onClick={fill}>
-                {busy && <LoadingLine />}
-                {busy
-                  ? "正在生成…"
-                  : ai.ready
-                    ? "AI 补充答案与解析"
-                    : "连接 AI 补充解析"}
-              </Button>
-            )}
+            {offline && <small>AI 答疑和聊天需联网后使用</small>}
+            {!offline &&
+              (!local || ai.ready) &&
+              (!q.answer || !q.explanation) && (
+                <Button variant="outline" disabled={busy} onClick={fill}>
+                  {busy && <LoadingLine />}
+                  {busy
+                    ? "正在生成…"
+                    : ai.ready
+                      ? "AI 补充答案与解析"
+                      : "连接 AI 补充解析"}
+                </Button>
+              )}
           </div>
         )}
-        {!guest && s.danmaku && !exam && !r.finished && (
+        {!offline && !guest && s.danmaku && !exam && !r.finished && (
           <StudyChat user={user} opacity={s.danmakuOpacity} />
         )}
         <div className="quizActions">

@@ -387,3 +387,39 @@ test("Servlet: execute a GET request and compare the page, not the source", asyn
   await btn(p, "提交结果").click();
   await expect(p.locator(".feedback")).toContainText("答对了");
 });
+
+test("Java unsupported or blocked worker shows a bounded fallback", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.Worker = class {
+      constructor() {
+        throw Error("Worker unavailable");
+      }
+    } as unknown as typeof Worker;
+  });
+  await lab(page, "编程题\n1. 读整数加一\n标准输入：20\n预期输出：21");
+  await page.getByRole("button", { name: /开始练习/ }).click();
+  await enterCode(page, "System.out.println(21);");
+  await expect(page.locator(".labConsole")).toContainText(
+    "当前设备暂不支持 Java 在线编译，可在电脑浏览器使用",
+  );
+  await expect(page.locator(".labConsole")).not.toContainText("正在加载");
+});
+
+test("ordinary practice does not fetch heavy editor, charts, notes or Java", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (r) => requests.push(r.url()));
+  await demo(page);
+  await page.goto("/#/quiz/math");
+  await expect(page.locator(".quizMeta")).toBeVisible();
+  expect(
+    requests.filter((url) =>
+      /\/(java-lab\/|assets\/(?:codeLab|notes|trend|editorCore|editorLang)-)/.test(
+        url,
+      ),
+    ),
+  ).toEqual([]);
+});

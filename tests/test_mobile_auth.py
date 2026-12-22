@@ -90,7 +90,10 @@ class MobileAuthTests(unittest.TestCase):
             with self.subTest(origin=origin):
                 health = client.get("/api/health", headers={"origin": origin})
                 self.assert_cors(health)
-                self.assertEqual(health.json(), {"ok": True})
+                info = health.json()
+                self.assertTrue(info["ok"] and info["token_auth"])
+                self.assertEqual(info["version"], self.site.app.version)
+                self.assertEqual(info["api_version"], 1)
                 self.assertIn(
                     "connect-src 'self' https:",
                     health.headers["content-security-policy"],
@@ -365,6 +368,13 @@ class MobileAuthTests(unittest.TestCase):
             c.execute("INSERT INTO courses VALUES('mine',?,'share',0,'{}',1)", (user,))
             c.execute("INSERT INTO joined VALUES('other','mine')")
             c.execute("INSERT INTO joined VALUES(?,'another')", (user,))
+            c.execute("INSERT INTO chat_blocks VALUES(?, 'someone')", (user,))
+            c.execute("INSERT INTO chat_blocks VALUES('someone', ?)", (user,))
+            c.execute("INSERT INTO chat_mutes VALUES(?,0)", (user,))
+            c.execute(
+                "INSERT INTO chat_reports(reporter,author,message_id,snapshot,reason,created) VALUES('someone',?,1,'private message','其他',0)",
+                (user,),
+            )
             c.execute("INSERT INTO practice(user) VALUES(?)", (user,))
             c.execute("INSERT INTO usage VALUES(?,'2026-01-01',1)", (user,))
             c.execute("INSERT INTO mail_requests VALUES(?,0)", (data["email"],))
@@ -387,6 +397,8 @@ class MobileAuthTests(unittest.TestCase):
                 c.execute("SELECT * FROM people WHERE id=?", (user,)).fetchone()
             )
             self.assertFalse(c.execute("SELECT * FROM mobile_sessions").fetchone())
+            for table in ("chat_blocks", "chat_mutes", "chat_reports"):
+                self.assertFalse(c.execute(f"SELECT 1 FROM {table}").fetchone())
             self.assertFalse(
                 c.execute(
                     "SELECT * FROM mail_requests WHERE email=?", (data["email"],)

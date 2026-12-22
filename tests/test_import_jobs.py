@@ -92,6 +92,7 @@ class ImportJobs(unittest.TestCase):
                     {
                         "kind": "单选题",
                         "stem": "题干",
+                        "explanation": "生成的说明",
                         "options": ["甲", "乙"],
                         "answer": "B",
                     },
@@ -125,6 +126,7 @@ class ImportJobs(unittest.TestCase):
             result = self.wait(path)
         self.assertEqual(result["status"], "partial", result)
         self.assertEqual(result["questions"][0]["answer"], "B")
+        self.assertTrue(result["questions"][0]["ai_explanation"])
         self.assertIn("作图题", result["report"]["detected"])
         self.assertNotIn("私有", str(result["report"]))
         self.assertNotIn("dummy-test-key", str(result))
