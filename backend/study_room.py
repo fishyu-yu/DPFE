@@ -30,6 +30,14 @@ class StudyRoom:
             user: at for user, at in self.last_sent.items() if now - at < 3
         }
 
+    def forget(self, user, keys):
+        with self.lock:
+            self.tabs = {k: v for k, v in self.tabs.items() if k[0] not in keys}
+            self.last_sent.pop(user, None)
+            self.messages = deque(
+                (m for m in self.messages if m[2] != user), maxlen=self.messages.maxlen
+            )
+
     def heartbeat(self, token, tab, course):
         with self.lock:
             now = time.monotonic()

@@ -45,3 +45,5 @@ signing.properties
 *.xcuserstate
 xcuserdata/
 DerivedData/
+
+/android/.kotlin/

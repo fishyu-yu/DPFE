@@ -99,3 +99,222 @@ test("server health, isolated bearer session, reload, refresh and expiry", async
     ),
   ).toEqual([]);
 });
+
+test("privacy and account deletion require the current password", async ({
+  page,
+  request,
+}) => {
+  const secret = process.env.TEST_ADMIN_PASSWORD;
+  test.skip(!secret, "Requires the isolated test administrator");
+  const name = "mobile_" + crypto.randomUUID().slice(0, 7);
+  const password = crypto.randomUUID(),
+    initial = crypto.randomUUID();
+  const headers = { "x-study": "1" };
+  expect(
+    (
+      await request.post("/api/auth/login", {
+        headers,
+        data: { name: "admin", password: secret },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  expect(
+    (
+      await request.post("/api/admin/members/create", {
+        headers,
+        data: { name, password: initial },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  const login = (pwd: string) =>
+    page.request.post("/api/auth/login", {
+      headers,
+      data: { name, password: pwd },
+    });
+  expect((await login(initial)).ok()).toBeTruthy();
+  expect(
+    (
+      await page.request.post("/api/password", {
+        headers,
+        data: { current: initial, password },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  expect((await login(password)).ok()).toBeTruthy();
+  await page.goto("/#/settings");
+  await page.getByRole("link", { name: "隐私政策" }).click();
+  await expect(page.getByText(/待法务确认/)).toBeVisible();
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await page.getByRole("button", { name: "删除账号" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("分享码");
+  await dialog.getByLabel("当前密码").fill(initial);
+  await dialog.getByText("确认永久删除").click();
+  await expect(dialog.getByRole("alert")).toContainText("当前密码有误");
+  await dialog.getByLabel("当前密码").fill(password);
+  await dialog.getByText("确认永久删除").click();
+  await expect(page.getByRole("heading", { name: "登录" })).toBeVisible();
+  expect((await login(password)).status()).toBe(400);
+});
+
+test("photo goes through import and the AI preview, sharing excludes answers", async ({
+  page,
+}) => {
+  expect(
+    (
+      await page.request.post("/api/demo", { headers: { "x-study": "1" } })
+    ).ok(),
+  ).toBeTruthy();
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "share", {
+      value: async ({ text }: { text: string }) =>
+        sessionStorage.setItem("shared", text),
+    }),
+  );
+  await page.route("**/api/home", async (route) => {
+    const home = await (await route.fetch()).json();
+    await route.fulfill({
+      json: { ...home, ai: { ...home.ai, ready: true, shared: false } },
+    });
+  });
+  await page.route("**/api/ai/parse", async (route) => {
+    expect(route.request().postDataJSON().image).toMatch(
+      /^data:image\/png;base64,/,
+    );
+    const text = JSON.stringify([
+      {
+        kind: "单选题",
+        stem: "图片中的问题",
+        options: ["蓝", "绿"],
+        answer: "A",
+      },
+    ]);
+    await route.fulfill({
+      contentType: "text/event-stream",
+      body: "data: " + JSON.stringify({ text }) + "\n\ndata: [DONE]\n\n",
+    });
+  });
+  await page.goto("/#/import");
+  await page.getByLabel(/AI 识别/).check();
+  page.on("dialog", (dialog) => dialog.accept());
+  const picker = page.waitForEvent("filechooser");
+  await page.getByText("从相册选择").click();
+  await (
+    await picker
+  ).setFiles({
+    name: "测试照片.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  await expect(page.locator(".bankstem")).toContainText("图片中的问题");
+  await page.getByRole("button", { name: "保存题库" }).click();
+  await page.getByTitle("分享").click();
+  await page.getByRole("button", { name: "分享题库" }).click();
+  const shared = () => page.evaluate(() => sessionStorage.getItem("shared"));
+  expect(await shared()).toMatch(/分享码：[a-f0-9]{16}/);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /开始练习/ }).click();
+  await expect(page.locator(".bottomNav")).toHaveCount(0);
+  await page.locator(".options button").first().click();
+  await page.getByRole("button", { name: "完成本轮" }).click();
+  await page.getByText("分享成绩").click();
+  expect(await shared()).toContain("100%");
+  expect(await shared()).not.toMatch(/分享码|图片中的问题/);
+});
+
+test("simulated Android bridge: launch, system bars, haptics and back actions", async ({
+  page,
+  request,
+}) => {
+  await page.addInitScript(() => {
+    const methods: Record<string, string[]> = {
+      Preferences: ["get"],
+      SecureStorage: ["internalGetItem"],
+      Keyboard: ["addListener"],
+      App: ["addListener", "exitApp"],
+      Haptics: ["impact"],
+      StatusBar: ["setStyle"],
+      SplashScreen: ["hide"],
+    };
+    const calls: string[] = [];
+    Object.assign(window, {
+      androidBridge: {},
+      calls,
+      Capacitor: {
+        PluginHeaders: Object.entries(methods).map(([name, keys]) => ({
+          name,
+          methods: keys.map((name) => ({
+            name,
+            rtype: name === "addListener" ? "callback" : "promise",
+          })),
+        })),
+        nativeCallback(
+          _plugin: string,
+          _method: string,
+          { eventName }: { eventName: string },
+          cb: () => void,
+        ) {
+          if (eventName === "backButton")
+            Object.assign(window, { backButton: cb });
+          return "1";
+        },
+        async nativePromise(
+          plugin: string,
+          method: string,
+          options?: { style: string },
+        ) {
+          calls.push(
+            plugin + "." + method + (options?.style ? ":" + options.style : ""),
+          );
+          return { value: null, data: null };
+        },
+      },
+    });
+  });
+  await page.route("https://exam.f1shyu.com/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const response = await request.get(path);
+    await route.fulfill({
+      status: response.status(),
+      json: await response.json(),
+      headers: { "Access-Control-Allow-Origin": "*" },
+    });
+  });
+  const back = () =>
+    page.evaluate(() => Reflect.get(window, "backButton")({ canGoBack: true }));
+  const calls = () =>
+    page.evaluate(() => Reflect.get(window, "calls") as string[]);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "返回公开题库" }).click();
+  await page.getByRole("button", { name: "深色模式" }).click();
+  await expect.poll(calls).toContain("StatusBar.setStyle:DARK");
+  expect(await calls()).toEqual(
+    expect.arrayContaining([
+      "SecureStorage.internalGetItem",
+      "SplashScreen.hide",
+      "StatusBar.setStyle:LIGHT",
+    ]),
+  );
+  await page.getByLabel("搜索公开题库").fill("高等数学");
+  await page
+    .locator(".courseRow")
+    .getByRole("button", { name: "开始" })
+    .click();
+  await page.locator(".options button").last().click();
+  await expect.poll(calls).toContain("Haptics.impact:HEAVY");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await back();
+  await expect(page.locator(".quizBar")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await back();
+  await expect(page.locator(".bottomNav")).toBeVisible();
+  await back();
+  await expect(page.getByText("再按一次返回键退出")).toBeVisible();
+  expect(await calls()).not.toContain("App.exitApp");
+  await back();
+  await expect.poll(calls).toContain("App.exitApp");
+});

@@ -1,3 +1,4 @@
+import { exportFile } from "./platform/share";
 import { useState, useEffect, lazy } from "react";
 import { Button, Tabs, Wait, Empty, LoadingRegion } from "./common";
 import { api, refresh, notify, go, type Full } from "./store";
@@ -50,11 +51,11 @@ async function download(c: Shared) {
     [JSON.stringify({ name, description, questions }, null, 2)],
     { type: "application/json" },
   );
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name.replace(/[^\p{L}\p{N}._-]/gu, "_") + ".json";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  await exportFile(
+    new File([blob], name.replace(/[^\p{L}\p{N}._-]/gu, "_") + ".json", {
+      type: blob.type,
+    }),
+  );
 }
 
 function Banks({

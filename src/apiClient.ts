@@ -47,7 +47,7 @@ export async function initClient() {
   server = originFor((await storage.get(serverKey).catch(() => null)) || "");
   if (usesTokens())
     tokens = JSON.parse((await secureStorage.get(tokenKey())) || "null");
-  if (native && !tokens && !location.hash) location.hash = "/login";
+  if (native && !tokens && !location.hash) location.replace("#/login");
 }
 
 export async function switchServer(input: string) {

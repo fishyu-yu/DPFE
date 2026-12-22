@@ -212,6 +212,27 @@ export function useHome() {
   );
 }
 const guestKey = () => siteKey("dppffe-guest-v1");
+export function discardAccountData(user: string) {
+  clearTimeout(timer);
+  dirty = false;
+  pendingRaw = undefined;
+  try {
+    localStorage.removeItem(siteKey("pending-" + user));
+    localStorage.removeItem(guestKey() + ":retry:" + user);
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(siteKey("conflict-" + user + "-")))
+        localStorage.removeItem(key);
+      if (key.startsWith(guestKey() + ":pending:" + user + ":")) {
+        const slot = localStorage.getItem(key);
+        if (slot?.startsWith(guestKey() + ":data:"))
+          localStorage.removeItem(slot);
+        localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    notify("本机存储无法访问，请手动清除本机数据");
+  }
+}
 function saveGuest(state: State) {
   let slot = localStorage.getItem(guestKey());
   if (!slot) {

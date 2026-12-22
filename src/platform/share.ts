@@ -26,7 +26,7 @@ export async function exportFile(file: File) {
   }
   const { Filesystem, Directory } = await import("@capacitor/filesystem");
   const target = {
-    path: file.name.replace(/[^a-z0-9._-]/gi, "_"),
+    path: file.name.replace(/[^\p{L}\p{N}._-]/gu, "_"),
     directory: Directory.Cache,
   };
   const data = await new Promise<string>((resolve, reject) => {

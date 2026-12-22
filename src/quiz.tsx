@@ -33,6 +33,7 @@ import { Chat, Rich } from "./tutor";
 import { usePracticeClock } from "./practiceClock";
 import { StudyChat } from "./studyRoom";
 import {
+  SystemShare,
   useFull,
   Wait,
   Line,
@@ -330,6 +331,11 @@ function Player({ c, r }: { c: Full; r: Run }) {
           >
             再练一轮
           </Button>
+          <SystemShare
+            title={c.name}
+            label="分享成绩"
+            text={`${c.name} · ${r.mode}\n${r.end ? sum(right) + " / " + sum(r.ids) + " 分" : "正确率 " + pct(right.length, scored)}\n答对 ${right.length} 题，答错 ${wrong.length} 题，未判分 ${qs.length - scored} 题`}
+          />
           <Button variant="ghost" onClick={() => go("home")}>
             返回首页
           </Button>

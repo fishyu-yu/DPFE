@@ -89,7 +89,7 @@ def _set_password(c, user, digest, *, reset):
     c.execute("DELETE FROM sessions WHERE user=?", (user,))
 
 
-def routes(db, admin, auth, digest_password):
+def routes(db, admin, auth, digest_password, room):
     router = APIRouter()
 
     @router.get("/api/admin/members")
@@ -190,5 +190,50 @@ def routes(db, admin, auth, digest_password):
             _set_password(c, user, digest, reset=False)
         sessions.clear_cookie(req, res)
         return True
+
+    @router.delete("/api/account")
+    def delete_account(
+        body: dict,
+        req: Request,
+        res: Response,
+        u: Annotated[sqlite3.Row, Depends(auth)],
+    ):
+        user = u["id"]
+        if not u["password"] or body.get("user") != user:
+            raise HTTPException(403, "请确认当前账号后重试")
+        if not secrets.compare_digest(
+            digest_password(_password(body), user), u["password"]
+        ):
+            raise HTTPException(400, "当前密码有误")
+        with db() as c:
+            _begin(c, req, u, require_admin=False)
+            if (
+                u["admin"]
+                and not c.execute(
+                    "SELECT 1 FROM people WHERE admin=1 AND disabled=0 AND password_reset=0 AND password IS NOT NULL AND id!=?",
+                    (user,),
+                ).fetchone()
+            ):
+                raise HTTPException(403, "请先指定另一位可用管理员，再删除账号")
+            keys = [
+                r[0]
+                for r in c.execute("SELECT token FROM sessions WHERE user=?", (user,))
+            ]
+            for table in ("sessions", "joined", "practice", "usage"):
+                c.execute(f"DELETE FROM {table} WHERE user=?", (user,))
+            for table in ("registration_codes", "mail_requests"):
+                c.execute(
+                    f"DELETE FROM {table} WHERE email=? COLLATE NOCASE", (u["email"],)
+                )
+            # Neither NULL (anonymous viewer) nor 'system' (built-in sample) owns retained banks.
+            c.execute("UPDATE courses SET owner='deleted' WHERE owner=?", (user,))
+            c.execute("UPDATE audit SET actor='已注销' WHERE actor=?", (u["name"],))
+            c.execute("UPDATE audit SET target='' WHERE target=?", (user,))
+            c.execute("DELETE FROM people WHERE id=?", (user,))
+        room.forget(user, keys)
+        req.state.actor = None
+        req.state.event = "account.delete"
+        sessions.clear_cookie(req, res)
+        return {"ok": True}
 
     return router

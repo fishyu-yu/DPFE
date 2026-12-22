@@ -1,4 +1,4 @@
-package asia.whalenet.dppffe;
+package dpfe.f1shyu.com;
 
 import com.getcapacitor.BridgeActivity;
 

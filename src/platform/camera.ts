@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { Camera, MediaTypeSelection } from "@capacitor/camera";
 import { native } from "./storage";
 
@@ -21,6 +22,15 @@ export async function pickPhoto(camera: boolean) {
       "granted"
   )
     throw Error("无法使用相机，请在系统设置中允许相机权限，或从相册选择");
+  if (!camera && Capacitor.getPlatform() === "ios") {
+    const { photos } = await Camera.requestPermissions({
+      permissions: ["photos"],
+    });
+    if (photos !== "granted" && photos !== "limited")
+      throw Error(
+        "未获得相册访问权限，请在系统设置中允许访问所选照片，或使用文件选择器",
+      );
+  }
   const options = {
     quality: 82,
     targetWidth: 1800,

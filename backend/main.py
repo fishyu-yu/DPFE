@@ -274,7 +274,8 @@ def admin(u=Depends(auth)):
 app.include_router(routes(db, admin, today, LIMIT))
 app.include_router(mail.routes(db, admin, cipher))
 app.include_router(updates.routes(admin))
-app.include_router(members.routes(db, admin, auth, digest_password))
+room = study_room.StudyRoom()
+app.include_router(members.routes(db, admin, auth, digest_password, room))
 app.include_router(
     site_settings.routes(db, admin, cipher, today, LIMIT), prefix="/api/admin"
 )
@@ -619,7 +620,14 @@ def store(body: dict, u=Depends(auth)):
     return body["version"] + 1
 
 
-room = study_room.StudyRoom()
+def begin_user_write(c, user):
+    # A queued write must not recreate rows after account deletion.
+    c.execute("BEGIN IMMEDIATE")
+    check(
+        c.execute("SELECT 1 FROM people WHERE id=?", (user,)).fetchone(),
+        "请重新登录",
+        401,
+    )
 
 
 def member(u=Depends(auth)):
@@ -631,6 +639,7 @@ def member(u=Depends(auth)):
 def practice_time(data: leaderboard.Tick, req: Request, u=Depends(member)):
     check(data.user == u["id"], "账号已变更，请刷新", 409)
     with db() as c:
+        begin_user_write(c, u["id"])
         if data.course:
             accessible(c, u["id"], data.course)
         leaderboard.tick(c, data)
@@ -690,6 +699,7 @@ def sync_guest(data: guest.Progress, u=Depends(auth)):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         row = c.execute("SELECT state FROM people WHERE id=?", (u["id"],)).fetchone()
+        check(row, "请重新登录", 401)
         state = load(row["state"])
         allowed = []
         for cid, run in data.runs.items():
@@ -731,6 +741,7 @@ def square(u=Depends(auth)):
 @app.post("/api/join")
 def join(data: dict, u=Depends(auth)):
     with db() as c:
+        begin_user_write(c, u["id"])
         if isinstance(data.get("id"), str):
             b = c.execute(
                 f"SELECT id FROM courses WHERE id=? AND {guest.PUBLIC}", (data["id"],)
@@ -788,6 +799,7 @@ def write_course(cid, data, u, as_admin):
     check(not data.public or u["password"], "请先注册再公开题库")
     with db() as c:
         if cid == "new":
+            begin_user_write(c, user)
             cid = uid()
             c.execute(
                 "INSERT INTO courses VALUES(?,?,?,?,?,0)", (cid, user, uid(), 0, "{}")
@@ -1007,6 +1019,8 @@ async def ai(action: str, body: dict, u=Depends(public_viewer)):
             "请输入问题",
         )
     with db() as c:
+        if not pooled:
+            begin_user_write(c, account)
         check(
             cap > 0
             and c.execute(

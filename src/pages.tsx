@@ -1,3 +1,4 @@
+import { DeleteAccount } from "./AccountPrivacy";
 import { ServerSettings } from "./ServerSettings";
 import { useEffect, useState } from "react";
 import type { ThemeMode } from "./main";
@@ -706,6 +707,10 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             </form>
           </section>
         )}
+        <a href="#/privacy" className="py-3">
+          隐私政策
+        </a>
+        {!guest && <DeleteAccount />}
       </div>
     </>
   );
@@ -723,7 +728,9 @@ export function ResetPassword() {
         退出登录
       </Button>
       <ServerSettings />
-      <small>Whale Network Inc.</small>
+      <small>
+        <a href="#/privacy">隐私政策</a> · Whale Network Inc.
+      </small>
     </div>
   );
 }
@@ -920,7 +927,9 @@ export function Login({
           {local ? "返回公开题库" : "返回体验"}
         </Button>
       )}
-      <small>Whale Network Inc.</small>
+      <small>
+        <a href="#/privacy">隐私政策</a> · Whale Network Inc.
+      </small>
     </div>
   );
 }

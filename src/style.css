@@ -2161,3 +2161,11 @@ main > .loadingRegion {
     white-space: normal;
   }
 }
+
+.privacy {
+  width: min(680px, 90%);
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}

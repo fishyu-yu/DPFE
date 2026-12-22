@@ -338,6 +338,77 @@ class MobileAuthTests(unittest.TestCase):
         self.assert_revoked(admin)
         self.assertEqual(self.web.get("/api/admin").status_code, 401)
 
+    def test_delete_account_revokes_grants_and_preserves_banks(self):
+        data = verified(self.site, self.member)
+        pair = self.issue("register", data)
+        user = pair["user"]
+        self.web.post("/api/auth/login", json=self.member).raise_for_status()
+        headers = bearer(pair)
+
+        def remove(**values):
+            return self.app.request(
+                "DELETE", "/api/account", headers=headers, json={"user": user, **values}
+            )
+
+        self.assertEqual(remove(password="incorrect").status_code, 400)
+        self.assertEqual(
+            remove(user="other", password=data["password"]).status_code, 403
+        )
+        self.site.room.post(user, "private message")
+        with self.site.db() as c:
+            c.execute("INSERT INTO courses VALUES('mine',?,'share',0,'{}',1)", (user,))
+            c.execute("INSERT INTO joined VALUES('other','mine')")
+            c.execute("INSERT INTO joined VALUES(?,'another')", (user,))
+            c.execute("INSERT INTO practice(user) VALUES(?)", (user,))
+            c.execute("INSERT INTO usage VALUES(?,'2026-01-01',1)", (user,))
+            c.execute("INSERT INTO mail_requests VALUES(?,0)", (data["email"],))
+        result = remove(password=data["password"])
+        result.raise_for_status()
+        self.assert_cors(result)
+        self.assert_revoked(pair)
+        self.assertEqual(self.web.get("/api/square").status_code, 401)
+        self.assertFalse(self.site.room.messages)
+        with self.site.db() as c:
+            for table in ("sessions", "joined", "practice", "usage"):
+                self.assertFalse(
+                    c.execute(f"SELECT * FROM {table} WHERE user=?", (user,)).fetchone()
+                )
+            self.assertFalse(
+                c.execute("SELECT * FROM people WHERE id=?", (user,)).fetchone()
+            )
+            self.assertFalse(c.execute("SELECT * FROM mobile_sessions").fetchone())
+            self.assertFalse(
+                c.execute(
+                    "SELECT * FROM mail_requests WHERE email=?", (data["email"],)
+                ).fetchone()
+            )
+            self.assertFalse(
+                c.execute(
+                    "SELECT * FROM audit WHERE actor=?", (data["name"],)
+                ).fetchone()
+            )
+            self.assertIsNotNone(
+                c.execute(
+                    "SELECT * FROM courses WHERE id='mine' AND owner='deleted' AND code='share' AND visible=0"
+                ).fetchone()
+            )
+            self.assertIsNotNone(
+                c.execute(
+                    "SELECT * FROM joined WHERE user='other' AND course='mine'"
+                ).fetchone()
+            )
+
+    def test_cannot_delete_last_usable_admin(self):
+        pair = self.issue("login", self.owner)
+        result = self.app.request(
+            "DELETE",
+            "/api/account",
+            headers=bearer(pair),
+            json={"user": pair["user"], "password": self.owner["password"]},
+        )
+        self.assertEqual(result.status_code, 403)
+        self.assertTrue(self.app.get("/api/home", headers=bearer(pair)).json()["admin"])
+
     def test_rate_limit_shared_with_web(self):
         self.site.attempts["testclient"] = [time.time()] * 19
         wrong = self.app.post(TOKEN + "login", json=self.member)

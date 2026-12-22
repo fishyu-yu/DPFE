@@ -1,3 +1,4 @@
+import { pickPhoto } from "./platform/camera";
 import { useMemo, useState, useRef } from "react";
 import {
   FileUp,
@@ -244,6 +245,21 @@ function Workspace({
     form.set("file", new File([JSON.stringify(arr)], "parse.json"));
     return api<Q[]>("import", form);
   }
+  async function photo(camera: boolean) {
+    try {
+      const file = await pickPhoto(camera);
+      if (!file) return;
+      if (file.size > 3_000_000) throw Error("图片须在 3 MB 以内，请先裁剪");
+      if (
+        confirm(
+          "将把整张图片发给当前站点和配置的 AI 服务识别，请确认不含敏感信息。",
+        )
+      )
+        await read(file);
+    } catch (error) {
+      fail(error);
+    }
+  }
   async function read(f?: File) {
     E("");
     B("识别中…");
@@ -467,6 +483,24 @@ function Workspace({
               <b>点按选择文件，或拖到这里</b>
               <small>文字 PDF、DOCX、XLSX、TXT、MD、JSON · 最大 8 MB</small>
             </Dropzone>
+            {aiRead && ai.ready && !(guest && ai.shared) && (
+              <div className="row wrap">
+                <Button
+                  variant="outline"
+                  disabled={!!busy}
+                  onClick={() => photo(true)}
+                >
+                  拍照识题
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={!!busy}
+                  onClick={() => photo(false)}
+                >
+                  从相册选择
+                </Button>
+              </div>
+            )}
             <label>
               或粘贴题目
               <textarea
