@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(DPFEWidgetPlugin.class);
+        registerPlugin(ShareInboxPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

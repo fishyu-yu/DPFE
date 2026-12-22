@@ -7,6 +7,7 @@ final class DPFEBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(DPFEWidgetPlugin())
+        bridge?.registerPluginInstance(DPFEInboxPlugin())
     }
 }
 
@@ -69,5 +70,46 @@ final class DPFEWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve()
             }
         }
+    }
+}
+
+@objc(DPFEInboxPlugin)
+final class DPFEInboxPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "DPFEInboxPlugin"
+    let jsName = "DPFEInbox"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "peek", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "discard", returnType: CAPPluginReturnPromise)
+    ]
+
+    private var file: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: StudySummary.group)?.appendingPathComponent("share-inbox.plist")
+    }
+
+    private func load(_ url: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url), data.count <= 3_100_000 else { return nil }
+        return (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any]
+    }
+
+    @objc func peek(_ call: CAPPluginCall) {
+        guard let url = file, let value = load(url), let id = value["id"] as? String, let date = value["time"] as? Date else {
+            call.resolve([:])
+            return
+        }
+        if Date().timeIntervalSince(date) > 86400 {
+            try? FileManager.default.removeItem(at: url)
+            call.resolve([:])
+        } else if let text = value["text"] as? String {
+            call.resolve(["id": id, "text": text])
+        } else if let data = value["image"] as? Data, let type = value["type"] as? String {
+            call.resolve(["id": id, "image": data.base64EncodedString(), "type": type])
+        } else { call.resolve([:]) }
+    }
+
+    @objc func discard(_ call: CAPPluginCall) {
+        if let url = file, let id = call.getString("id"), load(url)?["id"] as? String == id {
+            try? FileManager.default.removeItem(at: url)
+        }
+        call.resolve()
     }
 }

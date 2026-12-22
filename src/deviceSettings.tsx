@@ -1,3 +1,8 @@
+import {
+  observeShares,
+  discardShared,
+  type SharedItem,
+} from "./platform/inbox";
 import { setHaptics } from "./platform/haptics";
 import { gateEnabled, setGate } from "./platform/biometrics";
 import { observeWidget, updateWidget } from "./platform/widget";
@@ -10,7 +15,7 @@ import {
 } from "./platform/push";
 import { useEffect, useState } from "react";
 import { currentServer, capabilities, offlineUser } from "./apiClient";
-import { Button } from "./common";
+import { Button, Popup } from "./common";
 import {
   api,
   useHome,
@@ -78,6 +83,8 @@ export function NativeRuntime() {
     if (prefs) setHaptics(prefs.haptics !== false);
   }, [prefs]);
   const [tick, bump] = useState(0);
+  const [shared, setShared] = useState<SharedItem>();
+  useEffect(() => observeShares(setShared), [h.user]);
   const { summary, exams } = summaryFor(h);
   const signature = JSON.stringify([summary, exams]);
   useEffect(() => observeWidget(go, () => bump((n) => n + 1)), []);
@@ -140,7 +147,41 @@ export function NativeRuntime() {
       }),
     [h.user, h.courses, h.state.last],
   );
-  return null;
+  if (
+    !shared ||
+    location.hash === "#/import" ||
+    location.hash.startsWith("#/quiz/")
+  )
+    return null;
+  return (
+    <Popup title="收到分享内容" close={() => setShared(undefined)}>
+      <p>
+        收到一份{shared.image ? "图片" : "文本"}。打开导入页预览，不会自动上传。
+        {h.local ? "请先登录后导入。" : ""}
+      </p>
+      <small>当前站点：{currentServer()}</small>
+      <div className="row wrap">
+        <Button
+          variant="outline"
+          onClick={() => {
+            void discardShared(shared.id);
+            setShared(undefined);
+          }}
+        >
+          丢弃
+        </Button>
+        <Button
+          disabled={h.offline}
+          onClick={() => {
+            setShared(undefined);
+            go(h.local ? "login" : "import");
+          }}
+        >
+          {h.local ? "前往登录" : h.offline ? "联网后导入" : "预览分享内容"}
+        </Button>
+      </div>
+    </Popup>
+  );
 }
 
 export function DeviceSettings() {

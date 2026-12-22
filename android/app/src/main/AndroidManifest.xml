@@ -30,6 +30,11 @@
                 <data android:scheme="dpfe" android:host="open" android:path="/home" />
                 <data android:scheme="dpfe" android:host="open" android:path="/review" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <receiver

@@ -28,12 +28,18 @@ async function bridge(page: Page, pair: object) {
         "rmdir",
       ],
       DPFEWidget: ["update", "setBadge"],
+      DPFEInbox: ["peek", "discard", "addListener"],
     };
     const prefs = new Map<string, string>(),
       files = new Map<string, string>();
     const calls: { plugin: string; method: string; args: any }[] = [];
     const events: Record<string, (args: any) => void> = {};
-    const device = { calls, events, granted: false };
+    const device = {
+      calls,
+      events,
+      granted: false,
+      share: undefined as unknown,
+    };
     Object.assign(window, {
       androidBridge: {},
       device,
@@ -56,6 +62,10 @@ async function bridge(page: Page, pair: object) {
         },
         async nativePromise(plugin: string, method: string, args: any = {}) {
           calls.push({ plugin, method, args });
+          if (plugin === "DPFEInbox") {
+            if (method === "discard") device.share = undefined;
+            return device.share ?? {};
+          }
           if (plugin === "BiometricAuthNative") {
             if (method === "checkBiometry")
               return { isAvailable: true, strongBiometryIsAvailable: true };
@@ -301,4 +311,56 @@ test("native gate protects cold start and five minute resume without losing the 
   });
   await page.getByText("使用面容或指纹").click();
   await expect(page.locator(".quizMeta")).toContainText("2 / 12");
+});
+
+test("external text is staged, then previewed and saved only after explicit confirmation", async ({
+  page,
+  request,
+}) => {
+  const origin = "https://exam.f1shyu.com";
+  const login = await request.post("/api/auth/token/demo", {
+    headers: { "x-study": "1", "x-study-client": "token" },
+    data: {},
+  });
+  const pair = await login.json();
+  await bridge(page, pair);
+  let uploads = 0;
+  await page.route(origin + "/**", async (route) => {
+    const req = route.request(),
+      url = new URL(req.url());
+    if (url.pathname === "/api/imports" && req.method() === "POST") uploads++;
+    const response = await request.fetch(url.pathname + url.search, {
+      method: req.method(),
+      headers: req.headers(),
+      data: req.postDataBuffer() ?? undefined,
+    });
+    return route.fulfill({
+      status: response.status(),
+      body: await response.body(),
+      headers: {
+        "access-control-allow-origin": "*",
+        "content-type": "application/json",
+      },
+    });
+  });
+  await page.goto("/");
+  await page.waitForFunction(
+    () => !!Reflect.get(window, "device").events.available,
+  );
+  await page.evaluate(() => {
+    const d = Reflect.get(window, "device");
+    d.share = { id: "shared-1", text: "1. 【判断题】分享导入题目\n答案：正确" };
+    d.events.available({});
+  });
+  await page.getByRole("button", { name: "预览分享内容" }).click();
+  const preview = page.getByRole("region", { name: "分享内容预览" });
+  await expect(preview).toContainText("分享导入题目");
+  await preview.getByRole("button", { name: "加入文本框" }).click();
+  await expect(page.locator("textarea")).toHaveValue(/分享导入题目/);
+  expect(uploads).toBe(0);
+  await page.getByRole("button", { name: "识别题目" }).click();
+  await expect(page.locator(".bankstem")).toContainText("分享导入题目");
+  expect(uploads).toBe(1);
+  await page.getByRole("button", { name: "保存题库" }).click();
+  await expect(page).toHaveURL(/#\/setup\//);
 });

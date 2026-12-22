@@ -20,9 +20,12 @@
 		6669F9818618B55E1A42D97E /* DPFEBridgeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D47637CA8B23AED85F27E88E /* DPFEBridgeViewController.swift */; };
 		43BB5EE4F9329B215F74B8D6 /* StudySummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CD6AA2E3821325220C3CB5A /* StudySummary.swift */; };
 		376E0E998FDC8A4D0A9AC8E7 /* DPFEWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = DA5E0DA1528CB049E473DD24 /* DPFEWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D9F0AABBCCDDEEFF00110001 /* DPFEShare.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D9F0AABBCCDDEEFF00110009 /* DPFEShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		7F8C7BD8321A32B621AFDBE2 /* DPFEWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = E96B7A3CF82F78DC2CEC4EBB /* DPFEWidget.swift */; };
+		D9F0AABBCCDDEEFF00110002 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F0AABBCCDDEEFF00110005 /* ShareViewController.swift */; };
 		39078C3AFA0956D893F9BBAB /* StudySummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CD6AA2E3821325220C3CB5A /* StudySummary.swift */; };
 		E73C2B02AC2D9D66B52A36E5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 429A199B6BC7AFEC127B6F01 /* PrivacyInfo.xcprivacy */; };
+		D9F0AABBCCDDEEFF00110003 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D9F0AABBCCDDEEFF00110008 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -32,6 +35,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 2FD572109CC3922FBBDA09AB;
 			remoteInfo = DPFEWidget;
+		};
+		D9F0AABBCCDDEEFF00110004 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D9F0AABBCCDDEEFF00110012;
+			remoteInfo = DPFEShare;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -43,6 +53,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				376E0E998FDC8A4D0A9AC8E7 /* DPFEWidget.appex in Embed App Extensions */,
+				D9F0AABBCCDDEEFF00110001 /* DPFEShare.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -65,11 +76,16 @@
 		D47637CA8B23AED85F27E88E /* DPFEBridgeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DPFEBridgeViewController.swift; sourceTree = "<group>"; };
 		08A77ECDAA5238C0FDB0C624 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		E96B7A3CF82F78DC2CEC4EBB /* DPFEWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DPFEWidget.swift; sourceTree = "<group>"; };
+		D9F0AABBCCDDEEFF00110005 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		1CD6AA2E3821325220C3CB5A /* StudySummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudySummary.swift; sourceTree = "<group>"; };
 		1A2EF2F264809DBDB4A801D9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D9F0AABBCCDDEEFF00110006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		7F26CF998ECF9F6DF4ABB61C /* DPFEWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DPFEWidget.entitlements; sourceTree = "<group>"; };
+		D9F0AABBCCDDEEFF00110007 /* DPFEShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DPFEShare.entitlements; sourceTree = "<group>"; };
 		429A199B6BC7AFEC127B6F01 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		D9F0AABBCCDDEEFF00110008 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		DA5E0DA1528CB049E473DD24 /* DPFEWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DPFEWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D9F0AABBCCDDEEFF00110009 /* DPFEShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DPFEShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -88,6 +104,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D9F0AABBCCDDEEFF00110010 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -97,6 +120,7 @@
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				B89CA5C4FD86C3A0F8C2064D /* DPFEWidget */,
+				D9F0AABBCCDDEEFF00110011 /* DPFEShare */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -106,6 +130,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				DA5E0DA1528CB049E473DD24 /* DPFEWidget.appex */,
+				D9F0AABBCCDDEEFF00110009 /* DPFEShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -141,6 +166,17 @@
 			path = DPFEWidget;
 			sourceTree = "<group>";
 		};
+		D9F0AABBCCDDEEFF00110011 /* DPFEShare */ = {
+			isa = PBXGroup;
+			children = (
+				D9F0AABBCCDDEEFF00110005 /* ShareViewController.swift */,
+				D9F0AABBCCDDEEFF00110006 /* Info.plist */,
+				D9F0AABBCCDDEEFF00110007 /* DPFEShare.entitlements */,
+				D9F0AABBCCDDEEFF00110008 /* PrivacyInfo.xcprivacy */,
+			);
+			path = DPFEShare;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -157,6 +193,7 @@
 			);
 			dependencies = (
 				8947D914B800D098ED04D9E4 /* PBXTargetDependency */,
+				D9F0AABBCCDDEEFF00110015 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -181,6 +218,23 @@
 			name = DPFEWidget;
 			productName = DPFEWidget;
 			productReference = DA5E0DA1528CB049E473DD24 /* DPFEWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		D9F0AABBCCDDEEFF00110012 /* DPFEShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D9F0AABBCCDDEEFF00110018 /* Build configuration list for PBXNativeTarget "DPFEShare" */;
+			buildPhases = (
+				D9F0AABBCCDDEEFF00110014 /* Sources */,
+				D9F0AABBCCDDEEFF00110010 /* Frameworks */,
+				D9F0AABBCCDDEEFF00110013 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DPFEShare;
+			productName = DPFEShare;
+			productReference = D9F0AABBCCDDEEFF00110009 /* DPFEShare.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -208,6 +262,13 @@
 							com.apple.ApplicationGroups.iOS = { enabled = 1; };
 						};
 					};
+					D9F0AABBCCDDEEFF00110012 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = { enabled = 1; };
+						};
+					};
 				};
 			};
 			buildConfigurationList = 504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */;
@@ -228,6 +289,7 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				2FD572109CC3922FBBDA09AB /* DPFEWidget */,
+				D9F0AABBCCDDEEFF00110012 /* DPFEShare */,
 			);
 		};
 /* End PBXProject section */
@@ -255,6 +317,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D9F0AABBCCDDEEFF00110013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D9F0AABBCCDDEEFF00110003 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -278,6 +348,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D9F0AABBCCDDEEFF00110014 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D9F0AABBCCDDEEFF00110002 /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -285,6 +363,11 @@
 			isa = PBXTargetDependency;
 			target = 2FD572109CC3922FBBDA09AB /* DPFEWidget */;
 			targetProxy = B87E7C8130627DCC397A2E9C /* PBXContainerItemProxy */;
+		};
+		D9F0AABBCCDDEEFF00110015 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D9F0AABBCCDDEEFF00110012 /* DPFEShare */;
+			targetProxy = D9F0AABBCCDDEEFF00110004 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -488,6 +571,29 @@
 			};
 			name = Debug;
 		};
+		D9F0AABBCCDDEEFF00110016 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = DPFEShare/DPFEShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 4;
+				INFOPLIST_FILE = DPFEShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.f1shyu.dpfe.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		2796415B6C487A546D538ABD /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -504,6 +610,29 @@
 				);
 				MARKETING_VERSION = 0.1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.f1shyu.dpfe.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		D9F0AABBCCDDEEFF00110017 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = DPFEShare/DPFEShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 4;
+				INFOPLIST_FILE = DPFEShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.f1shyu.dpfe.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
@@ -537,6 +666,15 @@
 			buildConfigurations = (
 				3824F53554ABA387DE768C49 /* Debug */,
 				2796415B6C487A546D538ABD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D9F0AABBCCDDEEFF00110018 /* Build configuration list for PBXNativeTarget "DPFEShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D9F0AABBCCDDEEFF00110016 /* Debug */,
+				D9F0AABBCCDDEEFF00110017 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
