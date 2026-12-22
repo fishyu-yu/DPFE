@@ -160,13 +160,37 @@ export async function switchServer(input: string) {
 async function remember(next: Tokens) {
   if (!next.access_token || !next.refresh_token || !next.user)
     throw Error("服务器未返回有效的登录凭据");
-  if (tokens && tokens.user !== next.user) await forgetAccount(tokens.user);
+  if (tokens && tokens.user !== next.user) {
+    await releaseDevice(tokens);
+    await forgetAccount(tokens.user);
+  }
   await secureStorage.set(tokenKey(), JSON.stringify(next));
   tokens = next;
 }
 
+async function releaseDevice(session: Tokens) {
+  if (!native || server !== "https://exam.f1shyu.com") return;
+  const push = await import("./platform/push");
+  if (
+    !push.canPush(server, health?.push_platforms) ||
+    !(await storage.get("dpfe-installation"))
+  )
+    return;
+  await push.stopPush();
+  await send(
+    "push/unregister",
+    {
+      method: "POST",
+      body: JSON.stringify(await push.deviceId()),
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(2500),
+    },
+    session,
+  ).catch(() => {});
+}
 export async function clearSession() {
   const previous = offlineUser();
+  if (tokens) await releaseDevice(tokens).catch(() => {});
   if (native)
     await import("./platform/reminders")
       .then((m) => m.replaceReminders([]))

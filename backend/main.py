@@ -31,6 +31,7 @@ from . import (
     leaderboard,
     study_room,
     moderation,
+    push,
 )
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -119,6 +120,7 @@ with db() as c:
     """)
     initialize(c)
     sessions.initialize(c)
+    push.initialize(c)
     moderation.initialize(c)
     leaderboard.initialize(c)
     seed(c)
@@ -282,6 +284,7 @@ def admin(u=Depends(auth)):
     return u
 
 
+app.include_router(push.routes(db, auth))
 app.include_router(routes(db, admin, today, LIMIT))
 app.include_router(mail.routes(db, admin, cipher))
 app.include_router(updates.routes(admin))
@@ -436,6 +439,7 @@ def health():
         "version": app.version,
         "api_version": 1,
         "token_auth": True,
+        "push_platforms": push.platforms(),
         "min_client_version": os.getenv("DPFE_MIN_CLIENT_VERSION", ""),
     }
 
@@ -544,7 +548,7 @@ def token_auth(action: str, body: dict, req: Request):
         "请提供刷新令牌",
     )
     with db() as c:
-        grant = sessions.consume(c, refresh)
+        grant, device = push.consume(c, refresh)
         req.state.actor = grant
         if action == "logout":
             return {"ok": True}
@@ -553,7 +557,9 @@ def token_auth(action: str, body: dict, req: Request):
             "请重新登录",
             401,
         )
-        return sessions.issue(c, grant["id"], grant["expire"])
+        issued = sessions.issue(c, grant["id"], grant["expire"])
+        push.restore_device(c, device, issued)
+        return issued
 
 
 @app.post("/api/auth/{action}")

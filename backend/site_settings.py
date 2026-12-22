@@ -156,11 +156,20 @@ def routes(db, admin, cipher, today, limit):
     def write_site(data: Site):
         _check_logo(data.logo)
         with db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            previous = c.execute(
+                "SELECT announcement FROM settings WHERE id=1"
+            ).fetchone()[0]
             c.execute(
                 "UPDATE settings SET site_name=?,site_description=?,announcement=?,logo=? WHERE id=1",
                 (data.name, data.description, data.announcement, data.logo),
             )
-            return get_public(c)
+            site = get_public(c)
+        if data.announcement and data.announcement != previous.strip():
+            from . import push
+
+            push.notify(db, "announcement")
+        return site
 
     @router.get("/ai")
     def read_ai():

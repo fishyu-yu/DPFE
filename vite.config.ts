@@ -3,7 +3,13 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 
 // The toolchain uses relative URLs inside a classic Worker. Keep it out of the page bundle.
 function javaAssets() {
@@ -47,6 +53,11 @@ function javaAssets() {
 }
 javaAssets();
 export default defineConfig({
+  define: {
+    __FCM_CONFIGURED__: JSON.stringify(
+      existsSync("android/app/google-services.json"),
+    ),
+  },
   plugins: [
     react(),
     tailwindcss(),

@@ -164,6 +164,10 @@ def routes(db, room, member, chat_member, admin):
                     (u["id"], now, report_id),
                 )
             req.state.event = "chat." + data.action
+        if data.action == "resolve":
+            from . import push
+
+            push.notify(db, "report_resolved", row["reporter"])
         return {"ok": True}
 
     return router

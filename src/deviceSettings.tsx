@@ -1,7 +1,23 @@
+import {
+  askPushPermission,
+  canPush,
+  watchPush,
+  deviceId,
+  stopPush,
+} from "./platform/push";
 import { useEffect, useState } from "react";
-import { currentServer } from "./apiClient";
+import { currentServer, capabilities, offlineUser } from "./apiClient";
 import { Button } from "./common";
-import { useHome, go, notify, start, stat, today, type Home } from "./store";
+import {
+  api,
+  useHome,
+  go,
+  notify,
+  start,
+  stat,
+  today,
+  type Home,
+} from "./store";
 import { planReminders } from "./platform/reminderPlan";
 import {
   allowReminders,
@@ -83,6 +99,19 @@ export function NativeRuntime() {
     }, 180);
     return () => clearTimeout(timer);
   }, [signature, prefs, tick]);
+  useEffect(() => {
+    if (!prefs?.push || h.guest || h.offline || !h.user || document.hidden)
+      return;
+    return watchPush(
+      currentServer(),
+      capabilities()?.push_platforms,
+      async (body) => {
+        if (offlineUser() === h.user) await api("push/register", body);
+      },
+      notify,
+      go,
+    );
+  }, [prefs?.push, h.guest, h.offline, h.user, tick]);
   useEffect(
     () =>
       onReminder((path) => {
@@ -105,6 +134,10 @@ export function DeviceSettings() {
   const [busy, setBusy] = useState(false);
   if (!prefs) return null;
   const { times, reminders } = prefs;
+  const supported =
+    canPush(currentServer(), capabilities()?.push_platforms) &&
+    !h.guest &&
+    !!h.user;
   async function update(patch: Partial<Preferences>) {
     if (!prefs || busy) return;
     setBusy(true);
@@ -112,6 +145,11 @@ export function DeviceSettings() {
     try {
       if (patch.reminders && !(await allowReminders()))
         throw Error(permissionHint);
+      if (patch.push && supported) await askPushPermission();
+      if (patch.push === false && supported) {
+        await api("push/unregister", await deviceId());
+        await stopPush();
+      }
       if (patch.reminders === false) await replaceReminders([]);
       await savePreferences(prefKey(h.user), { ...prefs, ...patch });
     } catch (e) {
@@ -195,6 +233,30 @@ export function DeviceSettings() {
           </small>
         </>
       )}
+      <div className="listRow">
+        <div>
+          服务器通知
+          <small>
+            {h.guest
+              ? "登录官方站正式账号后可用"
+              : supported
+                ? "导入完成、举报处理结果和站点公告"
+                : "当前站点或安装包未启用推送，不影响本地提醒"}
+          </small>
+        </div>
+        {supported && (
+          <Button
+            variant="outline"
+            role="switch"
+            aria-label="服务器通知"
+            aria-checked={!!prefs.push}
+            disabled={busy || h.offline}
+            onClick={() => update({ push: !prefs.push })}
+          >
+            {prefs.push ? "已开启" : "已关闭"}
+          </Button>
+        )}
+      </div>
     </section>
   );
 }

@@ -155,6 +155,7 @@ def _snapshot(db, directory, work, cipher, kind):
             source.backup(copy, pages=128)
         copy.execute("PRAGMA journal_mode=DELETE")
         copy.execute("PRAGMA secure_delete=ON")
+        copy.execute("DELETE FROM push_devices")
         copy.execute("DELETE FROM mobile_sessions")
         copy.execute("DELETE FROM sessions")
         copy.execute("DELETE FROM registration_codes")
@@ -207,6 +208,7 @@ def _check_candidate(c, path):
             "practice",
             "guest_ai",
             "mobile_sessions",
+            "push_devices",
             "chat_blocks",
             "chat_mutes",
             "chat_reports",
@@ -241,6 +243,7 @@ def _replace(c, tables):
         if name not in {
             "sessions",
             "mobile_sessions",
+            "push_devices",
             "registration_codes",
             "mail_requests",
         }:
