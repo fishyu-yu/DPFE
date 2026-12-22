@@ -4,6 +4,7 @@ import { Button, Tabs, Wait, Empty, LoadingRegion } from "./common";
 import { api, refresh, notify, go, type Full } from "./store";
 import { MailSettings, UpdateSettings } from "./maintenance";
 import { FileDown, Plus, Trash2 } from "lucide-react";
+const ChatReports = lazy(() => import("./chatReports"));
 const Members = lazy(() => import("./members"));
 const Backup = lazy(() => import("./backup"));
 const Audit = lazy(() => import("./audit"));
@@ -41,6 +42,7 @@ const labels: Record<string, string> = {
   site: "站点设置",
   backup: "备份恢复",
   logs: "日志",
+  reports: "举报处理",
 };
 
 async function download(c: Shared) {
@@ -325,6 +327,7 @@ export default function Admin({ tab = "overview" }: { tab?: string }) {
           </div>
         )}
         {view === "backup" && <Backup />}
+        {view === "reports" && <ChatReports />}
         {(view === "overview" || view === "logs") && (
           <Audit overview={view === "overview"} />
         )}

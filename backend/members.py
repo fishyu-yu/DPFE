@@ -231,6 +231,14 @@ def routes(db, admin, auth, digest_password, room, imports):
             c.execute("UPDATE courses SET owner='deleted' WHERE owner=?", (user,))
             c.execute("UPDATE audit SET actor='已注销' WHERE actor=?", (u["name"],))
             c.execute("UPDATE audit SET target='' WHERE target=?", (user,))
+            c.execute(
+                "DELETE FROM chat_blocks WHERE owner=? OR blocked=?", (user, user)
+            )
+            c.execute("DELETE FROM chat_mutes WHERE user=?", (user,))
+            c.execute(
+                "DELETE FROM chat_reports WHERE author=? OR reporter=?", (user, user)
+            )
+            c.execute("UPDATE chat_reports SET handler=NULL WHERE handler=?", (user,))
             c.execute("DELETE FROM people WHERE id=?", (user,))
         room.forget(user, keys)
         req.state.actor = None

@@ -49,7 +49,7 @@ import {
 import { Button, Tabs, Empty, Line, Share, RouteButton } from "./common";
 import { TrendBlock } from "./home";
 import { Subject } from "./art";
-import { defaultOpacity } from "./studyRoom";
+import { BlockList, chatRules, defaultOpacity } from "./studyRoom";
 import { ProgressSync } from "./progressSync";
 export function Setup({ id, exam = false }: { id: string; exam?: boolean }) {
   const { courses, state: s } = useHome(),
@@ -453,7 +453,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             <div>
               聊天弹幕
               <p className="muted" id="danmakuInfo">
-                全站同学发送的消息会从右向左飘过刷题页，模考期间暂停。
+                消息全站可见，模考期间暂停。{chatRules}
               </p>
             </div>
             <Button
@@ -472,6 +472,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             </Button>
           </div>
         )}
+        {!guest && <BlockList />}
         {!guest && s.danmaku && (
           <label className="danmakuSetting">
             <span className="row">

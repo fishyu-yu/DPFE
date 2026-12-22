@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, History, MessageSquareText, Send } from "lucide-react";
-import { Popup } from "./common";
+import { Button, Popup } from "./common";
 import { Popover } from "radix-ui";
-import { api, notify } from "./store";
+import { api, notify, useHome } from "./store";
 import { flushClock } from "./practiceClock";
 import "./studyRoom.css";
 
@@ -186,9 +186,11 @@ function Danmaku({
       setLanes([[], [], []]);
       return;
     }
-    if (!incoming.length) return;
+    const visibleIds = seen.current;
     setLanes((old) => {
-      const queues = old.map((lane) => [...lane]);
+      const queues = old.map((lane) =>
+        lane.filter((line) => visibleIds.has(line.id)),
+      );
       for (const line of incoming) {
         const shortest = queues.reduce((a, b) =>
           a.length <= b.length ? a : b,
@@ -220,6 +222,153 @@ function Danmaku({
   );
 }
 
+export const chatRules = "禁止骚扰、广告和违规内容，违规可被禁言或停用账号。";
+
+export function BlockList() {
+  const [people, setPeople] = useState<{ id: string; name: string }[]>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function load() {
+    setBusy(true);
+    setError("");
+    try {
+      setPeople(await api("study/blocks"));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function unblock(id: string) {
+    setBusy(true);
+    try {
+      await api("study/blocks/" + encodeURIComponent(id), undefined, "DELETE");
+      setPeople((old) => old?.filter((person) => person.id !== id));
+      notify("已解除拉黑");
+    } catch (e) {
+      notify(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details
+      onToggle={(e) => {
+        if (e.currentTarget.open) void load();
+      }}
+    >
+      <summary className="cursor-pointer py-2">聊天黑名单</summary>
+      <small>拉黑后双方互相看不到对方的聊天和弹幕。</small>
+      {error ? (
+        <p role="alert" className="no">
+          {error}
+        </p>
+      ) : (
+        !people?.length && (
+          <p className="muted py-2">{busy ? "正在读取…" : "暂无拉黑用户"}</p>
+        )
+      )}
+      {people?.map((p) => (
+        <div key={p.id} className="listRow">
+          <bdi>{p.name}</bdi>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => unblock(p.id)}
+          >
+            解除拉黑
+          </Button>
+        </div>
+      ))}
+    </details>
+  );
+}
+
+function MessageActions({
+  line,
+  onBlock,
+}: {
+  line: ChatLine;
+  onBlock: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [reported, setReported] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(report?: FormData) {
+    if (
+      !report &&
+      !confirm(`拉黑「${line.name}」？双方将互相看不到对方的消息。`)
+    )
+      return;
+    const block = !report || report.has("block");
+    setBusy(true);
+    setError("");
+    try {
+      const path =
+        "study/messages/" + line.id + (report ? "/report" : "/block");
+      await api(path, report ? { reason: report.get("reason"), block } : {});
+      if (report) setReported(true);
+      if (block) onBlock();
+      setOpen(false);
+      notify(report ? (block ? "已举报并拉黑" : "举报已提交") : "已拉黑");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <div className="row roomActions">
+        <button
+          disabled={busy || reported}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {reported ? "已举报" : open ? "取消举报" : "举报"}
+        </button>
+        <button disabled={busy} onClick={() => submit()}>
+          拉黑
+        </button>
+      </div>
+      {open && (
+        <form
+          className="reportForm"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit(new FormData(e.currentTarget));
+          }}
+        >
+          <label>
+            举报原因
+            <select name="reason" defaultValue="" required>
+              <option value="" disabled>
+                请选择原因
+              </option>
+              {["骚扰", "广告", "违规内容", "其他"].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+          <small>举报会将这条消息和你的账号信息交给本站管理员审核。</small>
+          <label className="row">
+            <input name="block" type="checkbox" />
+            同时拉黑对方
+          </label>
+          <Button disabled={busy}>提交举报</Button>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="no">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function StudyChat({
   user,
   opacity = defaultOpacity,
@@ -228,6 +377,7 @@ export function StudyChat({
   opacity?: number;
 }) {
   const visible = useVisible();
+  const { name } = useHome();
   const [lines, setLines] = useState<ChatLine[]>([]),
     [failed, setFailed] = useState(false),
     [collapsed, setCollapsed] = useState(false),
@@ -243,17 +393,29 @@ export function StudyChat({
     async function read() {
       try {
         const query = cursor === undefined ? "" : "?after=" + cursor;
-        const data = await api<{ cursor: number; messages: ChatLine[] }>(
-          "study/messages" + query,
-          undefined,
-          undefined,
-          { signal: AbortSignal.timeout(6000) },
-        );
+        const data = await api<{
+          cursor: number;
+          messages: ChatLine[];
+          visible?: number[];
+        }>("study/messages" + query, undefined, undefined, {
+          signal: AbortSignal.timeout(6000),
+        });
         if (!active) return;
         cursor = data.cursor;
         setFailed(false);
-        if (data.messages.length)
-          setLines((old) => mergeLines(old, data.messages));
+        const allowed = data.visible && new Set(data.visible);
+        setLines((old) => {
+          const kept = allowed
+            ? old.filter(
+                (line) => line.id > data.cursor || allowed.has(line.id),
+              )
+            : old;
+          return data.messages.length
+            ? mergeLines(kept, data.messages)
+            : kept.length === old.length
+              ? old
+              : kept;
+        });
         timer = window.setTimeout(read, 2500);
       } catch {
         if (!active) return;
@@ -304,6 +466,7 @@ export function StudyChat({
       {!collapsed && (
         <>
           {failed && <small role="status">连接中断，正在重试…</small>}
+          <small className="chatRules">{chatRules}</small>
           <form onSubmit={send}>
             <input
               ref={input}
@@ -336,12 +499,25 @@ export function StudyChat({
           </button>
           {history && (
             <Popup title="最近弹幕" close={() => setHistory(false)}>
+              <small>{chatRules} 可举报或拉黑最近一分钟内的消息发送者。</small>
               <div className="roomLines">
                 {!lines.length && <small>还没有新消息</small>}
                 {lines.toReversed().map((line) => (
-                  <p key={line.id}>
-                    <bdi>{line.name}</bdi>：<bdi>{line.text}</bdi>
-                  </p>
+                  <article key={line.id}>
+                    <p>
+                      <bdi>{line.name}</bdi>：<bdi>{line.text}</bdi>
+                    </p>
+                    {line.name !== name && (
+                      <MessageActions
+                        line={line}
+                        onBlock={() =>
+                          setLines((old) =>
+                            old.filter((other) => other.name !== line.name),
+                          )
+                        }
+                      />
+                    )}
+                  </article>
                 ))}
               </div>
             </Popup>

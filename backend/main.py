@@ -30,6 +30,7 @@ from . import (
     guest,
     leaderboard,
     study_room,
+    moderation,
 )
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -118,6 +119,7 @@ with db() as c:
     """)
     initialize(c)
     sessions.initialize(c)
+    moderation.initialize(c)
     leaderboard.initialize(c)
     seed(c)
 
@@ -672,16 +674,22 @@ def chat_member(u=Depends(member)):
     return u
 
 
+app.include_router(moderation.routes(db, room, member, chat_member, admin))
+
+
 @app.get("/api/study/messages")
 def messages(after: int | None = None, u=Depends(chat_member)):
     with db() as c:
-        return room.read(c, after)
+        return room.read(c, after, moderation.hidden(c, u["id"]))
 
 
 @app.post("/api/study/messages")
-def send_message(data: study_room.Message, u=Depends(chat_member)):
+def send_message(data: study_room.Message, req: Request, u=Depends(chat_member)):
     check(data.user == u["id"], "账号已变更，请刷新", 409)
-    mid, text = room.post(u["id"], data.text)
+    with db() as c:
+        members._begin(c, req, u, require_admin=False)
+        moderation.check_speech(c, u["id"])
+        mid, text = room.post(u["id"], data.text)
     return dict(id=mid, text=text, name=u["name"])
 
 

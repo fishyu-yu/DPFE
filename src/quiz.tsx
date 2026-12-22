@@ -148,6 +148,11 @@ function Player({ c, r }: { c: Full; r: Run }) {
           ? {
               ...q,
               ...cached,
+              ai_explanation: !!(
+                cached.ai_explanation ||
+                cached.explanation ||
+                cached.pitfall
+              ),
               source: q.answer ? q.source : cached.source || q.source,
             }
           : !q.answer &&
@@ -561,8 +566,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
                     : "参考答案"}
               </strong>
               <small>
-                {q.source}
-                {q.source === "AI 生成" ? " · 请核对" : ""}
+                {q.source === "AI 生成" || q.ai_explanation
+                  ? "AI 生成，仅供参考"
+                  : q.source}
               </small>
             </div>
             {auto && (

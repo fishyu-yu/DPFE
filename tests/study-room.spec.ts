@@ -32,7 +32,7 @@ test("two members see active study, cross-course messages and opt out", async ({
 }) => {
   const secret = process.env.TEST_ADMIN_PASSWORD;
   test.skip(!secret, "Requires the isolated test administrator");
-  test.setTimeout(45000);
+  test.setTimeout(65000);
   const peer = await browser.newPage({
     baseURL: process.env.TEST_URL || "http://localhost:8010",
     viewport: { width: 1280, height: 830 },
@@ -137,7 +137,20 @@ test("two members see active study, cross-course messages and opt out", async ({
     const history = page.getByRole("dialog", { name: "最近弹幕" });
     await expect(history).toContainText(text);
     await expect(history).toContainText("我在复习数据结构");
+    await expect(history).toContainText("禁止骚扰、广告和违规内容");
+    await peer.getByRole("button", { name: "查看最近弹幕" }).click();
+    const theirHistory = peer.getByRole("dialog", { name: "最近弹幕" });
+    await expect(theirHistory).toContainText(text);
+    await history.getByRole("button", { name: "举报", exact: true }).click();
+    await history.getByLabel("举报原因").selectOption({ label: "广告" });
+    await history.getByLabel("同时拉黑对方").check();
+    await history.getByRole("button", { name: "提交举报" }).click();
+    await expect(history).not.toContainText("我在复习数据结构");
+    await expect(theirHistory).not.toContainText(text, { timeout: 8500 });
+    await expect(theirHistory).toContainText("我在复习数据结构");
+    await peer.keyboard.press("Escape");
     await page.keyboard.press("Escape");
+    await expect(log).not.toContainText("我在复习数据结构");
     await expect(page.locator(".options button").first()).toBeEnabled();
     await page.locator(".quizBar > button").click();
     await page.getByRole("button", { name: /在线学习/ }).click();
@@ -146,6 +159,37 @@ test("two members see active study, cross-course messages and opt out", async ({
     await expect(mobileList).toContainText("数据结构");
     await expect(mobileList).not.toContainText("admin");
     await page.keyboard.press("Escape");
+    await page.goto("/#/settings");
+    await page.getByText("聊天黑名单").click();
+    const blocked = page.locator("details").filter({ hasText: "聊天黑名单" });
+    await expect(blocked).toContainText(name);
+    await blocked
+      .locator(".listRow")
+      .filter({ hasText: name })
+      .getByRole("button", { name: "解除拉黑" })
+      .click();
+    await expect(blocked).not.toContainText(name);
+    await page.goto("/#/admin");
+    await page.getByRole("button", { name: "举报处理" }).click();
+    const report = page
+      .getByRole("region", { name: "待处理举报" })
+      .locator("article")
+      .filter({ hasText: name });
+    await expect(report).toContainText("我在复习数据结构");
+    await expect(report).toContainText("广告");
+    page.once("dialog", (d) => d.accept());
+    await report.getByRole("button", { name: "删除消息" }).click();
+    await expect(report.getByText("消息已删除")).toBeVisible();
+    await peer.getByRole("button", { name: "查看最近弹幕" }).click();
+    await expect(theirHistory).not.toContainText("我在复习数据结构", {
+      timeout: 8500,
+    });
+    await peer.keyboard.press("Escape");
+    page.once("dialog", (d) => d.accept());
+    await report.getByRole("button", { name: "禁言 24 小时" }).click();
+    await expect(report.getByText(/禁言至/)).toBeVisible();
+    await report.getByRole("button", { name: "标记已处理" }).click();
+    await expect(report).toHaveCount(0);
     await peer.locator(".quizBar > button").click();
     await toggle(peer, false);
     await practice(peer, "math");

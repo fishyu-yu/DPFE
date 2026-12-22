@@ -94,14 +94,29 @@ class StudyRoom:
             self.messages.append((now, self.cursor, user, text))
             return self.cursor, text
 
-    def read(self, c, after):
+    def snapshot(self, mid):
+        with self.lock:
+            self._expire(time.monotonic())
+            for _, message_id, user, text in self.messages:
+                if message_id == mid:
+                    return user, text
+        raise HTTPException(404, "消息已过期或已被移除")
+
+    def remove(self, mid, author):
+        with self.lock:
+            self.messages = deque(
+                (m for m in self.messages if m[1:3] != (mid, author)),
+                maxlen=self.messages.maxlen,
+            )
+
+    def read(self, c, after, hidden):
         with self.lock:
             self._expire(time.monotonic())
             cursor = self.cursor
             new = [
                 (mid, uid, text)
                 for _, mid, uid, text in self.messages
-                if after is not None and mid > after
+                if uid not in hidden
             ]
         authors = {}
         if new:
@@ -114,9 +129,11 @@ class StudyRoom:
             )
         return dict(
             cursor=cursor,
+            # Clients also remove expired, moderated or blocked lines already on screen.
+            visible=[mid for mid, uid, _ in new if uid in authors],
             messages=[
                 dict(id=mid, name=authors[uid], text=text)
                 for mid, uid, text in new
-                if uid in authors
+                if uid in authors and after is not None and mid > after
             ],
         )

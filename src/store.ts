@@ -56,6 +56,7 @@ export interface Q extends Item {
   expected?: string;
   stdin?: string;
   explanation: string;
+  ai_explanation?: boolean;
   pitfall: string;
   source: string;
 }
@@ -1009,6 +1010,11 @@ export async function solve(q: Q) {
       ? [...new Set(answer)].sort().join("")
       : q.answer || raw,
     source: q.answer ? q.source : "AI 生成",
+    ai_explanation: !!(
+      q.ai_explanation ||
+      (!q.explanation && v.explanation) ||
+      (!q.pitfall && v.pitfall)
+    ),
     explanation: q.explanation || String(v.explanation || ""),
     pitfall: q.pitfall || String(v.pitfall || ""),
   };

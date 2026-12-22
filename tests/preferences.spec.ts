@@ -59,6 +59,9 @@ test("guest chat and question help appear only with site AI access", async ({
   await page.getByPlaceholder("输入你的问题…").fill("什么是极限？");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("先看定义。")).toBeVisible();
+  await expect(
+    page.getByText("AI 生成，仅供参考", { exact: true }),
+  ).toBeVisible();
   await page.reload();
   await expect(page.getByText("先看定义。")).toBeVisible();
   await page.getByRole("button", { name: "刷题", exact: true }).click();

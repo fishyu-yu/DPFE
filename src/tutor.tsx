@@ -194,6 +194,9 @@ export function Chat({
         ].map((m, i) => (
           <Message key={i} from={m.role}>
             <MessageContent>
+              {m.role === "assistant" && m.content && (
+                <small>AI 生成，仅供参考</small>
+              )}
               {m.content === null ? (
                 <span className="row muted" role="status">
                   <LoadingLine />

@@ -352,7 +352,10 @@ function Workspace({
         cell: ({ row: { original: q } }) => (
           <button className="bankstem" onClick={() => I(q)}>
             <small>
-              {q.kind} · {q.chapter} · {q.source}
+              {q.kind} · {q.chapter} ·{" "}
+              {q.source === "AI 生成" || q.ai_explanation
+                ? "AI 生成，仅供参考"
+                : q.source}
             </small>
             <b>{q.stem}</b>
             <small>答案：{q.answer || "待补充"}</small>
