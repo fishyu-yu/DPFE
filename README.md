@@ -8,7 +8,7 @@ DPPFFE 是一套适合三四个同学一起用的自托管复习工具。把讲�
 
 **和同学一起复习**：登录后可以看到谁在练哪个题库，在刷题页右下角聊天，或者打开完整排行榜比较练习情况。聊天默认关闭，不影响独自刷题。
 
-[开始刷题](#如何使用) · [在线学习与聊天](#在线学习与聊天) · [刷题排行榜](#刷题排行榜) · [导入自己的题库](#题库导入) · [Java 在线练习](#问答与-java-在线练习) · [快速部署](#快速部署) · [管理后台](#管理后台) · [更新与备份](#更新与备份) · [本地开发](#本地开发和-ci)
+[开始刷题](#如何使用) · [在线学习与聊天](#在线学习与聊天) · [刷题排行榜](#刷题排行榜) · [导入自己的题库](#题库导入) · [Java 在线练习](#问答与-java-在线练习) · [快速部署](#快速部署) · [管理后台](#管理后台) · [更新与备份](#更新与备份) · [移动端](#移动端) · [本地开发](#本地开发和-ci)
 
 ![DPPFFE 首页，含示例练习数据](docs/home.png)
 
@@ -279,6 +279,12 @@ docker compose start dppffe
 ```
 
 备份目录包含数据库、可能的 WAL 文件及密钥，请加密保管。恢复时先停止服务并保留原卷，改用新 `VOLUME_NAME`，运行 `docker compose create --force-recreate`，再运行 `docker compose run --rm --no-deps --user 0 -v "${PWD}/backup:/restore:ro" dppffe sh -c 'cp -a /restore/. /data/ && chown -R 10001:10001 /data'`，最后 `docker compose up -d --wait`。不要用 `down -v` 更新，避免删除学习数据。
+
+## 移动端
+
+DPPFFE 提供基于 Capacitor 8 的 Android 和 iOS 工程，复用现有 React 页面。双端应用标识均为 `dpfe.f1shyu.com`，默认服务器为 `https://exam.f1shyu.com`，可在登录页或「我的 → 服务器地址」切换到可信的 HTTPS 自建站。App 需要带 Token 接口的新版后端；Web 同源登录仍使用 Cookie。
+
+安装依赖后运行 `npm run mobile:sync` 构建并同步双端。Windows 构建 APK、Mac 编译与 TestFlight、签名、删除账号规则以及真机验收项见[移动端指南](docs/mobile.md)。构建 App 不会部署或更新服务器。
 
 ## 本地开发和 CI
 

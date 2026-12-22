@@ -27,6 +27,15 @@ key.properties
 keystore.properties
 signing.properties
 *.keystore
+*.keystore.*
+*.jceks
+*.der
+*.p7b
+*.p7c
+*.csr
+*.pkcs12
+*.pkcs8
+*.bks
 *.jks
 *.p8
 *.p12
@@ -45,5 +54,4 @@ signing.properties
 *.xcuserstate
 xcuserdata/
 DerivedData/
-
 /android/.kotlin/
