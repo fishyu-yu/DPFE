@@ -2318,3 +2318,21 @@ main > .loadingRegion {
   border-color: var(--teal);
   color: var(--teal);
 }
+
+.packRow {
+  grid-column: 1/-1;
+  gap: 12px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.packRow small:first-child {
+  margin-right: auto;
+}
+.packRow button {
+  color: var(--teal);
+  min-height: 40px;
+  font-size: 14px;
+}
+.packRow button:disabled {
+  color: var(--sub);
+}

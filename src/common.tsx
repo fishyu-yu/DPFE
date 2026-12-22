@@ -1,6 +1,7 @@
+import { native } from "./platform/storage";
 import { shareText } from "./platform/share";
 import { currentServer } from "./apiClient";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogTitle } from "./components/ui/dialog";
 import { Button } from "./components/ui/button";
 import {
@@ -199,6 +200,7 @@ export function Share({ c, close }: { c: Course; close: () => void }) {
     </Popup>
   );
 }
+const Download = lazy(() => import("./download"));
 export function CourseRow({ c, home = false }: { c: Course; home?: boolean }) {
   const { state: s } = useHome(),
     [share, set] = useState(false);
@@ -250,6 +252,11 @@ export function CourseRow({ c, home = false }: { c: Course; home?: boolean }) {
           </button>
         )}
       </div>
+      {native && !home && c.count > 0 && (
+        <Suspense fallback={null}>
+          <Download course={c} />
+        </Suspense>
+      )}
       {share && <Share c={c} close={() => set(false)} />}
     </div>
   );

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Popup } from "./common";
-import { api, discardAccountData, useHome } from "./store";
+import { api, discardAccountData, useHome, notify } from "./store";
 import { clearSession, currentServer } from "./apiClient";
 
 export function DeleteAccount() {
@@ -51,6 +51,12 @@ export function DeleteAccount() {
               }
               try {
                 discardAccountData(user);
+                const { practiceScope } = await import("./offline");
+                await import("./platform/packs")
+                  .then((m) =>
+                    m.clearPacks(practiceScope(currentServer(), user)),
+                  )
+                  .catch(() => notify("请手动清理本机题包"));
                 await clearSession();
               } finally {
                 history.replaceState(null, "", "/#/login");
@@ -111,6 +117,10 @@ export function PrivacyPolicy() {
       </p>
       <p>
         为提供练习、模考、同步与恢复，站点保存题库、导入结果、答案、错题、收藏、笔记、对话、学习时长、考试日期、目标与偏好。设备保留站点地址、偏好、题库缓存、进度及冲突副本。游客记录保存在本机，同站点登录或注册后可合并到账号。请勿在公用设备保留登录。
+      </p>
+      <p>
+        主动下载的题包按站点与账号分开保存在 App
+        私有文件目录。退出登录时可选择清除，保留后需使用原账号重新登录。离线作答以待同步记录暂存，恢复联网后尝试同步。
       </p>
       <h2>共享与聊天</h2>
       <p>

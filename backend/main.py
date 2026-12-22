@@ -418,6 +418,7 @@ def output(b, user, full=False):
     obj = dict(
         **body,
         count=len(qs),
+        size_bytes=len(b["body"].encode()),
         mine=mine,
         public=bool(b["visible"]),
         builtIn=b["owner"] == "system",

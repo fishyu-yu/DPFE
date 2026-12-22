@@ -267,10 +267,22 @@ function App() {
       </Popup>
     );
   if (h.reset) return <ResetPassword />;
+  const requiresNetwork =
+    h.offline &&
+    [
+      "tutor",
+      "leaderboard",
+      "square",
+      "import",
+      "catalog",
+      "manage",
+      "admin",
+    ].includes(page);
   if (
     h.login ||
     page === "login" ||
-    (h.local &&
+    (!requiresNetwork &&
+      h.local &&
       ((page === "tutor" && !h.ai.ready) ||
         ["admin", "import", "manage", "catalog"].includes(page)))
   )
@@ -322,6 +334,8 @@ function App() {
     </button>
   );
   const content = () => {
+    if (requiresNetwork)
+      return <Wait error={`${title}需要联网，已下载的题库仍可继续练习。`} />;
     switch (page) {
       case "courses":
       case "square":

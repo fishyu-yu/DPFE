@@ -1,3 +1,4 @@
+import { native } from "./platform/storage";
 import {
   bindAccount,
   ensureCompatible,
@@ -66,6 +67,7 @@ export interface Course {
   name: string;
   description: string;
   count: number;
+  size_bytes?: number;
   index: Item[];
   code: string;
   mine: boolean;
@@ -346,10 +348,28 @@ async function loadHome() {
     await clearPractice(scopeFor(next.user || "")).catch(cacheWarning);
   } else {
     await cacheHome(scopeFor(next.user), next).catch(cacheWarning);
+    if (native)
+      void import("./platform/packs")
+        .then((m) =>
+          m.prunePacks(
+            scopeFor(next.user),
+            new Set(next.courses.map((c) => c.id)),
+          ),
+        )
+        .catch(cacheWarning);
   }
   return next;
 }
 
+async function offlineBank(scope: string, id: string, rev: number) {
+  if (native) {
+    const pack = await import("./platform/packs")
+      .then((m) => m.readPack(scope, id, rev))
+      .catch(() => undefined);
+    if (pack) return pack;
+  }
+  return cachedBank(scope, id, rev).catch(() => undefined);
+}
 export async function loadBank(id: string, admin: boolean) {
   const { user, local, courses } = home;
   const path =
@@ -359,7 +379,7 @@ export async function loadBank(id: string, admin: boolean) {
   const scope = scopeFor(user);
   const rev = courses.find((c) => c.id === id)?.rev;
   if (home.offline && rev !== undefined && offlineUser() === user) {
-    const cached = await cachedBank(scope, id, rev).catch(() => undefined);
+    const cached = await offlineBank(scope, id, rev);
     if (cached && home.user === user) return cached;
   }
   try {
@@ -371,15 +391,18 @@ export async function loadBank(id: string, admin: boolean) {
     return bank;
   } catch (error) {
     if (!unavailable(error)) {
-      if (error instanceof ApiError && [401, 403, 404].includes(error.status))
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
         await dropBank(scope, id).catch(cacheWarning);
+        if (native && error.status !== 401)
+          await import("./platform/packs")
+            .then((m) => m.removePack(scope, id))
+            .catch(cacheWarning);
+      }
       throw error;
     }
     markOffline();
     const bank =
-      rev === undefined
-        ? undefined
-        : await cachedBank(scope, id, rev).catch(() => undefined);
+      rev === undefined ? undefined : await offlineBank(scope, id, rev);
     if (bank && home.user === user && offlineUser() === user) return bank;
     throw Error("这份题库尚未缓存，请联网打开一次后再离线练习。");
   }
@@ -842,8 +865,10 @@ export async function reconnect() {
   if (!navigator.onLine || reconnecting || !home) return;
   reconnecting = true;
   try {
-    if (home.offline) await refresh();
-    else await flush();
+    if (home.offline) {
+      await ensureCompatible();
+      await refresh();
+    } else await flush();
   } catch {
     // Stay on the current question if the network is up but the site isn't.
   } finally {

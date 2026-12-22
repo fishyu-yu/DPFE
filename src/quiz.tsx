@@ -133,6 +133,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
       user,
       conflict,
       offline,
+      pending,
       saveProblem,
       storageProblem,
     } = useHome(),
@@ -327,6 +328,13 @@ function Player({ c, r }: { c: Full; r: Run }) {
           {c.name} · {r.mode}
         </small>
         <h1>{r.end ? "已交卷" : "本轮完成"}</h1>
+        {r.end && (offline || pending || saveProblem || conflict) && (
+          <p className="muted" role="status">
+            {local
+              ? "成绩已保存在本机，登录后同步"
+              : "成绩待同步，已保存在本机"}
+          </p>
+        )}
         <div className="score">
           <b>{r.end ? sum(right) : pct(right.length, scored)}</b>
           <small>{r.end ? `/ ${sum(r.ids)} 分` : "本轮正确率"}</small>
@@ -625,16 +633,19 @@ function Player({ c, r }: { c: Full; r: Run }) {
                 <Rich text={q.pitfall} />
               </>
             )}
-            {(!local || ai.ready) && (!q.answer || !q.explanation) && (
-              <Button variant="outline" disabled={busy} onClick={fill}>
-                {busy && <LoadingLine />}
-                {busy
-                  ? "正在生成…"
-                  : ai.ready
-                    ? "AI 补充答案与解析"
-                    : "连接 AI 补充解析"}
-              </Button>
-            )}
+            {offline && <small>AI 答疑和聊天需联网后使用</small>}
+            {!offline &&
+              (!local || ai.ready) &&
+              (!q.answer || !q.explanation) && (
+                <Button variant="outline" disabled={busy} onClick={fill}>
+                  {busy && <LoadingLine />}
+                  {busy
+                    ? "正在生成…"
+                    : ai.ready
+                      ? "AI 补充答案与解析"
+                      : "连接 AI 补充解析"}
+                </Button>
+              )}
           </div>
         )}
         {!offline && !guest && s.danmaku && !exam && !r.finished && (

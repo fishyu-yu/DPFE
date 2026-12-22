@@ -1,6 +1,11 @@
 import { native } from "./platform/storage";
 import { version as appVersion } from "../package.json";
-import { chooseGuest, currentServer, defaultServer } from "./apiClient";
+import {
+  chooseGuest,
+  currentServer,
+  defaultServer,
+  offlineUser,
+} from "./apiClient";
 import { DeleteAccount } from "./AccountPrivacy";
 import { ServerSettings } from "./ServerSettings";
 import { lazy, useEffect, useState } from "react";
@@ -387,6 +392,14 @@ export function Stats() {
 async function logout(path = "/#/login") {
   try {
     await flushBeforeAuth();
+    const user = offlineUser();
+    if (native && user) {
+      const { practiceScope } = await import("./offline");
+      const { clearPacks } = await import("./platform/packs");
+      await clearPacks(practiceScope(currentServer(), user), true).catch(() =>
+        notify("未能清除本机题包"),
+      );
+    }
     await api("auth/logout", {});
     history.replaceState(null, "", path);
     location.reload();
