@@ -1,3 +1,4 @@
+import { Report } from "./plan";
 import { Correction } from "./corrections";
 import { enqueue, api } from "./store";
 import { useRef } from "react";
@@ -426,6 +427,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
           <small>{r.end ? `/ ${sum(r.ids)} 分` : "本轮正确率"}</small>
         </div>
         <Line n={right.length} total={qs.length} />
+        {r.end && <Report c={c} r={r} wrong={wrong} />}
         <p>
           答对 {right.length} 题　答错 {wrong.length} 题　未判分{" "}
           {qs.length - scored} 题

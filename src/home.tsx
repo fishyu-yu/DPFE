@@ -1,3 +1,4 @@
+import { Plan } from "./plan";
 import { lazy, Suspense, useState, useEffect } from "react";
 import {
   ArrowRight,
@@ -169,6 +170,7 @@ export function Home() {
   if (!c)
     return (
       <>
+        <Plan />
         <h1>
           {title}，{name}
         </h1>
@@ -189,6 +191,7 @@ export function Home() {
     done = s.tasks[d] || [];
   return (
     <>
+      <Plan />
       <div className="hero">
         <div className="welcome">
           <h1>

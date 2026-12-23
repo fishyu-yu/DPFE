@@ -120,6 +120,8 @@ interface Mark {
   at: number;
 }
 export interface State {
+  examDate?: string;
+  targets?: { 政治: number; 英语: number };
   events?: Attempt[];
   danmaku?: boolean;
   danmakuOpacity?: number;
