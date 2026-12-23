@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 import httpx
 from fastapi import HTTPException
 
+from .english import english_chunks
 from .questions import (
     CHAPTER_HEADING,
     INLINE_KIND,
@@ -32,6 +33,14 @@ class ImportFailure(Exception):
 
 def split_for_ai(text):
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\0", "").strip()
+    try:
+        english = english_chunks(text)
+    except ValueError as exc:
+        raise ImportFailure(str(exc)) from exc
+    if english:
+        if len(english) > 100 or any(len(chunk) > 36000 for chunk in english):
+            raise ImportFailure("英语材料过长，请按篇拆分上传")
+        return english
     head, answers = answer_key(text)
     key = text[len(head) :] if answers else ""
     if len(key) > 4000:
@@ -293,6 +302,13 @@ class Document:
                 except (ValueError, TypeError):
                     local = []
                 if local and rows and len(local) == len(rows):
+                    if any(q.get("material") for q in local) and not any(
+                        q.get("material") for q in rows
+                    ):
+                        self.warn(
+                            f"第 {index} 段：AI 未保留独立材料，已改用规则识别结果，请核对"
+                        )
+                        rows = local
                     expected = Counter(q["kind"] for q in local)
                     if expected != Counter(q["kind"] for q in rows):
                         self.warn(
@@ -300,7 +316,10 @@ class Document:
                         )
                 if (
                     len(local) > len(rows)
-                    and any(q["answer"] for q in local)
+                    and (
+                        any(q["answer"] for q in local)
+                        or local[0]["chapter"].startswith("英语 · ")
+                    )
                     and "【全卷参考答案" not in body["text"]
                 ):
                     self.warn(

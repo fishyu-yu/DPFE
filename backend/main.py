@@ -190,7 +190,7 @@ async def protection(req, call):
             )
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Content-Security-Policy"] = (
-        "default-src 'self'; connect-src 'self' https:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+        "default-src 'self'; connect-src 'self' https:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
     )
     # TeaVM generates JS bindings inside its dedicated worker, never in the page.
     if req.url.path == "/java-lab/worker-java.js":
@@ -987,6 +987,8 @@ def ai_request(action, body, u, target=None):
             "answer（选择题用大写字母，如 A 或 AC；判断题正确填 A、错误填 B；填空题、计算题、应用题填最终结果）、"
             "explanation（详细解析，抄录并整理材料中的推导步骤）、"
             "source（选项和答案均来自材料填「题库原答」；材料未列出选项、由你根据题干与解析补全选项时填「AI 生成」）。"
+            "英语试卷按小题提取，chapter 写英语及具体题型。阅读、完形、语法填空每题的 material 字符串重复保存完整对应原文和题目要求，保留空号和括号提示，逐空以第 N 空为 stem，有选项用单选题，否则用填空题。"
+            "翻译选择保留所有中英文选项，自由翻译用简答题，写作用论述题并保留全部要求。听力 chapter 必含听力，material 仅放对应听力原文，没有则留空。"
             "仅抄录已有答案与解析，缺失留空，不得编造；文末答案按题号匹配。"
             "材料按部分标题（如「单项选择题」「多项选择题」「三、判断题」「四、填空题」「六、程序题」）组织时，按所在部分确定 kind（程序题归为编程题，问答题归为简答题）；"
             "问答题的分点回答、XML 示例以及编程题的[提示]参考代码归入 answer，不拆为新题。保留题干中的表单、表格、配置，代码原样保留换行。仅在明确给出时用 stdin、expected 字符串保存标准输入、预期输出。"
