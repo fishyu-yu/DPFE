@@ -100,9 +100,42 @@ def clean_option(value):
     return re.sub(r"^\s*[•·▪●○]\s*", "", text).strip()
 
 
+MATERIAL_LABEL = re.compile(
+    r"^(?:【(?:题目材料|阅读材料|材料|背景资料|案例材料|原文)】|(?:题目材料|阅读材料|材料|背景资料|案例材料|原文)\s*[:：])\s*"
+)
+PROMPT_LABEL = re.compile(r"^(?:【(?:问题|题干|小题)】|(?:问题|题干|小题)\s*[:：])\s*")
+GUIDE_LABEL = re.compile(
+    r"^(?:作答说明|答题说明|答题要求|Directions?|Instructions?)\s*[:：]\s*", re.I
+)
+
+
+def split_context(stem, material, directions):
+    """Separate explicitly labelled legacy, spreadsheet and AI fields."""
+    if not material and (label := MATERIAL_LABEL.match(stem)):
+        lines = stem[label.end() :].splitlines()
+        for i, line in enumerate(lines):
+            if prompt := PROMPT_LABEL.match(line):
+                question = "\n".join([line[prompt.end() :], *lines[i + 1 :]]).strip()
+                if question:
+                    material = "\n".join(lines[:i]).strip()
+                    stem = question
+                break
+    if not directions and GUIDE_LABEL.match(material):
+        lines = material.splitlines()
+        i = 0
+        while i < len(lines) and GUIDE_LABEL.match(lines[i]):
+            i += 1
+        directions = "\n".join(lines[:i])
+        material = "\n".join(lines[i:]).strip()
+    if len(directions) > 4000:
+        raise ValueError("作答说明过长")
+    return stem, material, directions
+
+
 class Question(BaseModel):
     id: str = Field(default_factory=uid, max_length=60)
     stem: str = Field(min_length=1, max_length=12000)
+    directions: str = Field(default="", max_length=4000)
     material: str = Field(default="", max_length=24000)
     kind: str = "简答题"
     chapter: str = Field(default="综合练习", max_length=80)
@@ -118,7 +151,9 @@ class Question(BaseModel):
 
     @model_validator(mode="after")
     def normalize(self):
-        self.stem = self.stem.strip()
+        self.stem, self.material, self.directions = split_context(
+            self.stem.strip(), self.material.strip(), self.directions.strip()
+        )
         self.kind = normalize_kind(self.kind)
         if not self.stem or self.kind not in KINDS:
             raise ValueError("请核对题干与题型")
@@ -300,6 +335,8 @@ def extract(name, raw, layout=False, on_invalid=None, on_kind=None):
                     d.get("解析", ""),
                     d.get("标准输入", ""),
                     d.get("预期输出", ""),
+                    material=d.get("材料", d.get("题目材料", "")),
+                    directions=d.get("作答说明", d.get("答题要求", "")),
                 )
             return a
         finally:
@@ -333,9 +370,24 @@ def append_question(
     exp,
     stdin="",
     expected="",
+    material="",
+    directions="",
 ):
     try:
-        result.append(make(stem, opts, answer, chapter, kind, exp, stdin, expected))
+        result.append(
+            make(
+                stem,
+                opts,
+                answer,
+                chapter,
+                kind,
+                exp,
+                stdin,
+                expected,
+                material,
+                directions,
+            )
+        )
     except ValueError:
         if on_invalid is None:
             raise
@@ -353,7 +405,18 @@ def append_question(
         on_invalid(index, kind, message)
 
 
-def make(stem, opts, answer, chapter, kind, exp, stdin="", expected=""):
+def make(
+    stem,
+    opts,
+    answer,
+    chapter,
+    kind,
+    exp,
+    stdin="",
+    expected="",
+    material="",
+    directions="",
+):
     kind = normalize_kind(kind)
     probe = re.sub(ANSWER_TAIL, "", str(answer).strip())
     if (
@@ -388,6 +451,8 @@ def make(stem, opts, answer, chapter, kind, exp, stdin="", expected=""):
         explanation=exp,
         stdin=stdin,
         expected=expected,
+        material=material,
+        directions=directions,
     ).model_dump()
 
 
@@ -483,10 +548,17 @@ def parse(text, on_invalid=None):
     blocks = []
     current = None
     headed = False
+    material = directions = ""
+    collecting = False
+    shared_size = 0
 
     def close():
-        nonlocal current
+        nonlocal current, shared_size
         if current is not None:
+            shared_size += len(material) + len(directions)
+            if shared_size > 3_000_000:
+                raise InvalidQuestions("题目材料过长，请拆分上传")
+            current.update(material=material, directions=directions)
             blocks.append(current)
             current = None
 
@@ -497,30 +569,48 @@ def parse(text, on_invalid=None):
             if current is not None:
                 current["lines"].append("")
             continue
+        if marker := MATERIAL_LABEL.match(stripped):
+            close()
+            material = stripped[marker.end() :]
+            collecting = True
+            continue
+        if marker := GUIDE_LABEL.match(stripped):
+            close()
+            directions = stripped[marker.end() :]
+            collecting = False
+            continue
         match = SECTION_HEADING.match(line)
-        if match:
+        part = PART_HEADING.match(line)
+        if match or part or CHAPTER_HEADING.match(line):
             close()
+            material = directions = ""
+            collecting = False
             chapter = stripped[:80]
-            kind = normalize_kind(match[1])
             headed = True
-            continue
-        if PART_HEADING.match(line):
-            close()
-            chapter = stripped[:80]
-            kind = ""
-            headed = True
-            for word in sorted(SECTION_KINDS, key=len, reverse=True):
-                if word in stripped:
-                    kind = SECTION_KINDS[word]
-                    break
-            continue
-        if CHAPTER_HEADING.match(line):
-            close()
-            chapter = stripped[:80]
-            kind = ""
-            headed = True
+            kind = normalize_kind(match[1]) if match else ""
+            if part:
+                for word in sorted(SECTION_KINDS, key=len, reverse=True):
+                    if word in stripped:
+                        kind = SECTION_KINDS[word]
+                        break
             continue
         match = QUESTION_START.match(line)
+        if match:
+            collecting = False
+        elif (material or directions) and (marker := PROMPT_LABEL.match(stripped)):
+            close()
+            collecting = False
+            current = {
+                "n": str(len(blocks) + 1),
+                "delimiter": "",
+                "lines": [stripped[marker.end() :]],
+                "chapter": chapter,
+                "kind": kind,
+            }
+            continue
+        elif collecting:
+            material += ("\n" if material else "") + stripped
+            continue
         if match and current:
             delimiter = match[0].strip()[-1]
             point = current["delimiter"] not in ")）" and delimiter in ")）"
@@ -556,7 +646,11 @@ def parse(text, on_invalid=None):
             current = {
                 "n": match[1],
                 "delimiter": match[0].strip()[-1],
-                "lines": [line[match.end() :]],
+                "lines": [
+                    PROMPT_LABEL.sub("", line[match.end() :])
+                    if material or directions
+                    else line[match.end() :]
+                ],
                 "chapter": chapter,
                 "kind": kind,
             }
@@ -660,6 +754,8 @@ def parse(text, on_invalid=None):
             answer,
             item["chapter"],
             explanation,
+            material=item.get("material", ""),
+            directions=item.get("directions", ""),
             **fields,
         )
     return result

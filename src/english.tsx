@@ -1,5 +1,5 @@
 import "./english.css";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import type { Q } from "./store";
 
 function Listening({ script, id }: { script: string; id: string }) {
@@ -91,18 +91,62 @@ export function ExamMaterial({ q }: { q: Q }) {
   if (q.chapter.includes("听力"))
     return <Listening script={q.material || ""} id={q.id} />;
   if (!q.material) return null;
+  return <Passage key={q.id} q={q} text={q.material} />;
+}
+
+function Passage({ q, text }: { q: Q; text: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const mark = el.querySelector("mark");
+    const measure = () => {
+      if (!expanded && el.clientHeight) {
+        setLong(el.scrollHeight > el.clientHeight + 1);
+        if (mark) el.scrollTop = mark.offsetTop - el.clientHeight / 2;
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [expanded, text]);
   const number = q.stem.match(/^第\s*(\d+)\s*空/)?.[1];
   const parts = number
-    ? q.material.split(
+    ? text.split(
         new RegExp(
           `(_+\\s*[(（]?${number}(?!\\d)[.)）．]?\\s*_*|[(（]${number}[)）]_*|\\b${number}[.．]?\\s*_{2,})`,
         ),
       )
-    : [q.material];
+    : [text];
   return (
     <details className="examMaterial" key={q.id} open>
-      <summary>{number ? q.stem + " · 查看上下文" : "题目材料"}</summary>
-      {parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
+      <summary>
+        {number
+          ? "填空原文"
+          : q.chapter.includes("阅读")
+            ? "阅读原文"
+            : "题目材料"}
+      </summary>
+      <div
+        tabIndex={0}
+        ref={box}
+        className={expanded ? "passageBody expanded" : "passageBody"}
+      >
+        {parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
+      </div>
+      {long && (
+        <button
+          type="button"
+          className="passageToggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "恢复分区阅读" : "展开全文"}
+        </button>
+      )}
     </details>
   );
 }

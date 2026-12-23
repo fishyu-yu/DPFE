@@ -1,3 +1,4 @@
+import { questionParts } from "./questionParts";
 import { ExamMaterial } from "./english";
 import { useQuestionSwipe } from "./platform/gestures";
 import { answerHaptic } from "./platform/haptics";
@@ -147,15 +148,16 @@ function Player({ c, r }: { c: Full; r: Run }) {
   const lookup = new Map(
     c.questions.map((q) => {
       const cached = s.extra[q.id];
-      const use =
+      const matches =
         cached?.stem === q.stem &&
         (cached.material || "") === (q.material || "") &&
+        (cached.directions || "") === (q.directions || "") &&
         cached.kind === q.kind &&
         cached.stdin === q.stdin &&
         cached.expected === q.expected &&
-        JSON.stringify(cached.options) === JSON.stringify(q.options) &&
-        (!q.answer || q.answer === cached.answer) &&
-        !q.explanation;
+        JSON.stringify(cached.options) === JSON.stringify(q.options);
+      const use =
+        matches && (!q.answer || q.answer === cached.answer) && !q.explanation;
       return [
         q.id,
         use
@@ -169,20 +171,14 @@ function Player({ c, r }: { c: Full; r: Run }) {
               ),
               source: q.answer ? q.source : cached.source || q.source,
             }
-          : !q.answer &&
-              cached?.stem === q.stem &&
-              (cached.material || "") === (q.material || "") &&
-              cached.kind === q.kind &&
-              cached.stdin === q.stdin &&
-              cached.expected === q.expected &&
-              JSON.stringify(cached.options) === JSON.stringify(q.options)
+          : !q.answer && matches
             ? { ...q, ...cached }
             : q,
       ];
     }),
   );
   const qs = r.ids.map((id) => lookup.get(id)!),
-    q = qs[r.pos],
+    q = questionParts(qs[r.pos]),
     id = q.id,
     a = r.res[id] || { draft: "" },
     mode = q.kind === "编程题" ? modeFor(q) : undefined,
@@ -318,7 +314,14 @@ function Player({ c, r }: { c: Full; r: Run }) {
     B(true);
     try {
       const answer = await solve(q);
-      change({ extra: { ...getState().extra, [q.id]: answer } });
+      // Keep the stored question identity for existing offline banks.
+      const { stem, material, directions } = qs[r.pos];
+      change({
+        extra: {
+          ...getState().extra,
+          [q.id]: { ...answer, stem, material, directions },
+        },
+      });
       notify("已生成参考答案，请核对");
     } catch (e) {
       notify(e);
@@ -446,7 +449,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
             )}
             {!offline && !exam && (!local || ai.ready) && (
               <Button
-                className="quizAsk"
+                className={
+                  q.material || q.directions ? "quizAsk inBar" : "quizAsk"
+                }
                 variant="outline"
                 size="sm"
                 aria-expanded={chat}
@@ -483,8 +488,10 @@ function Player({ c, r }: { c: Full; r: Run }) {
           </small>
         </div>
         <Line n={r.pos + 1} total={qs.length} />
-        <ExamMaterial q={q} />
-        <div className="stem">
+        <div className="stem" aria-label="题干">
+          {(q.material || q.directions) && (
+            <div className="stemLabel">题目</div>
+          )}
           {q.chapter.startsWith("英语") ||
           q.kind === "编程题" ||
           /<[%!?/A-Za-z][^>]*>/.test(q.stem) ? (
@@ -493,6 +500,22 @@ function Player({ c, r }: { c: Full; r: Run }) {
             <Rich text={q.stem} />
           )}
         </div>
+        {q.directions && (
+          <details
+            key={`guide-${q.id}`}
+            className="examDirections"
+            open={q.kind === "论述题"}
+          >
+            <summary>作答说明</summary>
+            <div>
+              {q.directions.replace(
+                /^(?:directions?|instructions?|答题要求|作答说明|答题说明)\s*[:：]\s*/i,
+                "",
+              )}
+            </div>
+          </details>
+        )}
+        <ExamMaterial q={q} />
         {q.options.length ? (
           <div className="options">
             {q.options.map((o, i) => {

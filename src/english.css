@@ -1,7 +1,7 @@
 .examMaterial {
   margin: 1rem 0;
   padding: 0.85rem 1rem;
-  border: 1px solid currentColor;
+  border: 1px solid var(--line);
   border-radius: 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -20,4 +20,44 @@
 .examMaterial mark {
   color: #412a00;
   background: #ffe591;
+}
+.stem:has(.stemLabel) {
+  margin: 1rem 0;
+}
+.stemLabel {
+  color: var(--teal);
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.examDirections {
+  font-size: 0.925rem;
+  color: var(--sub);
+  margin-bottom: 1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.examDirections summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.passageBody {
+  position: relative;
+  margin-top: 0.5rem;
+  max-height: min(28dvh, 22rem);
+  overflow-y: auto;
+  padding-right: 0.4rem;
+  scrollbar-color: var(--sub) transparent;
+  scrollbar-width: thin;
+}
+.passageBody.expanded {
+  max-height: none;
+}
+.passageToggle {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--teal);
+  font-weight: 600;
+  padding: 0.3rem 0;
 }

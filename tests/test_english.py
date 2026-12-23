@@ -47,7 +47,13 @@ A. Thank you. B. Bye. C. Hello.
         rows = doc.rows
         self.assertEqual(len(rows), 10)
         self.assertEqual(rows[0]["kind"], "论述题")
-        self.assertIn("100 words", rows[0]["stem"])
+        self.assertIn("100 words", rows[0]["directions"])
+        self.assertNotIn("100 words", rows[0]["stem"])
+        self.assertIn("Tell us", rows[0]["stem"])
+        for q in rows[5:8]:
+            self.assertIn("Pick an answer", q["directions"])
+            self.assertNotIn("Directions", q["material"])
+            self.assertNotIn("Directions", q["stem"])
         self.assertEqual(rows[1]["options"], ["leave", "leaves", "left", "leaving"])
         self.assertEqual(rows[3]["stem"], "第 3 空")
         self.assertEqual(rows[4]["kind"], "填空题")
