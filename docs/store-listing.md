@@ -1,6 +1,6 @@
-# DPFE v0.1.2 · 商店资料草案
+# DPFE v0.1.3 · 商店资料草案
 
-仅供提交前复核，未向商店提交。版本 0.1.2（4），主应用 `com.f1shyu.dpfe`。支持与隐私请求：support@f1shyu.com；滥用投诉：abuse@f1shyu.com；站点专用联系：`Connect_DPFE`。隐私网址 https://agreement.f1shyu.com/ **目前为空，仅占位**。送审前发布与 [应用内政策](../src/AccountPrivacy.tsx) 一致的公开页面，验证无需登录即可访问，并另提供 Google Play 所需的公开账号删除申请页；不要用空链接代替。
+仅供提交前复核，未向商店提交。版本 0.1.3（5），主应用 `com.f1shyu.dpfe`。支持与隐私请求：support@f1shyu.com；滥用投诉：abuse@f1shyu.com；站点专用联系：`Connect_DPFE`。隐私网址 https://agreement.f1shyu.com/ **目前为空，仅占位**。送审前发布与 [应用内政策](../src/AccountPrivacy.tsx) 一致的公开页面，验证无需登录即可访问，并另提供 Google Play 所需的公开账号删除申请页；不要用空链接代替。
 
 ## 简体中文
 
@@ -11,7 +11,7 @@
 
 把老师发的讲义、往年试卷或自己的考证笔记变成练习。粘贴题目，或导入 Word、表格和文字 PDF，核对预览后再保存。按章节顺序做、随机抽题，或者只练上次做错的题。
 
-在手机上下载题库，断网也能完成练习和模考。登录同一站点后，恢复联网会尝试同步进度；两台设备的记录有冲突时，可以比较后决定保留哪一份。设定目标和考试日期，用本机提醒或桌面组件查看复习计划。
+下载自建题库后可离线练习。模考取题和交卷需联网。登录同一站点后，恢复联网会尝试同步进度；两台设备的记录有冲突时，可以比较后决定保留哪一份。设定目标和考试日期，用本机提醒或桌面组件查看复习计划。
 
 可以使用官方站，也能连接兼容的 HTTPS 自建站。公开练习是否开放由站点决定。常规练习不需要 AI。拍题识别、解析和答疑需要联网及可用的模型服务，可能产生服务费用；AI 生成内容仅供参考。服务器通知仅限已配置的官方站及兼容安装包，需主动开启。系统权限和桌面角标因设备而异。
 
@@ -24,7 +24,7 @@
 
 Turn course handouts, past papers and certification notes into practice sets. Paste questions or import Word files, spreadsheets and text-based PDFs. Review the results before saving, practice by chapter, shuffle questions or focus on mistakes.
 
-Download a set on your phone to keep practicing or take a timed mock exam offline. Progress syncs to your chosen site when you reconnect. Compare conflicting attempts before deciding which to keep. Set local reminders and see your goal, review count and next exam on a home screen widget.
+Download a user-created set to practice offline. Loading and submitting a timed mock exam requires a connection. Progress syncs to your chosen site when you reconnect. Compare conflicting attempts before deciding which to keep. Set local reminders and see your goal, review count and next exam on a home screen widget.
 
 Use the official site or a compatible self-hosted HTTPS server. Guest access depends on site policy. Standard practice does not require AI. Photo recognition and AI assistance require an internet connection and a configured provider. Fees may apply. Check AI-generated answers before relying on them. Server notifications require a supported official build and opt-in. Badge support varies by device.
 
