@@ -310,7 +310,8 @@ function Workspace({
   adminMode?: boolean;
 }) {
   const prefix = adminMode ? "admin/bank/" : "course/";
-  const { ai, guest } = useHome(),
+  const { ai, guest, officialMode } = useHome(),
+    [official, Official] = useState(c?.ownership === "official"),
     [name, N] = useState(c?.name || ""),
     [desc, D] = useState(c?.description || ""),
     [pub, Pub] = useState(c?.public ?? !!adminMode),
@@ -457,6 +458,7 @@ function Workspace({
         name: name.trim(),
         description: desc,
         public: pub,
+        official,
         rev: c?.rev || 0,
         questions: qs,
       });
@@ -806,7 +808,17 @@ function Workspace({
               placeholder="选填"
             />
           </label>
-          {!guest && (adminMode || !c?.builtIn) && (
+          {adminMode && officialMode && !c && (
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={official}
+                onChange={(e) => Official(e.target.checked)}
+              />
+              官方题库（仅在线练习）
+            </label>
+          )}
+          {!official && !guest && (adminMode || !c?.builtIn) && (
             <label className="row">
               <input
                 type="checkbox"

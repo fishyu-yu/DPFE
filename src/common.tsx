@@ -64,7 +64,12 @@ export function Line({ n, total }: { n: number; total: number }) {
     </div>
   );
 }
-export function useFull(id: string, adminMode = false, paper?: Run) {
+export function useFull(
+  id: string,
+  adminMode = false,
+  paper?: Run,
+  practice = false,
+) {
   const { local, user, courses } = useHome();
   const revision = courses.find((c) => c.id === id)?.rev;
   const [course, set] = useState<Full>(),
@@ -86,7 +91,23 @@ export function useFull(id: string, adminMode = false, paper?: Run) {
             pitfall: "",
           })),
         }))
-      : loadBank(id, adminMode);
+      : practice && courses.find((x) => x.id === id)?.ownership === "official"
+        ? Promise.resolve({
+            ...courses.find((x) => x.id === id)!,
+            questions: courses
+              .find((x) => x.id === id)!
+              .index.map((x) => ({
+                ...x,
+                stem: "",
+                options: [],
+                answer: "",
+                level: "",
+                explanation: "",
+                source: "",
+                pitfall: "",
+              })),
+          } as Full)
+        : loadBank(id, adminMode);
     fetchBank
       .then((v) => {
         if (active) set(v);
@@ -268,7 +289,7 @@ export function CourseRow({ c, home = false }: { c: Course; home?: boolean }) {
           </button>
         )}
       </div>
-      {native && !home && c.count > 0 && (
+      {native && !home && c.ownership !== "official" && c.count > 0 && (
         <Suspense fallback={null}>
           <Download course={c} />
         </Suspense>

@@ -178,6 +178,8 @@ def routes(app, db, viewer, accessible, output):
                 results[key] = ok
                 if ok:
                     score += weight
+            if row["owner"] == "official":
+                qs = [{"id": q["id"]} for q in qs]
             return dict(
                 score=score, total=total, results=results, questions=qs, percentile=None
             )

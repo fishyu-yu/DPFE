@@ -22,6 +22,7 @@ from . import (
     study,
     events,
     paper,
+    corrections,
     sessions,
     import_jobs,
     members,
@@ -54,6 +55,7 @@ from .admin import initialize, routes, policy, quota, digest_password, guest_pol
 
 DATA = Path(os.getenv("DATA_DIR", "data"))
 DATA.mkdir(exist_ok=True, parents=True)
+OFFICIAL = os.getenv("DEPLOY_MODE", "selfhosted") == "official"
 SECURE = os.getenv("COOKIE_SECURE") == "1"
 GUEST = os.getenv("ALLOW_GUEST", "") == "1" if os.getenv("ALLOW_GUEST") else not SECURE
 PUBLIC_PRACTICE = os.getenv("ALLOW_PUBLIC_PRACTICE", "1") == "1"
@@ -132,6 +134,7 @@ with db() as c:
     study.migrate(c, DATA / "study.db", "passages", study.passages)
     study.migrate(c, DATA / "study.db", "attempts", events.initialize)
     study.migrate(c, DATA / "study.db", "catalog", paper.initialize)
+    study.migrate(c, DATA / "study.db", "corrections", corrections.initialize)
 
 
 def log_event(actor, action, detail):
@@ -421,14 +424,20 @@ def accessible(c, user, cid, brief=False):
         f"SELECT {fields} FROM courses WHERE id=? AND (owner=? OR (id NOT IN (SELECT course FROM moderated) AND (visible OR id IN (SELECT course FROM joined WHERE user=?))))",
         (cid, user, user),
     ).fetchone()
-    check(b, "未找到题库", 404)
+    if not b and OFFICIAL and user:
+        b = c.execute(
+            f"select {fields} from courses where id=? and owner='official' and id not in (select course from moderated)",
+            (cid,),
+        ).fetchone()
+    check(b and (b["owner"] != "official" or OFFICIAL), "未找到题库", 404)
     return b
 
 
 def output(b, user, full=False):
     body = load(b["body"])
     qs = body.pop("questions")
-    mine = b["owner"] == user
+    mine = b["owner"] == user and b["owner"] != "official"
+    body["ownership"] = "official" if b["owner"] == "official" else "user"
     obj = dict(
         **body,
         count=len(qs),
@@ -436,6 +445,7 @@ def output(b, user, full=False):
         mine=mine,
         public=bool(b["visible"]),
         builtIn=b["owner"] == "system",
+        containsAI=any(q.get("origin") == "AI 生成" for q in qs),
         rev=b["rev"],
         code=b["code"] if user and (mine or b["visible"]) else "",
         index=[
@@ -455,6 +465,7 @@ def output(b, user, full=False):
     return obj
 
 
+corrections.routes(app, db, auth, admin, accessible)
 paper.routes(app, db, public_viewer, accessible, output)
 
 
@@ -544,10 +555,18 @@ def home(req: Request):
                 (user, user),
             )
         ]
+        if OFFICIAL:
+            courses.extend(
+                output(b, user)
+                for b in c.execute(
+                    "select * from courses where owner='official' and id not in (select course from moderated)"
+                )
+            )
         courses.sort(
             key=lambda b: ["math", "ds", "eng"].index(b["id"]) if b["builtIn"] else -1
         )
         return dict(
+            officialMode=OFFICIAL,
             name=u["name"] or "林同学",
             guest=not u["password"],
             admin=bool(u["admin"]),
@@ -818,7 +837,7 @@ def join(data: dict, u=Depends(auth)):
             check(b, "该题库已停止公开", 404)
         else:
             b = c.execute(
-                "SELECT id FROM courses WHERE code=? AND id NOT IN (SELECT course FROM moderated)",
+                "SELECT id FROM courses WHERE code=? AND owner!='official' AND id NOT IN (SELECT course FROM moderated)",
                 (data.get("code", "").strip(),),
             ).fetchone()
             check(b, "分享码不存在")
@@ -829,12 +848,24 @@ def join(data: dict, u=Depends(auth)):
 @app.get("/api/course/{cid}")
 def course(cid: str, u=Depends(auth)):
     with db() as c:
-        return output(accessible(c, u["id"], cid), u["id"], True)
+        b = accessible(c, u["id"], cid)
+        check(b["owner"] != "official", "该题库仅可在线练习", 403)
+        return output(b, u["id"], True)
+
+
+@app.get("/api/practice/{cid}/{qid}")
+def single(cid: str, qid: str, u=Depends(auth)):
+    with db() as c:
+        b = accessible(c, u["id"], cid)
+        q = next((q for q in load(b["body"])["questions"] if q["id"] == qid), None)
+        check(q, "未找到题目", 404)
+        return q
 
 
 def for_management(c, cid):
     row = c.execute("SELECT * FROM courses WHERE id=?", (cid,)).fetchone()
     check(row, "题库不存在", 404)
+    check(OFFICIAL or row["owner"] != "official", "题库不存在", 404)
     return row
 
 
@@ -846,6 +877,7 @@ def admin_bank(cid: str, u=Depends(admin)):
 
 
 class Course(BaseModel):
+    official: bool = False
     name: str = Field(min_length=1, max_length=64)
     description: str = Field(default="", max_length=240)
     questions: list[Question] = Field(max_length=20000)
@@ -865,26 +897,39 @@ def edit(cid: str, data: Course, u=Depends(auth)):
 
 def write_course(cid, data, u, as_admin):
     user = u["id"]
+    check(not data.official or (OFFICIAL and as_admin), "不可用", 403)
     check(not data.public or u["password"], "请先注册再公开题库")
     with db() as c:
         if cid == "new":
             begin_user_write(c, user)
             cid = uid()
             c.execute(
-                "INSERT INTO courses VALUES(?,?,?,?,?,0)", (cid, user, uid(), 0, "{}")
+                "INSERT INTO courses VALUES(?,?,?,?,?,0)",
+                (
+                    cid,
+                    "official" if data.official else user,
+                    None if data.official else uid(),
+                    0,
+                    "{}",
+                ),
             )
             old = set()
         else:
             row = for_management(c, cid) if as_admin else accessible(c, user, cid)
             check(as_admin or row["owner"] == user, "只有创建者可编辑", 403)
+            check(not data.official or row["owner"] == "official", "不能更改归属")
+            data.official = row["owner"] == "official"
+            check(not data.official or (OFFICIAL and as_admin), "不可用", 403)
             old = {q["id"] for q in load(row["body"])["questions"]}
         for q in data.questions:
             if q.id not in old:
                 q.id = uid()
             else:
                 old.remove(q.id)
+        if data.official:
+            data.public = False
         study.index_questions(c, cid, data.questions)
-        payload = data.model_dump(exclude={"public", "rev"})
+        payload = data.model_dump(exclude={"public", "rev", "official"})
         study.group_questions(c, cid, payload["questions"])
         paper.index(c, cid, payload["questions"])
         body = dump(dict(id=cid, **payload))
@@ -914,6 +959,7 @@ def remove_course(cid, u, as_admin):
     with db() as c:
         row = c.execute("SELECT owner FROM courses WHERE id=?", (cid,)).fetchone()
         check(row, "题库不存在", 404)
+        check(OFFICIAL or row["owner"] != "official", "题库不存在", 404)
         check(as_admin or row["owner"] == u["id"], "不能删除他人的题库", 403)
         if row["owner"] == "system":
             c.execute("INSERT OR IGNORE INTO deleted_samples VALUES(?)", (cid,))

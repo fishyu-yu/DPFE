@@ -74,6 +74,8 @@ export interface Q extends Item {
   source: string;
 }
 export interface Course {
+  ownership?: "official" | "user";
+  containsAI?: boolean;
   id: string;
   name: string;
   description: string;
@@ -143,6 +145,7 @@ export interface State {
   extra: Record<string, Partial<Q>>;
 }
 export interface Home {
+  officialMode?: boolean;
   offline?: boolean;
   reset?: boolean;
   site: {

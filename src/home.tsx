@@ -240,6 +240,16 @@ export function Home() {
           <CourseRow c={c} key={c.id} home />
         ))}
       </section>
+      {courses.some((x) => x.ownership === "official" && !x.containsAI) && (
+        <section>
+          <h2>官方题库</h2>
+          {courses
+            .filter((x) => x.ownership === "official" && !x.containsAI)
+            .map((x) => (
+              <CourseRow key={x.id} c={x} home />
+            ))}
+        </section>
+      )}
       <div className="lower">
         <section>
           <div className="sectionHead">

@@ -1,3 +1,4 @@
+import { Correction } from "./corrections";
 import { enqueue, api } from "./store";
 import { useRef } from "react";
 import { Fragment } from "react";
@@ -119,6 +120,7 @@ export default function Quiz({ id }: { id: string }) {
     id,
     false,
     r?.end && !r.finished ? r : undefined,
+    true,
   );
   const valid = new Set(c?.index.map((q) => q.id));
   if (!c) return <Wait error={error} />;
@@ -149,6 +151,31 @@ function Player({ c, r }: { c: Full; r: Run }) {
     [view, V] = useState(false),
     [busy, B] = useState(false);
   usePracticeClock(offline || guest || r.finished ? undefined : user, c.id);
+  const single = c.ownership === "official" && (!r.end || r.finished);
+  const current = r.ids[r.pos];
+  const [loaded, setLoaded] = useState<Q>(),
+    [problem, setProblem] = useState("");
+  useEffect(() => {
+    let active = true;
+    if (single && (!r.finished || view)) {
+      setProblem("");
+      api<Q>(
+        "practice/" +
+          encodeURIComponent(c.id) +
+          "/" +
+          encodeURIComponent(current),
+      )
+        .then((item) => {
+          if (active) setLoaded(item);
+        })
+        .catch((e) => {
+          if (active) setProblem(e.message);
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [current, single, c.id, view, r.finished]);
   const lookup = new Map(
     c.questions.map((q) => {
       const cached = r.end ? undefined : s.extra[q.id];
@@ -182,7 +209,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     }),
   );
   const qs = r.ids.map((id) => lookup.get(id)!),
-    q = questionParts(qs[r.pos]),
+    q = questionParts(single && loaded?.id === current ? loaded : qs[r.pos]),
     id = q.id,
     a = r.res[id] || { draft: "" },
     mode = q.kind === "编程题" ? modeFor(q) : undefined,
@@ -443,6 +470,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
       </div>
     );
   }
+  if (single && loaded?.id !== current) return <Wait error={problem} />;
   const grid = (
     <div className="answerGrid">
       {qs.length > 300 && (
@@ -646,6 +674,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
           )
         )}
         <div className="questionTools">
+          <Correction key={id} course={c.id} question={id} />
           <button
             title="标记待检查"
             className={a.flag ? "marked" : ""}

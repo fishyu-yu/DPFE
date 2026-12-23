@@ -1,3 +1,4 @@
+import { Corrections } from "./corrections";
 import { Catalog } from "./catalog";
 import { SummaryBlock, useStats } from "./stats";
 import { useTopics } from "./topics";
@@ -474,6 +475,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             {guest ? "登录 / 注册" : "退出登录"}
           </Button>
         </div>
+        {!local && <Corrections />}
         <SummaryBlock />
         {!local && <ProgressSync />}
         {native && <DeviceSettings />}

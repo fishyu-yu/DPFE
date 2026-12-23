@@ -14,6 +14,7 @@ const supported =
 const destinations: Record<string, string> = {
   import_completed: "import",
   report_resolved: "settings",
+  correction_resolved: "settings",
   announcement: "home",
 };
 const key = "dpfe-installation";
