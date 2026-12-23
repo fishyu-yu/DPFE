@@ -367,7 +367,35 @@ def extract(name, raw, layout=False, on_invalid=None, on_kind=None):
     if ext not in ("txt", "md", "json"):
         raise InvalidQuestions("支持 PDF、DOC、DOCX、XLSX、TXT、MD、JSON")
     text = raw.decode("utf-8-sig")
-    return json.loads(text) if ext == "json" else text
+    if ext != "json":
+        return text
+    data = json.loads(text)
+    if isinstance(data, dict) and "groups" in data:
+        items = data.setdefault("questions", [])
+        if not isinstance(items, list) or not isinstance(data["groups"], list):
+            raise InvalidQuestions("题组与题目需为数组")
+        for g in data["groups"]:
+            if (
+                not isinstance(g, dict)
+                or not isinstance(g.get("questions"), list)
+                or not g.get("material")
+            ):
+                raise InvalidQuestions("请核对题组材料和小题")
+            key = g.get("id") or uid()
+            for pos, item in enumerate(g["questions"], 1):
+                if not isinstance(item, dict):
+                    raise InvalidQuestions("题组小题必须是对象")
+                items.append(
+                    dict(
+                        item,
+                        material=g["material"],
+                        groupId=key,
+                        groupOrder=pos,
+                        groupSource=g.get("source", ""),
+                        subject=g.get("subject", ""),
+                    )
+                )
+    return data
 
 
 def append_question(

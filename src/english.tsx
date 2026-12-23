@@ -142,13 +142,7 @@ function Passage({ q, text }: { q: Q; text: string }) {
             components={{
               img: ({ src, alt }) =>
                 typeof src === "string" && src.startsWith("https://") ? (
-                  <img
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    src={src}
-                    alt={alt}
-                    style={{ maxWidth: "100%" }}
-                  />
+                  <PassageImage src={src} alt={alt} />
                 ) : null,
             }}
           >
@@ -169,5 +163,45 @@ function Passage({ q, text }: { q: Q; text: string }) {
         </button>
       )}
     </details>
+  );
+}
+
+function PassageImage({ src, alt }: { src: string; alt?: string }) {
+  const [url, set] = useState("");
+  if (!url)
+    return (
+      <button
+        onClick={async () => {
+          try {
+            const r = await fetch(src, {
+              credentials: "omit",
+              referrerPolicy: "no-referrer",
+            });
+            if (
+              !r.ok ||
+              !/^image\/(png|jpeg|webp|gif)$/i.test(
+                r.headers.get("Content-Type") || "",
+              )
+            )
+              throw Error();
+            const blob = await r.blob();
+            if (blob.size > 3000000) throw Error();
+            const reader = new FileReader();
+            reader.onload = () => set(String(reader.result));
+            reader.readAsDataURL(blob);
+          } catch {
+            set("failed");
+          }
+        }}
+      >
+        加载外部图片 · {alt || "插图"}
+      </button>
+    );
+  return url === "failed" ? (
+    <a rel="noreferrer" target="_blank" href={src}>
+      查看原图 · {alt}
+    </a>
+  ) : (
+    <img src={url} alt={alt} style={{ maxWidth: "100%" }} />
   );
 }

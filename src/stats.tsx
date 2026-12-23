@@ -24,7 +24,13 @@ export function useStats() {
       void flush(true)
         .then(() => api<Summary>("stats"))
         .then((s) => {
-          if (active) set(s);
+          if (
+            active &&
+            Array.isArray(s?.subjects) &&
+            Array.isArray(s?.topics) &&
+            Array.isArray(s?.wrong)
+          )
+            set(s);
         })
         .catch(() => {});
     return () => {

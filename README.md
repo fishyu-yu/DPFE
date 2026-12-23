@@ -404,3 +404,7 @@ A. Ten
 B. Nine
 答案：A
 ```
+
+也可用 JSON 的 `groups` 数组只写一次材料。每组含 `id`、`material`、`subject`、`source`、`questions`，按子数组顺序编号。外链图片点击后加载，离线请提前保存所需资料。题目可选填 `difficulty`（1–5）、`year`、`origin`（真题、模拟、自编、AI 生成）、`explanationSource`。练习设置中可按知识点筛选和搜索，模考取题与交卷需联网。
+
+自建部署默认 `DEPLOY_MODE=selfhosted`。仅在 `official` 模式下管理员可通过管理后台导入官方题库，登录后按题在线练习，禁止整库导出、分享码及离线包。纠错处理结果在设置中查看。大纲骨架见 `backend/syllabus_2026.py`，管理后台可维护。服务端需 SQLite FTS5 trigram 支持。首次升级会在数据目录生成只允许文件所有者读取的 `before-*.db` 本地快照，含私密数据，请保留足够空间、限制访问并在验证后按需清理。

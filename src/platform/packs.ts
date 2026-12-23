@@ -90,6 +90,7 @@ export function savePack(scope: string, bank: Full) {
   return ordered(async () => {
     if (
       !enabled ||
+      bank.ownership === "official" ||
       !/^[\w-]+$/.test(bank.id) ||
       !Number.isSafeInteger(bank.rev) ||
       bank.count !== bank.questions.length

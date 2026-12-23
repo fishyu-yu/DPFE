@@ -675,7 +675,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
             />
           )
         )}
-        <div className="questionTools">
+        <div className="questionTools" style={{ flexWrap: "wrap" }}>
           <Correction key={id} course={c.id} question={id} />
           <button
             title="标记待检查"
@@ -720,6 +720,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
                     : "参考答案"}
               </strong>
               <small>
+                {q.explanationSource && <span>{q.explanationSource} · </span>}
                 {q.source === "AI 生成" || q.ai_explanation
                   ? "AI 生成，仅供参考"
                   : q.source}

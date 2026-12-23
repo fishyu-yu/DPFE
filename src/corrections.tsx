@@ -62,7 +62,9 @@ export function Corrections({ admin = false }: { admin?: boolean }) {
   const [list, L] = useState<Row[]>([]);
   function reload() {
     api<Row[]>(admin ? "admin/corrections" : "corrections")
-      .then(L)
+      .then((rows) => {
+        if (Array.isArray(rows)) L(rows);
+      })
       .catch((e) => {
         if (admin) notify(e);
       });

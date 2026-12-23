@@ -14,7 +14,9 @@ export function useTopics(all = false) {
   const [nodes, set] = useState<Node[]>([]);
   const reload = () =>
     api<Node[]>("topics")
-      .then(set)
+      .then((nodes) => {
+        if (Array.isArray(nodes)) set(nodes);
+      })
       .catch(() => {});
   useEffect(() => {
     void reload();
