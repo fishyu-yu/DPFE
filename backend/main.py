@@ -126,6 +126,8 @@ with db() as c:
     moderation.initialize(c)
     leaderboard.initialize(c)
     seed(c)
+    c.commit()
+    study.migrate(c, DATA / "study.db", "passages", study.passages)
 
 
 def log_event(actor, action, detail):
@@ -429,7 +431,12 @@ def output(b, user, full=False):
         code=b["code"] if user and (mine or b["visible"]) else "",
         index=[
             dict(
-                id=q["id"], chapter=q["chapter"], kind=q["kind"], tags=q.get("tags", {})
+                id=q["id"],
+                chapter=q["chapter"],
+                kind=q["kind"],
+                tags=q.get("tags", {}),
+                groupId=q.get("groupId"),
+                groupOrder=q.get("groupOrder"),
             )
             for q in qs
         ],
@@ -853,7 +860,9 @@ def write_course(cid, data, u, as_admin):
             else:
                 old.remove(q.id)
         study.index_questions(c, cid, data.questions)
-        body = dump(dict(id=cid, **data.model_dump(exclude={"public", "rev"})))
+        payload = data.model_dump(exclude={"public", "rev"})
+        study.group_questions(c, cid, payload["questions"])
+        body = dump(dict(id=cid, **payload))
         check(len(body) < 3_000_000, "题库过大，请按章节拆分")
         check(
             c.execute(

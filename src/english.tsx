@@ -1,3 +1,4 @@
+import Markdown from "react-markdown";
 import "./english.css";
 import { useEffect, useState, useRef } from "react";
 import type { Q } from "./store";
@@ -135,7 +136,27 @@ function Passage({ q, text }: { q: Q; text: string }) {
         ref={box}
         className={expanded ? "passageBody expanded" : "passageBody"}
       >
-        {parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
+        {!number && q.groupId ? (
+          <Markdown
+            skipHtml
+            components={{
+              img: ({ src, alt }) =>
+                typeof src === "string" && src.startsWith("https://") ? (
+                  <img
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    src={src}
+                    alt={alt}
+                    style={{ maxWidth: "100%" }}
+                  />
+                ) : null,
+            }}
+          >
+            {text}
+          </Markdown>
+        ) : (
+          parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))
+        )}
       </div>
       {long && (
         <button

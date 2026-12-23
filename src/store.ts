@@ -46,6 +46,10 @@ export const kinds = [
   "匹配题",
 ];
 export interface Item {
+  groupId?: string;
+  groupOrder?: number;
+  subject?: string;
+  groupSource?: string;
   tags?: Record<string, string>;
   id: string;
   chapter: string;
@@ -908,6 +912,24 @@ export function build(
   minutes = 0,
   points?: Record<string, number>,
 ): Run {
+  const selected = new Set(ids),
+    groups = new Map<string, Item[]>(),
+    byId = new Map(c.index.map((i) => [i.id, i]));
+  for (const q of c.index) {
+    if (!q.groupId || q.groupId === "-" || (!minutes && !selected.has(q.id)))
+      continue;
+    if (!groups.has(q.groupId)) groups.set(q.groupId, []);
+    groups.get(q.groupId)!.push(q);
+  }
+  ids = ids.flatMap((id) => {
+    const key = byId.get(id)?.groupId;
+    if (!key || key === "-") return [id];
+    const items = groups.get(key) || [];
+    groups.delete(key);
+    return items
+      .sort((a, b) => (a.groupOrder || 0) - (b.groupOrder || 0))
+      .map((q) => q.id);
+  });
   return {
     cid: c.id,
     rev: c.rev,

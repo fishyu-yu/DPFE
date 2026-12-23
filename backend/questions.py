@@ -134,6 +134,10 @@ def split_context(stem, material, directions):
 
 
 class Question(BaseModel):
+    groupId: str = Field(default="", max_length=80)
+    groupOrder: int = Field(default=0, ge=0)
+    groupSource: str = Field(default="", max_length=240)
+    subject: Literal["", "英语", "政治"] = ""
     tags: dict[str, Literal["manual", "pending", "import"]] = Field(
         default_factory=dict, max_length=40
     )
@@ -543,6 +547,13 @@ def answer_key(text):
 
 
 def parse(text, on_invalid=None):
+    sections = re.split(r"(?m)^【题组】([^\n]+)\n", text)
+    if len(sections) > 1:
+        result = parse(sections[0], on_invalid) if sections[0].strip() else []
+        for key, part in zip(sections[1::2], sections[2::2]):
+            for i, q in enumerate(parse(part, on_invalid), 1):
+                result.append(dict(q, groupId=key.strip(), groupOrder=i))
+        return result
     if (english := parse_english(text, Question, on_invalid)) is not None:
         return english
     body, answers = answer_key(text)

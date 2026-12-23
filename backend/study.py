@@ -104,3 +104,68 @@ def routes(app, db, admin):
                 c.execute("delete from topics where id=?", (key,))
             except sqlite3.IntegrityError:
                 raise HTTPException(409, "已有子节点或题目，请改用停用")
+
+
+def group_questions(c, cid, items):
+    from collections import defaultdict
+    import hashlib
+
+    buckets = defaultdict(list)
+    c.execute("DELETE FROM passages WHERE course=?", (cid,))
+    for q in items:
+        material = q.get("material", "")
+        key = q.get("groupId")
+        if not material.strip() or key == "-":
+            q.pop("groupOrder", None)
+            if key != "-":
+                q.pop("groupId", None)
+            continue
+        if not key:
+            if len(material.strip()) < 20:
+                continue
+            key = (
+                "auto-"
+                + hashlib.sha256(
+                    repr((q["chapter"], q.get("directions", ""), material)).encode()
+                ).hexdigest()[:24]
+            )
+        buckets[key].append(q)
+    for key, group in buckets.items():
+        first = group[0]
+        if len(group) == 1 and not first.get("groupId"):
+            continue
+        if any(q["material"] != first["material"] for q in group):
+            raise HTTPException(400, "同一题组的材料不一致，请核对组号")
+        subject = first.get("subject") or next(
+            (s for s in ("英语", "政治") if s in first["chapter"]), ""
+        )
+        c.execute(
+            "INSERT INTO passages VALUES(?,?,?,?,?)",
+            (
+                cid,
+                key,
+                first["material"],
+                subject,
+                first.get("groupSource") or first["chapter"],
+            ),
+        )
+        for i, q in enumerate(
+            sorted(group, key=lambda q: q.get("groupOrder") or 10**9), 1
+        ):
+            q.update(groupId=key, groupOrder=i)
+
+
+def passages(c):
+    import json
+
+    c.execute(
+        "CREATE TABLE passages(course TEXT REFERENCES courses ON DELETE CASCADE,id TEXT,material TEXT,subject TEXT,source TEXT,PRIMARY KEY(course,id))"
+    )
+    for cid, raw in c.execute("SELECT id,body FROM courses"):
+        body = json.loads(raw)
+        group_questions(c, cid, body["questions"])
+        if any(q.get("groupId") for q in body["questions"]):
+            c.execute(
+                "UPDATE courses SET body=? WHERE id=?",
+                (json.dumps(body, ensure_ascii=False, separators=(",", ":")), cid),
+            )

@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { questionParts } from "./questionParts";
 import { ExamMaterial } from "./english";
 import { useQuestionSwipe } from "./platform/gestures";
@@ -402,23 +403,31 @@ function Player({ c, r }: { c: Full; r: Run }) {
       {qs.map((v, i) => {
         const x = r.res[v.id];
         return (
-          <button
-            key={v.id}
-            title={`第 ${i + 1} 题${x?.ok === true ? "，答对" : x?.ok === false ? "，答错" : ""}`}
-            onClick={() => jump(i)}
-            aria-current={i === r.pos ? "step" : undefined}
-            className={
-              (x?.ok === true
-                ? "good"
-                : x?.ok === false
-                  ? "bad"
-                  : x?.draft
-                    ? "chosen"
-                    : "") + (x?.flag ? " flagged" : "")
-            }
-          >
-            {i + 1}
-          </button>
+          <Fragment key={v.id}>
+            {v.groupId &&
+              v.groupId !== "-" &&
+              v.groupId !== qs[i - 1]?.groupId && (
+                <small style={{ gridColumn: "1/-1" }}>
+                  材料题组 · 第 {i + 1} 题起
+                </small>
+              )}
+            <button
+              title={`第 ${i + 1} 题${x?.ok === true ? "，答对" : x?.ok === false ? "，答错" : ""}`}
+              onClick={() => jump(i)}
+              aria-current={i === r.pos ? "step" : undefined}
+              className={
+                (x?.ok === true
+                  ? "good"
+                  : x?.ok === false
+                    ? "bad"
+                    : x?.draft
+                      ? "chosen"
+                      : "") + (x?.flag ? " flagged" : "")
+              }
+            >
+              {i + 1}
+            </button>
+          </Fragment>
         );
       })}
     </div>

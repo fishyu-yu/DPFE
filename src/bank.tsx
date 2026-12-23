@@ -97,6 +97,13 @@ function Editor({
           close();
         }}
       >
+        <label>
+          材料题组（留空自动匹配，填 - 保持独立）
+          <input
+            value={q.groupId || ""}
+            onChange={(e) => update({ groupId: e.target.value })}
+          />
+        </label>
         <TagEditor tags={q.tags} change={(tags) => update({ tags })} />
         <div className="cols">
           <label>
