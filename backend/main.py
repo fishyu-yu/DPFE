@@ -1149,7 +1149,7 @@ def import_target(u):
     return ai_target(conf)
 
 
-def import_stream(owner, target, body):
+def import_stream(owner, target, body, action="parse"):
     with db() as c:
         user = c.execute(
             "SELECT * FROM people WHERE id=? AND disabled=0 AND password_reset=0",
@@ -1160,7 +1160,7 @@ def import_stream(owner, target, body):
             "账号不可用",
             403,
         )
-    return ai_request("parse", body, user, target)
+    return ai_request(action, body, user, target)
 
 
 app.include_router(imports.routes(auth, import_target, import_stream, parse_lock, db))

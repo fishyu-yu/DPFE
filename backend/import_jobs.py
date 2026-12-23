@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager, contextmanager, suppress
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 
+from .answer_jobs import AnswerDraft, Answers, missing
 from .import_document import Document, ImportFailure
 from .questions import InvalidQuestions, uid
 
@@ -67,9 +68,7 @@ class Queue:
                 (now - 240,),
             ).fetchall():
                 report = json.loads(row["report"])
-                report["warnings"].append(
-                    "后台处理中断，已保留完成的分段，请核对后补传"
-                )
+                report["warnings"].append("后台处理中断，已保留完成的结果，请核对")
                 c.execute(
                     "UPDATE jobs SET status=?,report=? WHERE id=?",
                     (
@@ -79,12 +78,21 @@ class Queue:
                     ),
                 )
 
-    def enqueue(self, owner, name, target, raw):
+    def enqueue(self, owner, name, target, raw, total=0):
         now = int(time.time())
         job_id = uid()
-        doc = Document(name, target)
+        doc = Answers(name, target, total) if total else Document(name, target)
         with self.db() as c:
             c.execute("BEGIN IMMEDIATE")
+            if (
+                total
+                and c.execute(
+                    """SELECT 1 FROM jobs WHERE owner=? AND status IN ('queued','running')
+                   AND json_extract(report,'$.format')='answers' AND raw=?""",
+                    (owner, raw),
+                ).fetchone()
+            ):
+                raise HTTPException(409, "此草稿正在后台补全，请查看导入记录")
             pending = c.execute(
                 "SELECT count(*),sum(owner=?) FROM jobs WHERE status IN ('queued','running')",
                 (owner,),
@@ -127,16 +135,17 @@ class Queue:
             )
 
     def claim(self, ai):
+        answers = ai == "answers"
         with self.db() as c:
             c.execute("BEGIN IMMEDIATE")
             row = c.execute(
-                "SELECT * FROM jobs WHERE status='queued' AND (target IS NOT NULL)=? ORDER BY created,rowid LIMIT 1",
-                (ai,),
+                "SELECT * FROM jobs WHERE status='queued' AND (target IS NOT NULL)=? AND (json_extract(report,'$.format')='answers')=? ORDER BY created,rowid LIMIT 1",
+                (bool(ai), answers),
             ).fetchone()
             if row:
                 c.execute(
-                    "UPDATE jobs SET status='running',raw=NULL,updated=? WHERE id=?",
-                    (int(time.time()), row["id"]),
+                    "UPDATE jobs SET status='running',raw=CASE WHEN ? THEN raw END,updated=? WHERE id=?",
+                    (answers, int(time.time()), row["id"]),
                 )
             return row
 
@@ -155,7 +164,12 @@ class Queue:
             return result.rowcount
 
     async def run(self, row):
-        doc = Document(row["filename"], row["target"])
+        report = json.loads(row["report"])
+        doc = (
+            Answers(row["filename"], row["target"], report["total"])
+            if report["format"] == "answers"
+            else Document(row["filename"], row["target"])
+        )
         try:
             await doc.process(
                 row, self.lock, self.stream, lambda d: self.save(row["id"], d)
@@ -163,7 +177,7 @@ class Queue:
         except (InvalidQuestions, ImportFailure) as exc:
             doc.warn(str(exc))
         except asyncio.CancelledError:
-            doc.warn("后台处理中断，已保留完成的分段，请核对后补传")
+            doc.warn("后台处理中断，已保留完成的结果，请核对")
             raise
         except Exception as exc:
             doc.warn("文档读取或识别失败，请检查文件格式和内容")
@@ -200,7 +214,7 @@ class Queue:
     @asynccontextmanager
     async def lifespan(self, app):
         await asyncio.to_thread(self.initialize)
-        self.wake = {ai: asyncio.Event() for ai in (True, False)}
+        self.wake = {ai: asyncio.Event() for ai in (True, False, "answers")}
         tasks = [asyncio.create_task(self.worker(ai)) for ai in self.wake]
         try:
             yield
@@ -213,7 +227,7 @@ class Queue:
         self.stream, self.lock, self.account_db = stream, lock, account_db
         router = APIRouter(prefix="/api/imports")
 
-        def enqueue_for_member(owner, name, target, raw):
+        def enqueue_for_member(owner, name, target, raw, total=0):
             # Serialize new uploads with deletion, using the same account → jobs lock order.
             with account_db() as c:
                 c.execute("BEGIN IMMEDIATE")
@@ -221,7 +235,7 @@ class Queue:
                     "SELECT 1 FROM people WHERE id=? AND disabled=0", (owner,)
                 ).fetchone():
                     raise HTTPException(401, "请重新登录")
-                return self.enqueue(owner, name, target, raw)
+                return self.enqueue(owner, name, target, raw, total)
 
         @router.post("", status_code=202)
         async def submit(file: UploadFile, ai: bool = False, u=Depends(auth)):
@@ -236,6 +250,52 @@ class Queue:
             )
             self.wake[ai].set()
             return job
+
+        @router.post("/answers", status_code=202)
+        async def answers(draft: AnswerDraft, u=Depends(auth)):
+            total = sum(map(missing, draft.questions))
+            if not total or len({q.id for q in draft.questions}) != len(
+                draft.questions
+            ):
+                raise HTTPException(422, "没有缺项或题目编号重复")
+            raw = draft.model_dump_json().encode()
+            if len(raw) > 8_000_000:
+                raise HTTPException(413, "题库不能超过 8 MB")
+            target = await asyncio.to_thread(target_for, u)
+            job = await asyncio.to_thread(
+                enqueue_for_member,
+                u["id"],
+                draft.name or "未命名题库",
+                target,
+                raw,
+                total,
+            )
+            self.wake["answers"].set()
+            return job
+
+        @router.post("/{job_id}/stop")
+        def stop(job_id: str, u=Depends(auth)):
+            with self.db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                row = c.execute(
+                    "SELECT report FROM jobs WHERE id=? AND owner=? AND status IN ('queued','running')",
+                    (job_id, u["id"]),
+                ).fetchone()
+                if (
+                    not row
+                    or (report := json.loads(row["report"]))["format"] != "answers"
+                ):
+                    raise HTTPException(404, "补全任务不存在或已结束")
+                report["warnings"].append("已停止补全，正在请求的题目仍可能计费")
+                c.execute(
+                    "UPDATE jobs SET status=?,report=? WHERE id=?",
+                    (
+                        "partial" if report["count"] else "failed",
+                        encode(report),
+                        job_id,
+                    ),
+                )
+            return True
 
         @router.get("")
         def history(u=Depends(auth)):
@@ -252,12 +312,15 @@ class Queue:
         def result(job_id: str, u=Depends(auth)):
             with self.db() as c:
                 row = c.execute(
-                    "SELECT id,filename,created,status,report,result FROM jobs WHERE id=? AND owner=? AND created>=?",
+                    "SELECT id,filename,created,status,report,result,raw FROM jobs WHERE id=? AND owner=? AND created>=?",
                     (job_id, u["id"], time.time() - RETENTION),
                 ).fetchone()
                 if not row:
                     raise HTTPException(404, "记录不存在或已过期")
-                return {**summary(row), "questions": json.loads(row["result"] or "[]")}
+                data = summary(row)
+                if data["report"]["format"] == "answers":
+                    data["draft"] = json.loads(row["raw"])
+                return {**data, "questions": json.loads(row["result"] or "[]")}
 
         @router.delete("/{job_id}")
         def remove(job_id: str, u=Depends(auth)):

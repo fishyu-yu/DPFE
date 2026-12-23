@@ -6,7 +6,7 @@ import {
 } from "./platform/inbox";
 import { currentServer } from "./apiClient";
 import { pickPhoto } from "./platform/camera";
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FileUp,
   Plus,
@@ -25,7 +25,11 @@ import {
   type ColumnDef,
 } from "./components/ui/data-table";
 import { Button, Popup, Empty, Wait, LoadingLine, useFull } from "./common";
-import { ImportHistory, type ImportJob } from "./importHistory";
+import {
+  ImportHistory,
+  type ImportJob,
+  type AnswerDraft,
+} from "./importHistory";
 import {
   api,
   useHome,
@@ -34,7 +38,6 @@ import {
   refresh,
   start,
   kinds,
-  solve,
   type Q,
   type Full,
 } from "./store";
@@ -255,7 +258,6 @@ function Workspace({
     [submitted, submit] = useState<ImportJob>(),
     [aiRead, A] = useState(false),
     [err, E] = useState("");
-  const cancel = useRef(false);
   const [shared, setShared] = useState<SharedItem>();
   useEffect(() => {
     if (!adminMode && !c) return observeShares(setShared);
@@ -318,7 +320,52 @@ function Workspace({
       B("");
     }
   }
-  function append(job: ImportJob, rows: Q[]) {
+  function append(job: ImportJob, rows: Q[], draft?: AnswerDraft) {
+    if (draft) {
+      const restore = !c && !qs.length;
+      const originals = new Map(draft.questions.map((q) => [q.id, q]));
+      const patches = new Map(rows.map((q) => [q.id, q]));
+      // The server assigns new IDs when an imported draft is first saved.
+      const savedCopy =
+        c &&
+        name === draft.name &&
+        qs.length === draft.questions.length &&
+        qs.every(
+          (q, i) => q.stem === draft.questions[i].stem && !originals.has(q.id),
+        );
+      let applied = 0;
+      const next = (restore ? draft.questions : qs).map((q, i) => {
+        const original = savedCopy ? draft.questions[i] : originals.get(q.id);
+        const patch = original && patches.get(original.id);
+        if (
+          !original ||
+          !patch ||
+          q.stem !== original.stem ||
+          q.kind !== original.kind ||
+          (q.material || "") !== original.material ||
+          (q.stdin || "") !== original.stdin ||
+          (q.expected || "") !== original.expected ||
+          JSON.stringify(q.options) !== JSON.stringify(original.options) ||
+          q.answer !== original.answer ||
+          q.explanation !== original.explanation ||
+          q.pitfall !== original.pitfall
+        )
+          return q;
+        applied++;
+        return { ...q, ...patch, id: q.id };
+      });
+      if (restore) {
+        if (!name) N(draft.name);
+        if (!desc) D(draft.description);
+        U(false);
+      } else if (!applied)
+        throw Error("没有可合并的未修改题目。可在空白导入页恢复任务草稿。");
+      set(next);
+      notify(
+        `已补充 ${applied} 题，跳过 ${rows.length - applied} 题，请核对后保存`,
+      );
+      return;
+    }
     if (!rows.length) throw Error("没有可预览的题目");
     if (rows.length + qs.length > 1500)
       throw Error("题库最多 1500 题，请分开保存");
@@ -374,19 +421,20 @@ function Workspace({
     if (
       !pending.length ||
       !confirm(
-        `将向已配置的 AI 发送 ${pending.length} 道缺答案或解析的题目，可能产生费用。继续？`,
+        `草稿将上传到本站，后台会向已配置的 AI 发送 ${pending.length} 道缺答案或解析的题目，可能产生费用。继续？`,
       )
     )
       return;
-    cancel.current = false;
+    B("正在提交后台任务…");
     E("");
     try {
-      for (const [i, q] of pending.entries()) {
-        if (cancel.current) break;
-        B(`生成中 ${i + 1} / ${pending.length}`);
-        const v = await solve(q);
-        set((a) => a.map((x) => (x.id === q.id ? v : x)));
-      }
+      const job = await api<ImportJob>("imports/answers", {
+        name,
+        description: desc,
+        questions: qs,
+      });
+      submit(job);
+      notify("已在后台补全，可离开页面，稍后在导入记录中应用结果");
     } catch (e) {
       fail(e);
     } finally {
@@ -600,16 +648,6 @@ function Workspace({
           <div className="row" role="status">
             <LoadingLine />
             {busy}
-            {busy.startsWith("生成") && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  cancel.current = true;
-                }}
-              >
-                停止
-              </Button>
-            )}
           </div>
         )}
         {err && (

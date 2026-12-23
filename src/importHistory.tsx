@@ -11,6 +11,11 @@ const statusText = {
   partial: "需要核对",
   failed: "识别失败",
 };
+export interface AnswerDraft {
+  name: string;
+  description: string;
+  questions: Q[];
+}
 export interface ImportJob {
   id: string;
   filename: string;
@@ -51,7 +56,7 @@ export function ImportHistory({
 }: {
   submitted?: ImportJob;
   busy: boolean;
-  append: (job: ImportJob, rows: Q[]) => void;
+  append: (job: ImportJob, rows: Q[], draft?: AnswerDraft) => void;
 }) {
   const [jobs, setJobs] = useState<ImportJob[]>([]);
   const [reload, refresh] = useState(0);
@@ -60,6 +65,11 @@ export function ImportHistory({
   const [loading, setLoading] = useState("");
   const [expanded, expand] = useState(false);
   const attempted = useRef("");
+  // Use edits made while a large result was downloading.
+  const latestAppend = useRef(append);
+  useEffect(() => {
+    latestAppend.current = append;
+  }, [append]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -91,8 +101,11 @@ export function ImportHistory({
   async function preview(job: ImportJob) {
     setLoading(job.id);
     try {
-      const { questions } = await api<{ questions: Q[] }>(`imports/${job.id}`);
-      append(job, questions);
+      const { questions, draft } = await api<{
+        questions: Q[];
+        draft?: AnswerDraft;
+      }>(`imports/${job.id}`);
+      latestAppend.current(job, questions, draft);
       setOpened((prev) => [...prev, job.id]);
     } catch (e) {
       notify(e);
@@ -113,6 +126,16 @@ export function ImportHistory({
     attempted.current = current.id;
     if (!current.report.ai && current.report.count) void preview(current);
   });
+
+  async function stop(id: string) {
+    try {
+      await api(`imports/${id}/stop`, {});
+    } catch (error) {
+      notify(error);
+    } finally {
+      refresh((n) => n + 1);
+    }
+  }
 
   async function remove(job: ImportJob) {
     if (
@@ -153,6 +176,7 @@ export function ImportHistory({
       )}
       {shown.map((job) => {
         const { report, status, id } = job;
+        const answers = report.format === "answers";
         const added = opened.includes(id);
         const warning =
           report.warnings.find((w) => w.includes("题型不兼容")) ??
@@ -161,16 +185,20 @@ export function ImportHistory({
           <article key={id}>
             <div className="row wrap justify-between">
               <strong>
-                {job.filename === "paste.txt" ? "粘贴的题目" : job.filename}
+                {!answers && job.filename === "paste.txt"
+                  ? "粘贴的题目"
+                  : job.filename}
               </strong>
               <span
                 className={report.warnings.length ? "no" : ""}
                 role="status"
               >
-                {statusText[status]}
+                {answers
+                  ? statusText[status].replace("识别", "补全")
+                  : statusText[status]}
                 {active(job) &&
                   report.total > 0 &&
-                  ` ${report.done}/${report.total} 段`}
+                  ` ${report.done}/${report.total} ${answers ? "题" : "段"}`}
               </span>
             </div>
             <small>
@@ -180,12 +208,18 @@ export function ImportHistory({
                 hour: "2-digit",
                 minute: "2-digit",
               })}{" "}
-              · {report.ai ? "AI 识别" : "规则识别"} · {report.count} 题
+              · {answers ? "AI 补充缺项" : report.ai ? "AI 识别" : "规则识别"} ·{" "}
+              {report.count} 题
             </small>
             {active(job) && (
               <div className="row">
                 <LoadingLine />
                 可离开页面，稍后回来查看结果。
+                {answers && (
+                  <Button size="sm" variant="outline" onClick={() => stop(id)}>
+                    停止
+                  </Button>
+                )}
               </div>
             )}
             {report.count > 0 && (
@@ -202,7 +236,7 @@ export function ImportHistory({
                   `（共 ${report.warnings.length} 条提示，详见日志）`}
               </p>
             )}
-            {!active(job) && !!report.count && (
+            {!active(job) && (answers || !!report.count) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -213,15 +247,21 @@ export function ImportHistory({
                   ? "已加入预览"
                   : loading === id
                     ? "加载中…"
-                    : `加入预览（${report.count} 题）`}
+                    : answers
+                      ? report.count
+                        ? "应用补全结果"
+                        : "恢复原草稿"
+                      : `加入预览（${report.count} 题）`}
               </Button>
             )}
             <details>
-              <summary>识别日志与题型</summary>
-              <p>
-                文件格式：{report.format.toUpperCase()}。原始题型：
-                {report.detected.join("、") || "未标明"}
-              </p>
+              <summary>{answers ? "补全日志" : "识别日志与题型"}</summary>
+              {!answers && (
+                <p>
+                  文件格式：{report.format.toUpperCase()}。原始题型：
+                  {report.detected.join("、") || "未标明"}
+                </p>
+              )}
               {report.warnings.map((w, i) => (
                 <p className="no" key={i}>
                   {w}

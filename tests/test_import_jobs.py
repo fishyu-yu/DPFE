@@ -55,6 +55,91 @@ class ImportJobs(unittest.TestCase):
             },
         ).raise_for_status()
 
+    def test_background_answers_and_invalid_reply(self):
+        self.configure()
+        calls = []
+
+        async def solve(owner, target, body, action):
+            self.assertEqual(action, "solve")
+            calls.append(body["q"]["stem"])
+            yield (
+                '关于答案：{"answer":"错误","explanation":"解析"}'
+                if len(calls) < 3
+                else "bad"
+            )
+
+        with patch.object(main.imports, "stream", solve):
+            response = self.c.post(
+                "/api/imports/answers",
+                json={
+                    "name": "练习",
+                    "questions": [
+                        {"stem": "完整", "answer": "原答", "explanation": "已有"},
+                        {
+                            "id": "1",
+                            "stem": "判断",
+                            "kind": "判断题",
+                            "explanation": "保留",
+                        },
+                        {"id": "2", "stem": "私有", "answer": "原答"},
+                        {"stem": "无法回答"},
+                    ],
+                },
+            )
+            self.assertEqual(response.status_code, 202, response.text)
+            result = self.wait("/api/imports/" + response.json()["id"])
+        self.assertEqual(calls, ["判断", "私有", "无法回答"])
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["report"]["done"], 3)
+        self.assertEqual(
+            result["questions"],
+            [
+                {"id": "1", "answer": "B", "source": "AI 生成"},
+                {"id": "2", "explanation": "解析", "ai_explanation": True},
+            ],
+        )
+        self.assertEqual(len(result["draft"]["questions"]), 4)
+        self.assertNotIn("私有", self.c.get("/api/imports").text)
+
+    def test_stop_background_answers(self):
+        self.configure()
+        started, resume = threading.Event(), threading.Event()
+        calls = []
+
+        async def solve(*args, **kwargs):
+            calls.append(1)
+            if len(calls) == 2:
+                started.set()
+                await main.asyncio.to_thread(resume.wait, 4)
+            yield '{"answer":"A","explanation":"解析"}'
+
+        with patch.object(main.imports, "stream", solve):
+            draft = {
+                "name": "测试",
+                "questions": [{"id": str(i), "stem": str(i)} for i in range(3)],
+            }
+            job = (
+                self.c.post("/api/imports/answers", json=draft)
+                .raise_for_status()
+                .json()
+            )
+            path = "/api/imports/" + job["id"]
+            try:
+                self.assertTrue(started.wait(3))
+                self.assertEqual(
+                    self.c.post("/api/imports/answers", json=draft).status_code, 409
+                )
+                peer = TestClient(main.app, headers={"x-study": "1"})
+                peer.post("/api/demo").raise_for_status()
+                self.assertEqual(peer.post(path + "/stop").status_code, 404)
+                self.c.post(path + "/stop").raise_for_status()
+            finally:
+                resume.set()
+            result = self.wait(path)
+            self.assertEqual(result["status"], "partial")
+            self.assertEqual(len(result["questions"]), 1)
+            self.assertEqual(len(calls), 2)
+
     def test_owner_only_partial_history_and_delete(self):
         path = self.submit(
             "实验操作题\n1. 私有题干\n答案：私有答案\n二、绘图题\n2. 画图\n三、判断题\n3. 判断（ 对 ）"
