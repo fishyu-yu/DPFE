@@ -52,6 +52,7 @@ export interface Item {
 }
 export interface Q extends Item {
   stem: string;
+  material?: string;
   level: string;
   options: string[];
   answer: string;

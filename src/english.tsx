@@ -1,0 +1,108 @@
+import "./english.css";
+import { useEffect, useState } from "react";
+import type { Q } from "./store";
+
+function Listening({ script, id }: { script: string; id: string }) {
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState("");
+  const [playing, setPlaying] = useState(false);
+  const speech = window.speechSynthesis;
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL(url);
+    },
+    [url],
+  );
+  useEffect(() => {
+    setPlaying(false);
+    setError("");
+    return () => speech?.cancel();
+  }, [id, speech]);
+  function speak() {
+    speech.cancel();
+    setError("");
+    if (playing) {
+      setPlaying(false);
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(script);
+    utterance.lang = "en-US";
+    utterance.rate = 0.9;
+    utterance.onend = () => setPlaying(false);
+    utterance.onerror = (e) => {
+      setPlaying(false);
+      if (!["canceled", "interrupted"].includes(e.error))
+        setError("朗读不可用，请检查设备英语语音包或选择录音。");
+    };
+    setPlaying(true);
+    speech.speak(utterance);
+  }
+  return (
+    <section className="examMaterial" aria-label="听力练习">
+      <label>
+        选择本机录音（仅本次练习使用，不上传）
+        <input
+          type="file"
+          accept="audio/*"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) {
+              speech?.cancel();
+              setPlaying(false);
+              setError("");
+              setUrl(URL.createObjectURL(file));
+            }
+          }}
+        />
+      </label>
+      {url && (
+        <audio
+          controls
+          src={url}
+          onError={() => setError("无法播放此录音，请更换音频格式。")}
+          onPlay={() => {
+            speech?.cancel();
+            setPlaying(false);
+          }}
+        />
+      )}
+      {script && (
+        <>
+          {!url &&
+            (speech ? (
+              <button type="button" onClick={speak}>
+                {playing ? "停止朗读" : "朗读听力原文"}
+              </button>
+            ) : (
+              <small>当前设备不支持朗读，可选择本机录音。</small>
+            ))}
+          <details key={id}>
+            <summary>查看听力原文</summary>
+            {script}
+          </details>
+        </>
+      )}
+      {error && <small role="alert">{error}</small>}
+    </section>
+  );
+}
+
+export function ExamMaterial({ q }: { q: Q }) {
+  if (q.chapter.includes("听力"))
+    return <Listening script={q.material || ""} id={q.id} />;
+  if (!q.material) return null;
+  const number = q.stem.match(/^第\s*(\d+)\s*空/)?.[1];
+  const parts = number
+    ? q.material.split(
+        new RegExp(
+          `(_+\\s*[(（]?${number}(?!\\d)[.)）．]?\\s*_*|[(（]${number}[)）]_*|\\b${number}[.．]?\\s*_{2,})`,
+        ),
+      )
+    : [q.material];
+  return (
+    <details className="examMaterial" key={q.id} open>
+      <summary>{number ? q.stem + " · 查看上下文" : "题目材料"}</summary>
+      {parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
+    </details>
+  );
+}

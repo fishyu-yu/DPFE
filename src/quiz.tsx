@@ -1,3 +1,4 @@
+import { ExamMaterial } from "./english";
 import { useQuestionSwipe } from "./platform/gestures";
 import { answerHaptic } from "./platform/haptics";
 import { lazy, useEffect, useState } from "react";
@@ -148,6 +149,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
       const cached = s.extra[q.id];
       const use =
         cached?.stem === q.stem &&
+        (cached.material || "") === (q.material || "") &&
         cached.kind === q.kind &&
         cached.stdin === q.stdin &&
         cached.expected === q.expected &&
@@ -169,6 +171,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
             }
           : !q.answer &&
               cached?.stem === q.stem &&
+              (cached.material || "") === (q.material || "") &&
               cached.kind === q.kind &&
               cached.stdin === q.stdin &&
               cached.expected === q.expected &&
@@ -480,8 +483,11 @@ function Player({ c, r }: { c: Full; r: Run }) {
           </small>
         </div>
         <Line n={r.pos + 1} total={qs.length} />
+        <ExamMaterial q={q} />
         <div className="stem">
-          {q.kind === "编程题" || /<[%!?/A-Za-z][^>]*>/.test(q.stem) ? (
+          {q.chapter.startsWith("英语") ||
+          q.kind === "编程题" ||
+          /<[%!?/A-Za-z][^>]*>/.test(q.stem) ? (
             <div className="literalStem">{q.stem}</div>
           ) : (
             <Rich text={q.stem} />

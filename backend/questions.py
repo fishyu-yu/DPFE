@@ -7,6 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
+from .english import parse_english
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 KINDS = [
@@ -102,6 +103,7 @@ def clean_option(value):
 class Question(BaseModel):
     id: str = Field(default_factory=uid, max_length=60)
     stem: str = Field(min_length=1, max_length=12000)
+    material: str = Field(default="", max_length=24000)
     kind: str = "简答题"
     chapter: str = Field(default="综合练习", max_length=80)
     level: str = "基础"
@@ -472,6 +474,8 @@ def answer_key(text):
 
 
 def parse(text, on_invalid=None):
+    if (english := parse_english(text, Question, on_invalid)) is not None:
+        return english
     body, answers = answer_key(text)
     chapter = ""
     kind = ""
