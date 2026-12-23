@@ -104,6 +104,7 @@ small,
   color: var(--sub);
 }
 .row,
+.headerIdentity,
 .headerRight,
 .sectionHead,
 .pageHead,
@@ -376,6 +377,11 @@ header {
 }
 .date {
   gap: 8px;
+}
+.headerIdentity {
+  min-width: 0;
+  gap: 14px;
+  margin-right: 6px;
 }
 .headerRight {
   gap: 20px;
@@ -1342,6 +1348,13 @@ main > .loadingRegion {
   font-size: 1.08em;
   white-space: normal;
 }
+/* Display math already scrolls on its wrapper. Keep inline overflow local too. */
+.rich :not(.katex-display) > .katex {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
+}
 .rich .katex-display > .katex {
   text-align: left;
 }
@@ -1671,7 +1684,11 @@ main > .loadingRegion {
   .mobileOnly {
     display: flex;
   }
+  .headerIdentity {
+    gap: 6px;
+  }
   .headerRight {
+    flex: none;
     gap: 4px;
   }
   header {
@@ -2016,6 +2033,8 @@ main > .loadingRegion {
     inset: auto var(--safe-right) var(--keyboard-inset) var(--safe-left);
     height: var(--visible-height);
     display: grid;
+    /* A long site name must shrink inside the header, even in a fixed grid. */
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
   .tutorPage {
@@ -2121,6 +2140,15 @@ main > .loadingRegion {
   }
   .quizBar .row {
     gap: 4px;
+  }
+}
+@media (max-width: 374px) {
+  .headerIdentity .brand {
+    font-size: 17px;
+    gap: 5px;
+  }
+  .headerRight {
+    gap: 0;
   }
 }
 @media (max-width: 350px) {
@@ -2279,9 +2307,6 @@ main > .loadingRegion {
   .adminActions [data-slot="button"][data-size="sm"] {
     min-height: 40px;
     padding-inline: 10px;
-  }
-  .brand.mobileOnly {
-    max-width: 55%;
   }
   .admin .listRow > .row {
     flex-wrap: wrap;

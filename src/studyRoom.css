@@ -1,14 +1,8 @@
-.headerIdentity,
 .studyCount,
 .studyRoster li,
 .studyRoster li span {
   display: flex;
   align-items: center;
-}
-.headerIdentity {
-  min-width: 0;
-  gap: 14px;
-  margin-right: 6px;
 }
 .studyCount {
   flex: none;
@@ -253,30 +247,14 @@
   }
 }
 @media (max-width: 767px) {
-  .headerIdentity {
-    gap: 6px;
-  }
   .headerIdentity .studyCount {
     padding-inline: 5px;
     min-height: 40px;
-  }
-  .headerIdentity .brand.mobileOnly {
-    max-width: 100%;
-  }
-  header .headerRight {
-    flex: none;
   }
 }
 @media (max-width: 374px) {
   .headerIdentity .studyCount {
     font-size: 12px;
     gap: 4px;
-  }
-  .headerIdentity .brand {
-    font-size: 17px;
-    gap: 5px;
-  }
-  header .headerRight {
-    gap: 0;
   }
 }
