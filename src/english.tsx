@@ -1,3 +1,4 @@
+import Markdown from "react-markdown";
 import "./english.css";
 import { useEffect, useState, useRef } from "react";
 import type { Q } from "./store";
@@ -135,7 +136,21 @@ function Passage({ q, text }: { q: Q; text: string }) {
         ref={box}
         className={expanded ? "passageBody expanded" : "passageBody"}
       >
-        {parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}
+        {!number && q.groupId ? (
+          <Markdown
+            skipHtml
+            components={{
+              img: ({ src, alt }) =>
+                typeof src === "string" && src.startsWith("https://") ? (
+                  <PassageImage src={src} alt={alt} />
+                ) : null,
+            }}
+          >
+            {text}
+          </Markdown>
+        ) : (
+          parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))
+        )}
       </div>
       {long && (
         <button
@@ -148,5 +163,45 @@ function Passage({ q, text }: { q: Q; text: string }) {
         </button>
       )}
     </details>
+  );
+}
+
+function PassageImage({ src, alt }: { src: string; alt?: string }) {
+  const [url, set] = useState("");
+  if (!url)
+    return (
+      <button
+        onClick={async () => {
+          try {
+            const r = await fetch(src, {
+              credentials: "omit",
+              referrerPolicy: "no-referrer",
+            });
+            if (
+              !r.ok ||
+              !/^image\/(png|jpeg|webp|gif)$/i.test(
+                r.headers.get("Content-Type") || "",
+              )
+            )
+              throw Error();
+            const blob = await r.blob();
+            if (blob.size > 3000000) throw Error();
+            const reader = new FileReader();
+            reader.onload = () => set(String(reader.result));
+            reader.readAsDataURL(blob);
+          } catch {
+            set("failed");
+          }
+        }}
+      >
+        加载外部图片 · {alt || "插图"}
+      </button>
+    );
+  return url === "failed" ? (
+    <a rel="noreferrer" target="_blank" href={src}>
+      查看原图 · {alt}
+    </a>
+  ) : (
+    <img src={url} alt={alt} style={{ maxWidth: "100%" }} />
   );
 }

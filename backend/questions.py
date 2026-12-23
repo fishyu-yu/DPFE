@@ -1,3 +1,4 @@
+from typing import Literal
 import json
 import re
 import secrets
@@ -133,6 +134,17 @@ def split_context(stem, material, directions):
 
 
 class Question(BaseModel):
+    difficulty: int = Field(default=3, ge=1, le=5)
+    year: int | None = Field(default=None, ge=1900, le=2200)
+    origin: Literal["真题", "模拟", "自编", "AI 生成"] = "自编"
+    explanationSource: str = Field(default="", max_length=120)
+    groupId: str = Field(default="", max_length=80)
+    groupOrder: int = Field(default=0, ge=0)
+    groupSource: str = Field(default="", max_length=240)
+    subject: Literal["", "英语", "政治"] = ""
+    tags: dict[str, Literal["manual", "pending", "import"]] = Field(
+        default_factory=dict, max_length=40
+    )
     id: str = Field(default_factory=uid, max_length=60)
     stem: str = Field(min_length=1, max_length=12000)
     directions: str = Field(default="", max_length=4000)
@@ -355,7 +367,35 @@ def extract(name, raw, layout=False, on_invalid=None, on_kind=None):
     if ext not in ("txt", "md", "json"):
         raise InvalidQuestions("支持 PDF、DOC、DOCX、XLSX、TXT、MD、JSON")
     text = raw.decode("utf-8-sig")
-    return json.loads(text) if ext == "json" else text
+    if ext != "json":
+        return text
+    data = json.loads(text)
+    if isinstance(data, dict) and "groups" in data:
+        items = data.setdefault("questions", [])
+        if not isinstance(items, list) or not isinstance(data["groups"], list):
+            raise InvalidQuestions("题组与题目需为数组")
+        for g in data["groups"]:
+            if (
+                not isinstance(g, dict)
+                or not isinstance(g.get("questions"), list)
+                or not g.get("material")
+            ):
+                raise InvalidQuestions("请核对题组材料和小题")
+            key = g.get("id") or uid()
+            for pos, item in enumerate(g["questions"], 1):
+                if not isinstance(item, dict):
+                    raise InvalidQuestions("题组小题必须是对象")
+                items.append(
+                    dict(
+                        item,
+                        material=g["material"],
+                        groupId=key,
+                        groupOrder=pos,
+                        groupSource=g.get("source", ""),
+                        subject=g.get("subject", ""),
+                    )
+                )
+    return data
 
 
 def append_question(
@@ -539,6 +579,13 @@ def answer_key(text):
 
 
 def parse(text, on_invalid=None):
+    sections = re.split(r"(?m)^【题组】([^\n]+)\n", text)
+    if len(sections) > 1:
+        result = parse(sections[0], on_invalid) if sections[0].strip() else []
+        for key, part in zip(sections[1::2], sections[2::2]):
+            for i, q in enumerate(parse(part, on_invalid), 1):
+                result.append(dict(q, groupId=key.strip(), groupOrder=i))
+        return result
     if (english := parse_english(text, Question, on_invalid)) is not None:
         return english
     body, answers = answer_key(text)

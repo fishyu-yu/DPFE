@@ -205,6 +205,18 @@ def _check_candidate(c, path):
         incoming = _schema(c, "incoming")
         # Older snapshots can predate these independent tables.
         missing = {
+            "topics",
+            "tags",
+            "passages",
+            "attempts",
+            "catalog",
+            "corrections",
+            "stems",
+            "stems_data",
+            "stems_idx",
+            "stems_content",
+            "stems_docsize",
+            "stems_config",
             "practice",
             "guest_ai",
             "mobile_sessions",
@@ -219,7 +231,7 @@ def _check_candidate(c, path):
         return [
             name
             for kind, name, _, _ in live
-            if kind == "table" and not name.startswith("sqlite_")
+            if kind == "table" and not name.startswith(("sqlite_", "stems"))
         ]
     except sqlite3.Error:
         _invalid()
@@ -238,6 +250,11 @@ def _replace(c, tables):
     for name in tables:
         table = '"' + name.replace('"', '""') + '"'
         c.execute(f"DELETE FROM main.{table}")
+    # Delete all parents before inserting any children with cascading foreign keys.
+    for name in tables:
+        table = '"' + name.replace('"', '""') + '"'
+        if name == "catalog":
+            continue
         if name not in present:
             continue
         if name not in {
@@ -248,6 +265,20 @@ def _replace(c, tables):
             "mail_requests",
         }:
             c.execute(f"INSERT INTO main.{table} SELECT * FROM incoming.{table}")
+    from . import paper, study, syllabus_2026
+    import json
+
+    if "topics" not in present:
+        c.executemany("INSERT INTO topics VALUES(?,?,?,?,?,?,?)", syllabus_2026.rows())
+    for cid, raw in c.execute("SELECT id,body FROM courses"):
+        body = json.loads(raw)
+        if "passages" not in present:
+            study.group_questions(c, cid, body["questions"])
+            c.execute(
+                "UPDATE courses SET body=? WHERE id=?",
+                (json.dumps(body, ensure_ascii=False), cid),
+            )
+        paper.index(c, cid, body["questions"])
     if "practice" not in present:
         from . import leaderboard
 

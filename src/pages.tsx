@@ -1,3 +1,7 @@
+import { Corrections } from "./corrections";
+import { Catalog } from "./catalog";
+import { SummaryBlock, useStats } from "./stats";
+import { useTopics } from "./topics";
 import { native } from "./platform/storage";
 import { version as appVersion } from "../package.json";
 import {
@@ -91,6 +95,9 @@ export function Setup({ id, exam = false }: { id: string; exam?: boolean }) {
   );
 }
 function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
+  const { list } = useTopics(),
+    [topic, setTopic] = useState("");
+  const tagged = new Set(c.index.flatMap((q) => Object.keys(q.tags || {})));
   const { state: s } = useHome(),
     [mode, M] = useState("顺序"),
     [part, H] = useState(""),
@@ -101,6 +108,7 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
     types = [...new Set(c.index.map((q) => q.kind))];
   const options = c.index.filter(
     (q) =>
+      (!topic || (!!q.tags?.[topic] && q.tags[topic] !== "pending")) &&
       (!part || q.chapter === part) &&
       (!type || type === q.kind) &&
       (mode !== "错题" || s.marks[q.id]?.ok === false) &&
@@ -149,6 +157,21 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
             value={mode}
             onChange={M}
           />
+          {tagged.size > 0 && (
+            <label>
+              知识点
+              <select value={topic} onChange={(e) => setTopic(e.target.value)}>
+                <option value="">全部知识点</option>
+                {list
+                  .filter((n) => tagged.has(n.id))
+                  .map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.year} {n.subject} {n.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           <div className="cols">
             <label>
               章节
@@ -169,6 +192,7 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
               </select>
             </label>
           </div>
+          <Catalog course={c} chapter={part} kind={type} topic={topic} />
           <label>
             考试日期
             <input
@@ -224,7 +248,7 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
           }}
         >
           <p className="muted">
-            随机组卷，交卷后查看解析。编程题请先编译运行，有预期输出时按结果计分。其余主观题对照答案自评。
+            抽中材料题会补齐整组，题数及总分可能增加。随机组卷，交卷后查看解析。编程题请先编译运行，有预期输出时按结果计分。其余主观题对照答案自评。
           </p>
           <label>
             时长（分钟）
@@ -274,6 +298,8 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
   );
 }
 export function Review({ page }: { page: string }) {
+  const stats = useStats(),
+    wrong = new Set(stats?.wrong);
   const { courses, state: s } = useHome(),
     [tab, T] = useState(
       page === "favorites" ? "收藏" : page === "notes" ? "笔记" : "错题本",
@@ -287,7 +313,9 @@ export function Review({ page }: { page: string }) {
             ? s.favs.includes(q.id)
             : tab === "笔记"
               ? s.notes[q.id]
-              : s.marks[q.id]?.ok === false,
+              : stats
+                ? wrong.has(q.id)
+                : s.marks[q.id]?.ok === false,
         )
         .map((q) => q.id),
     }))
@@ -447,6 +475,8 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             {guest ? "登录 / 注册" : "退出登录"}
           </Button>
         </div>
+        {!local && <Corrections />}
+        <SummaryBlock />
         {!local && <ProgressSync />}
         {native && <DeviceSettings />}
         {local && (

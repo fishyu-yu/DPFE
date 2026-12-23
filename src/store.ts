@@ -46,11 +46,20 @@ export const kinds = [
   "匹配题",
 ];
 export interface Item {
+  groupId?: string;
+  groupOrder?: number;
+  subject?: string;
+  groupSource?: string;
+  tags?: Record<string, string>;
   id: string;
   chapter: string;
   kind: string;
 }
 export interface Q extends Item {
+  difficulty?: number;
+  year?: number;
+  origin?: string;
+  explanationSource?: string;
   stem: string;
   material?: string;
   directions?: string;
@@ -65,6 +74,8 @@ export interface Q extends Item {
   source: string;
 }
 export interface Course {
+  ownership?: "official" | "user";
+  containsAI?: boolean;
   id: string;
   name: string;
   description: string;
@@ -81,6 +92,7 @@ export interface Full extends Course {
   questions: Q[];
 }
 export interface Result {
+  duration?: number;
   draft: string;
   output?: string;
   done?: boolean;
@@ -108,6 +120,9 @@ interface Mark {
   at: number;
 }
 export interface State {
+  examDate?: string;
+  targets?: { 政治: number; 英语: number };
+  events?: Attempt[];
   danmaku?: boolean;
   danmakuOpacity?: number;
   autoFill?: boolean;
@@ -132,6 +147,7 @@ export interface State {
   extra: Record<string, Partial<Q>>;
 }
 export interface Home {
+  officialMode?: boolean;
   offline?: boolean;
   reset?: boolean;
   site: {
@@ -266,6 +282,7 @@ export function discardAccountData(user: string) {
   pendingRaw = undefined;
   try {
     localStorage.removeItem(siteKey("pending-" + user));
+    eventKeys(user).forEach((k) => localStorage.removeItem(k));
     localStorage.removeItem(guestKey() + ":retry:" + user);
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith(siteKey("conflict-" + user + "-")))
@@ -467,6 +484,7 @@ async function syncGuest(manual: boolean) {
           user,
           runs,
           attempts,
+          events: data.events,
           notes,
           favs,
           history,
@@ -727,14 +745,17 @@ async function save(retry = true): Promise<void> {
   const previous = sent;
   sent = state;
   try {
+    const keys = eventKeys(user),
+      events = keys.flatMap((k) => JSON.parse(localStorage.getItem(k) || "[]"));
     const saved = await api<number>(
       "state",
-      { state, user, version },
+      { state, user, version, events },
       undefined,
       syncOptions(),
     );
     if (home.user !== user) return;
     if (saved !== version + 1) throw Error("未收到保存确认");
+    keys.forEach((k) => localStorage.removeItem(k));
     await cacheProgress(scopeFor(user), saved, state).catch(cacheWarning);
     if (home.user !== user) return;
     version = saved;
@@ -907,6 +928,24 @@ export function build(
   minutes = 0,
   points?: Record<string, number>,
 ): Run {
+  const selected = new Set(ids),
+    groups = new Map<string, Item[]>(),
+    byId = new Map(c.index.map((i) => [i.id, i]));
+  for (const q of c.index) {
+    if (!q.groupId || q.groupId === "-" || (!minutes && !selected.has(q.id)))
+      continue;
+    if (!groups.has(q.groupId)) groups.set(q.groupId, []);
+    groups.get(q.groupId)!.push(q);
+  }
+  ids = ids.flatMap((id) => {
+    const key = byId.get(id)?.groupId;
+    if (!key || key === "-") return [id];
+    const items = groups.get(key) || [];
+    groups.delete(key);
+    return items
+      .sort((a, b) => (a.groupOrder || 0) - (b.groupOrder || 0))
+      .map((q) => q.id);
+  });
   return {
     cid: c.id,
     rev: c.rev,
@@ -1047,4 +1086,48 @@ export async function solve(q: Q) {
     explanation: q.explanation || String(v.explanation || ""),
     pitfall: q.pitfall || String(v.pitfall || ""),
   };
+}
+
+type Attempt = {
+  id: string;
+  course: string;
+  question: string;
+  answer: string;
+  ok: boolean | null;
+  duration: number;
+  mode: string;
+  device: string;
+  at: number;
+};
+function eventKeys(user: string) {
+  return Object.keys(localStorage).filter((key) =>
+    key.startsWith(siteKey("event-" + user + "-")),
+  );
+}
+export function enqueue(
+  r: Run,
+  entries: [string, string, boolean | undefined, number][],
+) {
+  const batch: Attempt[] = entries.map(([question, answer, ok, duration]) => ({
+    id: Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"),
+    course: r.cid,
+    question,
+    answer,
+    ok: ok ?? null,
+    duration: Math.max(0, Math.round(duration)),
+    mode: r.end ? "模考" : r.mode.includes("错题") ? "错题复习" : "练习",
+    device: native ? "app" : "web",
+    at: Date.now(),
+  }));
+  if (!batch.length) return {};
+  if (home.local) return { events: [...(home.state.events || []), ...batch] };
+  try {
+    localStorage.setItem(
+      siteKey("event-" + home.user + "-" + batch[0].id),
+      JSON.stringify(batch),
+    );
+  } catch {
+    notify("无法保存作答事件，请检查本机存储");
+  }
+  return {};
 }

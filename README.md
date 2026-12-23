@@ -238,7 +238,7 @@ Answer Key
 
 ### 文件格式与限制
 
-每个文件最多 8 MB，每个题库最多 1,500 题。常规导入每批最多 500 题，JSON 每批最多 1,500 题。只上传信任且有权处理的资料。
+每个文件最多 8 MB，每个题库最多 20,000 题。常规导入每批最多 500 题，JSON 每批最多 20,000 题。只上传信任且有权处理的资料。
 
 | 格式 | 导入方式 |
 | --- | --- |
@@ -375,3 +375,36 @@ python -m uvicorn backend.main:app --port 8010
 ## 许可
 
 [GPL-3.0](LICENSE) · [第三方声明](NOTICE.md) · Whale Network Inc.
+
+### 材料题组（自编示例）
+
+文本用独立一行的 `【题组】组号` 开始，下一组重复该标记。JSON 题目可填相同的 `groupId`、相同的 `material`（支持 Markdown 和 HTTPS 图片引用）、正整数 `groupOrder`、`subject`（英语或政治）、`groupSource`。例如 `[{"groupId":"park","groupOrder":1,"subject":"英语","material":"The park opens at nine.","stem":"When?","kind":"单选题","options":["Nine","Ten"],"answer":"A"}]`。原有英语及 AI 导入仍在预览中校对，保存时同章同说明的相同长材料自动归组，短材料请人工填写组号，填 - 跳过归组。知识点用 `tags` 对象，键为 /api/topics 返回的 ID，值为 import、manual 或 pending（AI 待确认）。
+
+```text
+【题组】park
+材料：On Monday, Lin opened a small library in the park at nine. She brought ten books.
+1. Who opened the library?
+A. Lin
+B. Tom
+答案：A
+2. Where was it?
+A. In a park
+B. At school
+答案：A
+3. Which day?
+A. Monday
+B. Sunday
+答案：A
+4. What time?
+A. Nine
+B. Ten
+答案：A
+5. How many books?
+A. Ten
+B. Nine
+答案：A
+```
+
+也可用 JSON 的 `groups` 数组只写一次材料。每组含 `id`、`material`、`subject`、`source`、`questions`，按子数组顺序编号。外链图片点击后加载，离线请提前保存所需资料。题目可选填 `difficulty`（1–5）、`year`、`origin`（真题、模拟、自编、AI 生成）、`explanationSource`。练习设置中可按知识点筛选和搜索，模考取题与交卷需联网。
+
+自建部署默认 `DEPLOY_MODE=selfhosted`。仅在 `official` 模式下管理员可通过管理后台导入官方题库，登录后按题在线练习，禁止整库导出、分享码及离线包。纠错处理结果在设置中查看。大纲骨架见 `backend/syllabus_2026.py`，管理后台可维护。服务端需 SQLite FTS5 trigram 支持。首次升级会在数据目录生成只允许文件所有者读取的 `before-*.db` 本地快照，含私密数据，请保留足够空间、限制访问并在验证后按需清理。

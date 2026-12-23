@@ -137,7 +137,7 @@ class Document:
             else "unknown"
         )
         self.target = target
-        self.limit = 1500 if self.ext == "json" else 500
+        self.limit = 20000 if self.ext == "json" else 500
         self.rows = []
         self.kinds = Counter()
         self.detected = set()
@@ -206,7 +206,7 @@ class Document:
             self.characters += (
                 len(json.dumps(row, ensure_ascii=False, separators=(",", ":"))) + 1
             )
-            if len(self.rows) >= self.limit or self.characters > 2_990_000:
+            if len(self.rows) >= self.limit or self.characters > 47_990_000:
                 raise ImportFailure("题目数量或内容超出题库上限，请拆分上传")
             self.kinds[row["kind"]] += 1
             self.rows.append(row)

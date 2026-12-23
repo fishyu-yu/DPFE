@@ -1,3 +1,4 @@
+from .events import Event
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -22,7 +23,7 @@ class Run(BaseModel):
     cid: str
     rev: int
     mode: str
-    ids: list[str] = Field(min_length=1, max_length=1500)
+    ids: list[str] = Field(min_length=1, max_length=20000)
     pos: int = Field(ge=0)
     res: dict[str, Result]
     end: Timestamp | None = None
@@ -40,6 +41,7 @@ class Exam(BaseModel):
 
 
 class Progress(BaseModel):
+    events: list[Event] = Field(default_factory=list)
     user: str
     runs: dict[str, Run]
     attempts: dict[str, list[tuple[Timestamp, bool]]]

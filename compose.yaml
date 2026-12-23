@@ -9,6 +9,7 @@ services:
     ports:
       - "${BIND_IP:-127.0.0.1}:${PORT:-8010}:8000"
     environment:
+      DEPLOY_MODE: ${DEPLOY_MODE:-selfhosted}
       ADMIN_USER: ${ADMIN_USER:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ALLOW_GUEST: ${ALLOW_GUEST:-}

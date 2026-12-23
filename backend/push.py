@@ -27,6 +27,7 @@ FCM = "https://fcm.googleapis.com/v1/projects/{}/messages:send"
 MESSAGES = {
     "import_completed": "导入任务已完成，请打开应用查看结果。",
     "report_resolved": "举报已处理，感谢你的反馈。",
+    "correction_resolved": "纠错已处理，请在设置查看结果。",
     "announcement": "管理员发布了新公告，请打开应用查看。",
 }
 

@@ -19,6 +19,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, RedirectResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from . import (
+    study,
+    events,
+    paper,
+    corrections,
     sessions,
     import_jobs,
     members,
@@ -51,6 +55,7 @@ from .admin import initialize, routes, policy, quota, digest_password, guest_pol
 
 DATA = Path(os.getenv("DATA_DIR", "data"))
 DATA.mkdir(exist_ok=True, parents=True)
+OFFICIAL = os.getenv("DEPLOY_MODE", "selfhosted") == "official"
 SECURE = os.getenv("COOKIE_SECURE") == "1"
 GUEST = os.getenv("ALLOW_GUEST", "") == "1" if os.getenv("ALLOW_GUEST") else not SECURE
 PUBLIC_PRACTICE = os.getenv("ALLOW_PUBLIC_PRACTICE", "1") == "1"
@@ -109,6 +114,7 @@ def seed(c):
 
 
 with db() as c:
+    study.migrate(c, DATA / "study.db", "topics", study.outline)
     c.executescript("""
     PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY, name TEXT UNIQUE, password TEXT, state TEXT, config BLOB, version INT DEFAULT 0);
@@ -124,6 +130,11 @@ with db() as c:
     moderation.initialize(c)
     leaderboard.initialize(c)
     seed(c)
+    c.commit()
+    study.migrate(c, DATA / "study.db", "passages", study.passages)
+    study.migrate(c, DATA / "study.db", "attempts", events.initialize)
+    study.migrate(c, DATA / "study.db", "catalog", paper.initialize)
+    study.migrate(c, DATA / "study.db", "corrections", corrections.initialize)
 
 
 def log_event(actor, action, detail):
@@ -159,6 +170,10 @@ async def protection(req, call):
         maximum = (
             52 * 1024 * 1024
             if req.url.path == "/api/admin/backup/restore"
+            else 64_000_000
+            if req.url.path.startswith(
+                ("/api/course/", "/api/admin/bank/", "/api/paper/")
+            )
             else 9_000_000
         )
         if "content-length" not in req.headers and req.headers.get("transfer-encoding"):
@@ -284,6 +299,7 @@ def admin(u=Depends(auth)):
     return u
 
 
+study.routes(app, db, admin)
 app.include_router(push.routes(db, auth))
 app.include_router(routes(db, admin, today, LIMIT))
 app.include_router(mail.routes(db, admin, cipher))
@@ -402,19 +418,26 @@ def ai_status(c, u):
     )
 
 
-def accessible(c, user, cid):
+def accessible(c, user, cid, brief=False):
+    fields = "id,owner,visible,rev" if brief else "*"
     b = c.execute(
-        "SELECT * FROM courses WHERE id=? AND (owner=? OR (id NOT IN (SELECT course FROM moderated) AND (visible OR id IN (SELECT course FROM joined WHERE user=?))))",
+        f"SELECT {fields} FROM courses WHERE id=? AND (owner=? OR (id NOT IN (SELECT course FROM moderated) AND (visible OR id IN (SELECT course FROM joined WHERE user=?))))",
         (cid, user, user),
     ).fetchone()
-    check(b, "未找到题库", 404)
+    if not b and OFFICIAL and user:
+        b = c.execute(
+            f"select {fields} from courses where id=? and owner='official' and id not in (select course from moderated)",
+            (cid,),
+        ).fetchone()
+    check(b and (b["owner"] != "official" or OFFICIAL), "未找到题库", 404)
     return b
 
 
 def output(b, user, full=False):
     body = load(b["body"])
     qs = body.pop("questions")
-    mine = b["owner"] == user
+    mine = b["owner"] == user and b["owner"] != "official"
+    body["ownership"] = "official" if b["owner"] == "official" else "user"
     obj = dict(
         **body,
         count=len(qs),
@@ -422,13 +445,28 @@ def output(b, user, full=False):
         mine=mine,
         public=bool(b["visible"]),
         builtIn=b["owner"] == "system",
+        containsAI=any(q.get("origin") == "AI 生成" for q in qs),
         rev=b["rev"],
         code=b["code"] if user and (mine or b["visible"]) else "",
-        index=[dict(id=q["id"], chapter=q["chapter"], kind=q["kind"]) for q in qs],
+        index=[
+            dict(
+                id=q["id"],
+                chapter=q["chapter"],
+                kind=q["kind"],
+                tags=q.get("tags", {}),
+                groupId=q.get("groupId"),
+                groupOrder=q.get("groupOrder"),
+            )
+            for q in qs
+        ],
     )
     if full:
         obj["questions"] = qs
     return obj
+
+
+corrections.routes(app, db, auth, admin, accessible)
+paper.routes(app, db, public_viewer, accessible, output)
 
 
 @app.get("/api/health")
@@ -517,10 +555,18 @@ def home(req: Request):
                 (user, user),
             )
         ]
+        if OFFICIAL:
+            courses.extend(
+                output(b, user)
+                for b in c.execute(
+                    "select * from courses where owner='official' and id not in (select course from moderated)"
+                )
+            )
         courses.sort(
             key=lambda b: ["math", "ds", "eng"].index(b["id"]) if b["builtIn"] else -1
         )
         return dict(
+            officialMode=OFFICIAL,
             name=u["name"] or "林同学",
             guest=not u["password"],
             admin=bool(u["admin"]),
@@ -627,9 +673,19 @@ def authenticate(action, body, req, res):
     return True
 
 
+@app.get("/api/stats")
+def statistics(u=Depends(auth)):
+    with db() as c:
+        return events.stats(c, u)
+
+
 @app.post("/api/state")
 def store(body: dict, u=Depends(auth)):
     check(body.get("user") == u["id"], "账号已变更，请刷新", 409)
+    try:
+        batch = [events.Event.model_validate(item) for item in body.get("events", [])]
+    except (ValueError, TypeError):
+        raise HTTPException(422, "作答事件格式不正确")
     state = dump(body["state"])
     check(len(state) < 4_000_000, "个人记录过多，请清理对话")
     with db() as c:
@@ -638,6 +694,7 @@ def store(body: dict, u=Depends(auth)):
             (state, u["id"], body["version"]),
         )
         check(result.rowcount, "另一台设备已更新进度，请刷新后继续", 409)
+        events.append(c, u["id"], batch)
         if u["password"]:
             check(body["version"] == u["version"], "进度已更新，请刷新", 409)
             leaderboard.record(c, u["id"], load(u["state"]), body["state"])
@@ -745,6 +802,7 @@ def sync_guest(data: guest.Progress, u=Depends(auth)):
             if bank["owner"] not in (u["id"], "system"):
                 c.execute("INSERT OR IGNORE INTO joined VALUES(?,?)", (u["id"], cid))
         guest.merge_history(state, data, allowed)
+        events.append(c, u["id"], [e for e in data.events if e.course in allowed])
         encoded = dump(state)
         check(len(encoded) < 4_000_000, "个人记录过多，请清理对话")
         if encoded != row["state"]:
@@ -779,7 +837,7 @@ def join(data: dict, u=Depends(auth)):
             check(b, "该题库已停止公开", 404)
         else:
             b = c.execute(
-                "SELECT id FROM courses WHERE code=? AND id NOT IN (SELECT course FROM moderated)",
+                "SELECT id FROM courses WHERE code=? AND owner!='official' AND id NOT IN (SELECT course FROM moderated)",
                 (data.get("code", "").strip(),),
             ).fetchone()
             check(b, "分享码不存在")
@@ -790,12 +848,24 @@ def join(data: dict, u=Depends(auth)):
 @app.get("/api/course/{cid}")
 def course(cid: str, u=Depends(auth)):
     with db() as c:
-        return output(accessible(c, u["id"], cid), u["id"], True)
+        b = accessible(c, u["id"], cid)
+        check(b["owner"] != "official", "该题库仅可在线练习", 403)
+        return output(b, u["id"], True)
+
+
+@app.get("/api/practice/{cid}/{qid}")
+def single(cid: str, qid: str, u=Depends(auth)):
+    with db() as c:
+        b = accessible(c, u["id"], cid)
+        q = next((q for q in load(b["body"])["questions"] if q["id"] == qid), None)
+        check(q, "未找到题目", 404)
+        return q
 
 
 def for_management(c, cid):
     row = c.execute("SELECT * FROM courses WHERE id=?", (cid,)).fetchone()
     check(row, "题库不存在", 404)
+    check(OFFICIAL or row["owner"] != "official", "题库不存在", 404)
     return row
 
 
@@ -807,9 +877,10 @@ def admin_bank(cid: str, u=Depends(admin)):
 
 
 class Course(BaseModel):
+    official: bool = False
     name: str = Field(min_length=1, max_length=64)
     description: str = Field(default="", max_length=240)
-    questions: list[Question] = Field(max_length=1500)
+    questions: list[Question] = Field(max_length=20000)
     public: bool = False
     rev: int = 0
 
@@ -826,26 +897,43 @@ def edit(cid: str, data: Course, u=Depends(auth)):
 
 def write_course(cid, data, u, as_admin):
     user = u["id"]
+    check(not data.official or (OFFICIAL and as_admin), "不可用", 403)
     check(not data.public or u["password"], "请先注册再公开题库")
     with db() as c:
         if cid == "new":
             begin_user_write(c, user)
             cid = uid()
             c.execute(
-                "INSERT INTO courses VALUES(?,?,?,?,?,0)", (cid, user, uid(), 0, "{}")
+                "INSERT INTO courses VALUES(?,?,?,?,?,0)",
+                (
+                    cid,
+                    "official" if data.official else user,
+                    None if data.official else uid(),
+                    0,
+                    "{}",
+                ),
             )
             old = set()
         else:
             row = for_management(c, cid) if as_admin else accessible(c, user, cid)
             check(as_admin or row["owner"] == user, "只有创建者可编辑", 403)
+            check(not data.official or row["owner"] == "official", "不能更改归属")
+            data.official = row["owner"] == "official"
+            check(not data.official or (OFFICIAL and as_admin), "不可用", 403)
             old = {q["id"] for q in load(row["body"])["questions"]}
         for q in data.questions:
             if q.id not in old:
                 q.id = uid()
             else:
                 old.remove(q.id)
-        body = dump(dict(id=cid, **data.model_dump(exclude={"public", "rev"})))
-        check(len(body) < 3_000_000, "题库过大，请按章节拆分")
+        if data.official:
+            data.public = False
+        study.index_questions(c, cid, data.questions)
+        payload = data.model_dump(exclude={"public", "rev", "official"})
+        study.group_questions(c, cid, payload["questions"])
+        paper.index(c, cid, payload["questions"])
+        body = dump(dict(id=cid, **payload))
+        check(len(body) < 48_000_000, "题库过大，请按章节拆分")
         check(
             c.execute(
                 "UPDATE courses SET visible=?,body=?,rev=rev+1 WHERE id=? AND rev=?",
@@ -871,6 +959,7 @@ def remove_course(cid, u, as_admin):
     with db() as c:
         row = c.execute("SELECT owner FROM courses WHERE id=?", (cid,)).fetchone()
         check(row, "题库不存在", 404)
+        check(OFFICIAL or row["owner"] != "official", "题库不存在", 404)
         check(as_admin or row["owner"] == u["id"], "不能删除他人的题库", 403)
         if row["owner"] == "system":
             c.execute("INSERT OR IGNORE INTO deleted_samples VALUES(?)", (cid,))
@@ -914,7 +1003,7 @@ def upload(file: UploadFile, raw_text: bool = False, u=Depends(auth)):
                 text = text.get("questions", [])
             qs = parse(text) if isinstance(text, str) else from_items(text)
             max_questions = (
-                1500 if (file.filename or "").lower().endswith(".json") else 500
+                20000 if (file.filename or "").lower().endswith(".json") else 500
             )
             check(0 < len(qs) <= max_questions, f"每次导入 1–{max_questions} 题")
             for q in qs:

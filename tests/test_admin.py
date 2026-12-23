@@ -55,6 +55,59 @@ class AdminTests(unittest.TestCase):
             ).is_success
         )
 
+    def test_official(self):
+        data = dict(
+            name="自编官方样例",
+            official=True,
+            public=True,
+            questions=[dict(stem="自编", answer="示例")],
+        )
+        with patch.object(main, "OFFICIAL", True):
+            self.assertEqual(
+                self.peer.post("/api/course/new", json=data).status_code, 403
+            )
+            cid = self.admin.post("/api/admin/bank/new", json=data).json()
+            bank = next(
+                b
+                for b in self.peer.get("/api/home").json()["courses"]
+                if b["id"] == cid
+            )
+            self.assertFalse(bank["code"])
+            self.assertFalse(bank["public"])
+            self.assertEqual(self.peer.get("/api/course/" + cid).status_code, 403)
+            self.assertEqual(self.peer.get("/api/admin/bank/" + cid).status_code, 403)
+            self.assertEqual(
+                self.peer.get("/api/public/course/" + cid).status_code, 404
+            )
+            self.assertFalse(self.peer.post("/api/join", json={"id": cid}).is_success)
+            key = bank["index"][0]["id"]
+            self.assertEqual(
+                self.peer.get(f"/api/practice/{cid}/{key}").json()["answer"], "示例"
+            )
+            self.assertTrue(
+                self.peer.post(
+                    "/api/corrections",
+                    json=dict(course=cid, question=key, kind="答案", detail="自编反馈"),
+                ).is_success
+            )
+            issue = self.admin.get("/api/admin/corrections").json()[0]
+            with patch.object(main.push, "notify") as push:
+                self.assertTrue(
+                    self.admin.post(
+                        "/api/admin/corrections/" + str(issue["id"]),
+                        json={"result": "已核对"},
+                    ).is_success
+                )
+                push.assert_called_once()
+            self.assertEqual(
+                self.peer.get("/api/corrections").json()[0]["result"], "已核对"
+            )
+        with patch.object(main, "OFFICIAL", False):
+            self.assertNotIn(cid, self.peer.get("/api/home").text)
+            self.assertEqual(
+                self.peer.get(f"/api/practice/{cid}/{key}").status_code, 404
+            )
+
     def test_roles(self):
         self.assertEqual(self.peer.get("/api/admin").status_code, 403)
         owner = self.admin.get("/api/home").json()["user"]

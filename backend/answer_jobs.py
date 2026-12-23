@@ -12,7 +12,7 @@ from .questions import Question
 class AnswerDraft(BaseModel):
     name: str = Field(max_length=64)
     description: str = Field(default="", max_length=2000)
-    questions: list[Question] = Field(min_length=1, max_length=1500)
+    questions: list[Question] = Field(min_length=1, max_length=20000)
 
 
 def missing(q):

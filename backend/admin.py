@@ -106,6 +106,8 @@ def routes(db, admin, today, limit):
                     name=r["name"],
                     author="内置示例"
                     if r["owner"] == "system"
+                    else "官方题库"
+                    if r["owner"] == "official"
                     else r["author"] or "体验账号",
                     count=r["n"],
                     public=bool(r["visible"]),
@@ -116,6 +118,7 @@ def routes(db, admin, today, limit):
                  SELECT c.id,c.owner,c.visible,json_extract(c.body,'$.name') name,json_array_length(c.body,'$.questions') n,p.name author,m.course block
                  FROM courses c LEFT JOIN people p ON p.id=c.owner LEFT JOIN moderated m ON m.course=c.id
                  ORDER BY c.rowid DESC""")
+                if r["owner"] != "official" or os.getenv("DEPLOY_MODE") == "official"
             ]
             return dict(
                 users=users,

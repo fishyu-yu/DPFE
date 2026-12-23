@@ -1,3 +1,8 @@
+import { Report } from "./plan";
+import { Correction } from "./corrections";
+import { enqueue, api } from "./store";
+import { useRef } from "react";
+import { Fragment } from "react";
 import { questionParts } from "./questionParts";
 import { ExamMaterial } from "./english";
 import { useQuestionSwipe } from "./platform/gestures";
@@ -110,15 +115,17 @@ function Timer({ end, finish }: { end: number; finish: () => void }) {
   );
 }
 export default function Quiz({ id }: { id: string }) {
-  const { course: c, error } = useFull(id);
   const { state } = useHome(),
     r = state.runs[id];
+  const { course: c, error } = useFull(
+    id,
+    false,
+    r?.end && !r.finished ? r : undefined,
+    true,
+  );
+  const valid = new Set(c?.index.map((q) => q.id));
   if (!c) return <Wait error={error} />;
-  if (
-    !r ||
-    r.rev !== c.rev ||
-    r.ids.some((id) => !c.index.some((q) => q.id === id))
-  )
+  if (!r || r.rev !== c.rev || r.ids.some((id) => !valid.has(id)))
     return (
       <div className="empty">
         题库已更新，请重新开始。
@@ -145,9 +152,34 @@ function Player({ c, r }: { c: Full; r: Run }) {
     [view, V] = useState(false),
     [busy, B] = useState(false);
   usePracticeClock(offline || guest || r.finished ? undefined : user, c.id);
+  const single = c.ownership === "official" && (!r.end || r.finished);
+  const current = r.ids[r.pos];
+  const [loaded, setLoaded] = useState<Q>(),
+    [problem, setProblem] = useState("");
+  useEffect(() => {
+    let active = true;
+    if (single && (!r.finished || view)) {
+      setProblem("");
+      api<Q>(
+        "practice/" +
+          encodeURIComponent(c.id) +
+          "/" +
+          encodeURIComponent(current),
+      )
+        .then((item) => {
+          if (active) setLoaded(item);
+        })
+        .catch((e) => {
+          if (active) setProblem(e.message);
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [current, single, c.id, view, r.finished]);
   const lookup = new Map(
     c.questions.map((q) => {
-      const cached = s.extra[q.id];
+      const cached = r.end ? undefined : s.extra[q.id];
       const matches =
         cached?.stem === q.stem &&
         (cached.material || "") === (q.material || "") &&
@@ -178,7 +210,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     }),
   );
   const qs = r.ids.map((id) => lookup.get(id)!),
-    q = questionParts(qs[r.pos]),
+    q = questionParts(single && loaded?.id === current ? loaded : qs[r.pos]),
     id = q.id,
     a = r.res[id] || { draft: "" },
     mode = q.kind === "编程题" ? modeFor(q) : undefined,
@@ -195,6 +227,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     change({ ...extra, runs: { ...s.runs, [c.id]: { ...r, ...p } } });
   }
   function put(o: Partial<Result>, extra: Parameters<typeof change>[0] = {}) {
+    if (exam && o.draft !== undefined) o.duration = Date.now() - since.current;
     update({ res: { ...r.res, [id]: { ...a, ...o } } }, extra);
   }
   function jump(pos: number) {
@@ -209,12 +242,21 @@ function Player({ c, r }: { c: Full; r: Run }) {
     qs.length,
     jump,
   );
+  const since = useRef(Date.now());
+  useEffect(() => {
+    since.current = Date.now();
+  }, [id]);
   function submit(draft: string, ok = grade(q, draft, a.output)) {
     if (exam || a.done || r.finished) return;
     if (ok !== undefined) answerHaptic(ok);
     put(
       { done: ok !== undefined, draft, shown: true, ok },
-      ok === undefined ? {} : record(s, [[id, ok]]),
+      ok === undefined
+        ? {}
+        : {
+            ...record(s, [[id, ok]]),
+            ...enqueue(r, [[id, draft, ok, Date.now() - since.current]]),
+          },
     );
   }
   function choose(i: number) {
@@ -229,7 +271,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     } else if (exam) put({ draft: val });
     else submit(val);
   }
-  function finish() {
+  async function finish() {
     if (r.finished) {
       V(false);
       return;
@@ -238,15 +280,38 @@ function Player({ c, r }: { c: Full; r: Run }) {
     let total = 0,
       score = 0;
     const records: [string, boolean][] = [];
-    for (const item of qs) {
-      const x = res[item.id] || { draft: "" },
-        weight = r.points?.[item.kind] || 1;
-      total += weight;
-      if (exam) {
-        const ok = x.draft.trim() ? grade(item, x.draft, x.output) : false;
-        res[item.id] = { ...x, done: true, shown: true, ok };
-        if (ok !== undefined) records.push([item.id, ok]);
-        if (ok) score += weight;
+    if (exam) {
+      if (busy) return;
+      B(true);
+      try {
+        const report = await api<{
+          score: number;
+          total: number;
+          questions: Q[];
+          results: Record<string, boolean | null>;
+        }>("paper/" + encodeURIComponent(c.id), {
+          rev: r.rev,
+          ids: r.ids,
+          points: r.points,
+          responses: r.res,
+        });
+        score = report.score;
+        total = report.total;
+        for (const item of report.questions) {
+          const ok = report.results[item.id] ?? undefined;
+          res[item.id] = {
+            ...(res[item.id] || { draft: "" }),
+            done: true,
+            shown: true,
+            ok,
+          };
+          if (ok !== undefined) records.push([item.id, ok]);
+        }
+      } catch (e) {
+        notify(e);
+        return;
+      } finally {
+        B(false);
       }
     }
     update(
@@ -254,6 +319,15 @@ function Player({ c, r }: { c: Full; r: Run }) {
       exam
         ? {
             ...record(s, records),
+            ...enqueue(
+              r,
+              qs.map((item) => [
+                item.id,
+                res[item.id].draft,
+                res[item.id].ok,
+                res[item.id].duration || 0,
+              ]),
+            ),
             history: [
               { cid: c.id, at: Date.now(), name: c.name, score, total },
               ...s.history,
@@ -353,6 +427,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
           <small>{r.end ? `/ ${sum(r.ids)} 分` : "本轮正确率"}</small>
         </div>
         <Line n={right.length} total={qs.length} />
+        {r.end && <Report c={c} r={r} wrong={wrong} />}
         <p>
           答对 {right.length} 题　答错 {wrong.length} 题　未判分{" "}
           {qs.length - scored} 题
@@ -397,28 +472,51 @@ function Player({ c, r }: { c: Full; r: Run }) {
       </div>
     );
   }
+  if (single && loaded?.id !== current) return <Wait error={problem} />;
   const grid = (
     <div className="answerGrid">
-      {qs.map((v, i) => {
+      {qs.length > 300 && (
+        <label style={{ gridColumn: "1/-1" }}>
+          跳至题号
+          <input
+            type="number"
+            min={1}
+            max={qs.length}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") jump(+e.currentTarget.value - 1);
+            }}
+          />
+        </label>
+      )}
+      {qs.slice(Math.max(0, r.pos - 150), r.pos + 151).map((v, j) => {
+        const i = j + Math.max(0, r.pos - 150);
         const x = r.res[v.id];
         return (
-          <button
-            key={v.id}
-            title={`第 ${i + 1} 题${x?.ok === true ? "，答对" : x?.ok === false ? "，答错" : ""}`}
-            onClick={() => jump(i)}
-            aria-current={i === r.pos ? "step" : undefined}
-            className={
-              (x?.ok === true
-                ? "good"
-                : x?.ok === false
-                  ? "bad"
-                  : x?.draft
-                    ? "chosen"
-                    : "") + (x?.flag ? " flagged" : "")
-            }
-          >
-            {i + 1}
-          </button>
+          <Fragment key={v.id}>
+            {v.groupId &&
+              v.groupId !== "-" &&
+              v.groupId !== qs[i - 1]?.groupId && (
+                <small style={{ gridColumn: "1/-1" }}>
+                  材料题组 · 第 {i + 1} 题起
+                </small>
+              )}
+            <button
+              title={`第 ${i + 1} 题${x?.ok === true ? "，答对" : x?.ok === false ? "，答错" : ""}`}
+              onClick={() => jump(i)}
+              aria-current={i === r.pos ? "step" : undefined}
+              className={
+                (x?.ok === true
+                  ? "good"
+                  : x?.ok === false
+                    ? "bad"
+                    : x?.draft
+                      ? "chosen"
+                      : "") + (x?.flag ? " flagged" : "")
+              }
+            >
+              {i + 1}
+            </button>
+          </Fragment>
         );
       })}
     </div>
@@ -480,6 +578,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
           </button>
         )}
         <div className="quizMeta">
+          {q.origin === "AI 生成" && <b>AI 生成 · </b>}
           <small>
             {q.kind} · {q.chapter} · {q.level}
           </small>
@@ -576,7 +675,8 @@ function Player({ c, r }: { c: Full; r: Run }) {
             />
           )
         )}
-        <div className="questionTools">
+        <div className="questionTools" style={{ flexWrap: "wrap" }}>
+          <Correction key={id} course={c.id} question={id} />
           <button
             title="标记待检查"
             className={a.flag ? "marked" : ""}
@@ -620,6 +720,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
                     : "参考答案"}
               </strong>
               <small>
+                {q.explanationSource && <span>{q.explanationSource} · </span>}
                 {q.source === "AI 生成" || q.ai_explanation
                   ? "AI 生成，仅供参考"
                   : q.source}

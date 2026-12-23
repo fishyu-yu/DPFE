@@ -263,6 +263,8 @@ export function rebase(
   merged.favs = [...favs];
   for (const key of [
     "goal",
+    "examDate",
+    "targets",
     "danmaku",
     "danmakuOpacity",
     "autoFill",
