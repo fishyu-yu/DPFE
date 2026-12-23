@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, RedirectResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from . import (
+    study,
     sessions,
     import_jobs,
     members,
@@ -109,6 +110,7 @@ def seed(c):
 
 
 with db() as c:
+    study.migrate(c, DATA / "study.db", "topics", study.outline)
     c.executescript("""
     PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY, name TEXT UNIQUE, password TEXT, state TEXT, config BLOB, version INT DEFAULT 0);
@@ -284,6 +286,7 @@ def admin(u=Depends(auth)):
     return u
 
 
+study.routes(app, db, admin)
 app.include_router(push.routes(db, auth))
 app.include_router(routes(db, admin, today, LIMIT))
 app.include_router(mail.routes(db, admin, cipher))
@@ -424,7 +427,12 @@ def output(b, user, full=False):
         builtIn=b["owner"] == "system",
         rev=b["rev"],
         code=b["code"] if user and (mine or b["visible"]) else "",
-        index=[dict(id=q["id"], chapter=q["chapter"], kind=q["kind"]) for q in qs],
+        index=[
+            dict(
+                id=q["id"], chapter=q["chapter"], kind=q["kind"], tags=q.get("tags", {})
+            )
+            for q in qs
+        ],
     )
     if full:
         obj["questions"] = qs
@@ -844,6 +852,7 @@ def write_course(cid, data, u, as_admin):
                 q.id = uid()
             else:
                 old.remove(q.id)
+        study.index_questions(c, cid, data.questions)
         body = dump(dict(id=cid, **data.model_dump(exclude={"public", "rev"})))
         check(len(body) < 3_000_000, "题库过大，请按章节拆分")
         check(

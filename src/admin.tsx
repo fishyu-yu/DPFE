@@ -1,3 +1,4 @@
+import { TopicAdmin } from "./topics";
 import { exportFile } from "./platform/share";
 import { useState, useEffect, lazy } from "react";
 import { Button, Tabs, Wait, Empty, LoadingRegion } from "./common";
@@ -37,6 +38,7 @@ type AdminData = {
 };
 const labels: Record<string, string> = {
   overview: "概览",
+  topics: "知识点",
   members: "成员",
   banks: "题库",
   site: "站点设置",
@@ -314,6 +316,7 @@ export default function Admin({ tab = "overview" }: { tab?: string }) {
         }
       />
       <LoadingRegion>
+        {view === "topics" && <TopicAdmin />}
         {view === "members" && <Members users={data.users} reload={reload} />}
         {view === "banks" && <Banks courses={data.courses} reload={reload} />}
         {view === "site" && (

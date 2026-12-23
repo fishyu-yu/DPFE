@@ -1,3 +1,4 @@
+from typing import Literal
 import json
 import re
 import secrets
@@ -133,6 +134,9 @@ def split_context(stem, material, directions):
 
 
 class Question(BaseModel):
+    tags: dict[str, Literal["manual", "pending", "import"]] = Field(
+        default_factory=dict, max_length=40
+    )
     id: str = Field(default_factory=uid, max_length=60)
     stem: str = Field(min_length=1, max_length=12000)
     directions: str = Field(default="", max_length=4000)

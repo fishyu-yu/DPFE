@@ -46,6 +46,7 @@ export const kinds = [
   "匹配题",
 ];
 export interface Item {
+  tags?: Record<string, string>;
   id: string;
   chapter: string;
   kind: string;

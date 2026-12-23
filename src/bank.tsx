@@ -1,3 +1,4 @@
+import { TagEditor } from "./topics";
 import { questionParts } from "./questionParts";
 import {
   observeShares,
@@ -96,6 +97,7 @@ function Editor({
           close();
         }}
       >
+        <TagEditor tags={q.tags} change={(tags) => update({ tags })} />
         <div className="cols">
           <label>
             题型

@@ -1,3 +1,4 @@
+import { useTopics } from "./topics";
 import { native } from "./platform/storage";
 import { version as appVersion } from "../package.json";
 import {
@@ -91,6 +92,9 @@ export function Setup({ id, exam = false }: { id: string; exam?: boolean }) {
   );
 }
 function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
+  const { list } = useTopics(),
+    [topic, setTopic] = useState("");
+  const tagged = new Set(c.index.flatMap((q) => Object.keys(q.tags || {})));
   const { state: s } = useHome(),
     [mode, M] = useState("顺序"),
     [part, H] = useState(""),
@@ -101,6 +105,7 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
     types = [...new Set(c.index.map((q) => q.kind))];
   const options = c.index.filter(
     (q) =>
+      (!topic || (!!q.tags?.[topic] && q.tags[topic] !== "pending")) &&
       (!part || q.chapter === part) &&
       (!type || type === q.kind) &&
       (mode !== "错题" || s.marks[q.id]?.ok === false) &&
@@ -149,6 +154,21 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
             value={mode}
             onChange={M}
           />
+          {tagged.size > 0 && (
+            <label>
+              知识点
+              <select value={topic} onChange={(e) => setTopic(e.target.value)}>
+                <option value="">全部知识点</option>
+                {list
+                  .filter((n) => tagged.has(n.id))
+                  .map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.year} {n.subject} {n.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           <div className="cols">
             <label>
               章节
