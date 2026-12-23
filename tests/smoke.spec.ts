@@ -70,6 +70,93 @@ test("375px: resume, grade, ask, save notes and review", async ({
   await expect(p.getByText("试试链式法则")).toBeVisible();
   await fits(p);
 });
+test("mobile tutor keeps messages and controls in view with a long site name", async ({
+  page: p,
+}) => {
+  await demo(p);
+  await p.route("**/api/study/online", (route) => route.fulfill({ json: [] }));
+  await p.route("**/api/home", async (route) => {
+    const home = await (await route.fetch()).json();
+    home.site.name = "Doing practice problems for final exams";
+    home.guest = false;
+    home.ai.ready = true;
+    home.state.chats = {
+      general: [
+        { role: "user", content: "怎么复习？" },
+        {
+          role: "assistant",
+          content:
+            "1. 先做练习，再对照答案复盘，记录每道错题对应的知识点。\n2. " +
+            "Review".repeat(20),
+        },
+      ],
+    };
+    await route.fulfill({ json: home });
+  });
+  await p.goto("/#/tutor");
+  const answer = p.locator(".messages ol");
+  const input = p.getByLabel("输入你的问题");
+  const send = btn(p, "发送");
+  await expect(answer).toBeVisible();
+  await input.fill("请再解释一下");
+  for (const width of [393, 320]) {
+    await p.setViewportSize({ width, height: 812 });
+    // A fixed grid can overflow without changing the document's scrollWidth.
+    expect(await p.locator(".canvas").evaluate((el) => el.scrollWidth)).toBe(
+      width,
+    );
+    for (const target of [
+      p.locator(".studyCount"),
+      p.locator(".headerRight"),
+      answer,
+      input,
+      send,
+    ]) {
+      // WebKit rounds fractional pixels when computing the intersection.
+      await expect(target).toBeInViewport({ ratio: 0.99 });
+    }
+    await send.click({ trial: true });
+    await fits(p);
+  }
+});
+
+test("wide inline math scrolls inside quiz stems, options and attached chat", async ({
+  page: p,
+}) => {
+  await demo(p);
+  const formula = "$" + "1234567890".repeat(10) + "$";
+  await p.route("**/api/course/math", async (route) => {
+    const bank = await (await route.fetch()).json();
+    bank.questions[5].stem = "计算 " + formula;
+    bank.questions[5].options[0] = formula;
+    await route.fulfill({ json: bank });
+  });
+  await p.route("**/api/home", async (route) => {
+    const home = await (await route.fetch()).json();
+    home.state.chats = {
+      "math-5": [{ role: "assistant", content: formula }],
+    };
+    await route.fulfill({ json: home });
+  });
+  await p.goto("/#/quiz/math");
+  await btn(p, "问 AI").click();
+  for (const selector of [
+    ".stem",
+    ".options button:first-child",
+    ".messages",
+  ]) {
+    const math = p.locator(selector + " .katex");
+    await expect(math).toBeVisible();
+    expect(
+      await math.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+        return el.scrollLeft;
+      }),
+    ).toBeGreaterThan(0);
+  }
+  await fits(p);
+});
+
 test("paste import, matching, quiz and share", async ({ page: p }) => {
   await demo(p);
   await p.goto("/");

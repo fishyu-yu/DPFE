@@ -1342,6 +1342,13 @@ main > .loadingRegion {
   font-size: 1.08em;
   white-space: normal;
 }
+/* Display math already scrolls on its wrapper. Keep inline overflow local too. */
+.rich :not(.katex-display) > .katex {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
+}
 .rich .katex-display > .katex {
   text-align: left;
 }
@@ -2016,6 +2023,8 @@ main > .loadingRegion {
     inset: auto var(--safe-right) var(--keyboard-inset) var(--safe-left);
     height: var(--visible-height);
     display: grid;
+    /* A long site name must shrink inside the header, even in a fixed grid. */
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
   .tutorPage {
