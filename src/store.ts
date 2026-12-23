@@ -86,6 +86,7 @@ export interface Full extends Course {
   questions: Q[];
 }
 export interface Result {
+  duration?: number;
   draft: string;
   output?: string;
   done?: boolean;
@@ -113,6 +114,7 @@ interface Mark {
   at: number;
 }
 export interface State {
+  events?: Attempt[];
   danmaku?: boolean;
   danmakuOpacity?: number;
   autoFill?: boolean;
@@ -271,6 +273,7 @@ export function discardAccountData(user: string) {
   pendingRaw = undefined;
   try {
     localStorage.removeItem(siteKey("pending-" + user));
+    eventKeys(user).forEach((k) => localStorage.removeItem(k));
     localStorage.removeItem(guestKey() + ":retry:" + user);
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith(siteKey("conflict-" + user + "-")))
@@ -472,6 +475,7 @@ async function syncGuest(manual: boolean) {
           user,
           runs,
           attempts,
+          events: data.events,
           notes,
           favs,
           history,
@@ -732,14 +736,17 @@ async function save(retry = true): Promise<void> {
   const previous = sent;
   sent = state;
   try {
+    const keys = eventKeys(user),
+      events = keys.flatMap((k) => JSON.parse(localStorage.getItem(k) || "[]"));
     const saved = await api<number>(
       "state",
-      { state, user, version },
+      { state, user, version, events },
       undefined,
       syncOptions(),
     );
     if (home.user !== user) return;
     if (saved !== version + 1) throw Error("未收到保存确认");
+    keys.forEach((k) => localStorage.removeItem(k));
     await cacheProgress(scopeFor(user), saved, state).catch(cacheWarning);
     if (home.user !== user) return;
     version = saved;
@@ -1070,4 +1077,48 @@ export async function solve(q: Q) {
     explanation: q.explanation || String(v.explanation || ""),
     pitfall: q.pitfall || String(v.pitfall || ""),
   };
+}
+
+type Attempt = {
+  id: string;
+  course: string;
+  question: string;
+  answer: string;
+  ok: boolean | null;
+  duration: number;
+  mode: string;
+  device: string;
+  at: number;
+};
+function eventKeys(user: string) {
+  return Object.keys(localStorage).filter((key) =>
+    key.startsWith(siteKey("event-" + user + "-")),
+  );
+}
+export function enqueue(
+  r: Run,
+  entries: [string, string, boolean | undefined, number][],
+) {
+  const batch: Attempt[] = entries.map(([question, answer, ok, duration]) => ({
+    id: Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"),
+    course: r.cid,
+    question,
+    answer,
+    ok: ok ?? null,
+    duration: Math.max(0, Math.round(duration)),
+    mode: r.end ? "模考" : r.mode.includes("错题") ? "错题复习" : "练习",
+    device: native ? "app" : "web",
+    at: Date.now(),
+  }));
+  if (!batch.length) return {};
+  if (home.local) return { events: [...(home.state.events || []), ...batch] };
+  try {
+    localStorage.setItem(
+      siteKey("event-" + home.user + "-" + batch[0].id),
+      JSON.stringify(batch),
+    );
+  } catch {
+    notify("无法保存作答事件，请检查本机存储");
+  }
+  return {};
 }

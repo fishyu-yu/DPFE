@@ -20,6 +20,7 @@ from fastapi.responses import StreamingResponse, RedirectResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from . import (
     study,
+    events,
     sessions,
     import_jobs,
     members,
@@ -128,6 +129,7 @@ with db() as c:
     seed(c)
     c.commit()
     study.migrate(c, DATA / "study.db", "passages", study.passages)
+    study.migrate(c, DATA / "study.db", "attempts", events.initialize)
 
 
 def log_event(actor, action, detail):
@@ -642,9 +644,19 @@ def authenticate(action, body, req, res):
     return True
 
 
+@app.get("/api/stats")
+def statistics(u=Depends(auth)):
+    with db() as c:
+        return events.stats(c, u)
+
+
 @app.post("/api/state")
 def store(body: dict, u=Depends(auth)):
     check(body.get("user") == u["id"], "账号已变更，请刷新", 409)
+    try:
+        batch = [events.Event.model_validate(item) for item in body.get("events", [])]
+    except (ValueError, TypeError):
+        raise HTTPException(422, "作答事件格式不正确")
     state = dump(body["state"])
     check(len(state) < 4_000_000, "个人记录过多，请清理对话")
     with db() as c:
@@ -653,6 +665,7 @@ def store(body: dict, u=Depends(auth)):
             (state, u["id"], body["version"]),
         )
         check(result.rowcount, "另一台设备已更新进度，请刷新后继续", 409)
+        events.append(c, u["id"], batch)
         if u["password"]:
             check(body["version"] == u["version"], "进度已更新，请刷新", 409)
             leaderboard.record(c, u["id"], load(u["state"]), body["state"])
@@ -760,6 +773,7 @@ def sync_guest(data: guest.Progress, u=Depends(auth)):
             if bank["owner"] not in (u["id"], "system"):
                 c.execute("INSERT OR IGNORE INTO joined VALUES(?,?)", (u["id"], cid))
         guest.merge_history(state, data, allowed)
+        events.append(c, u["id"], [e for e in data.events if e.course in allowed])
         encoded = dump(state)
         check(len(encoded) < 4_000_000, "个人记录过多，请清理对话")
         if encoded != row["state"]:

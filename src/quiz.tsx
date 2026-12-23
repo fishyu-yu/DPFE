@@ -1,3 +1,5 @@
+import { enqueue } from "./store";
+import { useRef } from "react";
 import { Fragment } from "react";
 import { questionParts } from "./questionParts";
 import { ExamMaterial } from "./english";
@@ -196,6 +198,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     change({ ...extra, runs: { ...s.runs, [c.id]: { ...r, ...p } } });
   }
   function put(o: Partial<Result>, extra: Parameters<typeof change>[0] = {}) {
+    if (exam && o.draft !== undefined) o.duration = Date.now() - since.current;
     update({ res: { ...r.res, [id]: { ...a, ...o } } }, extra);
   }
   function jump(pos: number) {
@@ -210,12 +213,21 @@ function Player({ c, r }: { c: Full; r: Run }) {
     qs.length,
     jump,
   );
+  const since = useRef(Date.now());
+  useEffect(() => {
+    since.current = Date.now();
+  }, [id]);
   function submit(draft: string, ok = grade(q, draft, a.output)) {
     if (exam || a.done || r.finished) return;
     if (ok !== undefined) answerHaptic(ok);
     put(
       { done: ok !== undefined, draft, shown: true, ok },
-      ok === undefined ? {} : record(s, [[id, ok]]),
+      ok === undefined
+        ? {}
+        : {
+            ...record(s, [[id, ok]]),
+            ...enqueue(r, [[id, draft, ok, Date.now() - since.current]]),
+          },
     );
   }
   function choose(i: number) {
@@ -255,6 +267,15 @@ function Player({ c, r }: { c: Full; r: Run }) {
       exam
         ? {
             ...record(s, records),
+            ...enqueue(
+              r,
+              qs.map((item) => [
+                item.id,
+                res[item.id].draft,
+                res[item.id].ok,
+                res[item.id].duration || 0,
+              ]),
+            ),
             history: [
               { cid: c.id, at: Date.now(), name: c.name, score, total },
               ...s.history,

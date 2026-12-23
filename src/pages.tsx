@@ -1,3 +1,4 @@
+import { SummaryBlock, useStats } from "./stats";
 import { useTopics } from "./topics";
 import { native } from "./platform/storage";
 import { version as appVersion } from "../package.json";
@@ -294,6 +295,8 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
   );
 }
 export function Review({ page }: { page: string }) {
+  const stats = useStats(),
+    wrong = new Set(stats?.wrong);
   const { courses, state: s } = useHome(),
     [tab, T] = useState(
       page === "favorites" ? "收藏" : page === "notes" ? "笔记" : "错题本",
@@ -307,7 +310,9 @@ export function Review({ page }: { page: string }) {
             ? s.favs.includes(q.id)
             : tab === "笔记"
               ? s.notes[q.id]
-              : s.marks[q.id]?.ok === false,
+              : stats
+                ? wrong.has(q.id)
+                : s.marks[q.id]?.ok === false,
         )
         .map((q) => q.id),
     }))
@@ -467,6 +472,7 @@ export function Settings({ mode }: { mode: ThemeMode }) {
             {guest ? "登录 / 注册" : "退出登录"}
           </Button>
         </div>
+        <SummaryBlock />
         {!local && <ProgressSync />}
         {native && <DeviceSettings />}
         {local && (
