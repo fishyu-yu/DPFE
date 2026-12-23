@@ -1,3 +1,4 @@
+import { Catalog } from "./catalog";
 import { SummaryBlock, useStats } from "./stats";
 import { useTopics } from "./topics";
 import { native } from "./platform/storage";
@@ -190,6 +191,7 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
               </select>
             </label>
           </div>
+          <Catalog course={c} chapter={part} kind={type} topic={topic} />
           <label>
             考试日期
             <input

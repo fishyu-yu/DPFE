@@ -56,6 +56,10 @@ export interface Item {
   kind: string;
 }
 export interface Q extends Item {
+  difficulty?: number;
+  year?: number;
+  origin?: string;
+  explanationSource?: string;
   stem: string;
   material?: string;
   directions?: string;

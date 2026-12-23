@@ -23,7 +23,7 @@ class Run(BaseModel):
     cid: str
     rev: int
     mode: str
-    ids: list[str] = Field(min_length=1, max_length=1500)
+    ids: list[str] = Field(min_length=1, max_length=20000)
     pos: int = Field(ge=0)
     res: dict[str, Result]
     end: Timestamp | None = None

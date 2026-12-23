@@ -21,6 +21,7 @@ from fastapi.exceptions import RequestValidationError
 from . import (
     study,
     events,
+    paper,
     sessions,
     import_jobs,
     members,
@@ -130,6 +131,7 @@ with db() as c:
     c.commit()
     study.migrate(c, DATA / "study.db", "passages", study.passages)
     study.migrate(c, DATA / "study.db", "attempts", events.initialize)
+    study.migrate(c, DATA / "study.db", "catalog", paper.initialize)
 
 
 def log_event(actor, action, detail):
@@ -165,6 +167,10 @@ async def protection(req, call):
         maximum = (
             52 * 1024 * 1024
             if req.url.path == "/api/admin/backup/restore"
+            else 64_000_000
+            if req.url.path.startswith(
+                ("/api/course/", "/api/admin/bank/", "/api/paper/")
+            )
             else 9_000_000
         )
         if "content-length" not in req.headers and req.headers.get("transfer-encoding"):
@@ -409,9 +415,10 @@ def ai_status(c, u):
     )
 
 
-def accessible(c, user, cid):
+def accessible(c, user, cid, brief=False):
+    fields = "id,owner,visible,rev" if brief else "*"
     b = c.execute(
-        "SELECT * FROM courses WHERE id=? AND (owner=? OR (id NOT IN (SELECT course FROM moderated) AND (visible OR id IN (SELECT course FROM joined WHERE user=?))))",
+        f"SELECT {fields} FROM courses WHERE id=? AND (owner=? OR (id NOT IN (SELECT course FROM moderated) AND (visible OR id IN (SELECT course FROM joined WHERE user=?))))",
         (cid, user, user),
     ).fetchone()
     check(b, "未找到题库", 404)
@@ -446,6 +453,9 @@ def output(b, user, full=False):
     if full:
         obj["questions"] = qs
     return obj
+
+
+paper.routes(app, db, public_viewer, accessible, output)
 
 
 @app.get("/api/health")
@@ -838,7 +848,7 @@ def admin_bank(cid: str, u=Depends(admin)):
 class Course(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     description: str = Field(default="", max_length=240)
-    questions: list[Question] = Field(max_length=1500)
+    questions: list[Question] = Field(max_length=20000)
     public: bool = False
     rev: int = 0
 
@@ -876,8 +886,9 @@ def write_course(cid, data, u, as_admin):
         study.index_questions(c, cid, data.questions)
         payload = data.model_dump(exclude={"public", "rev"})
         study.group_questions(c, cid, payload["questions"])
+        paper.index(c, cid, payload["questions"])
         body = dump(dict(id=cid, **payload))
-        check(len(body) < 3_000_000, "题库过大，请按章节拆分")
+        check(len(body) < 48_000_000, "题库过大，请按章节拆分")
         check(
             c.execute(
                 "UPDATE courses SET visible=?,body=?,rev=rev+1 WHERE id=? AND rev=?",
@@ -946,7 +957,7 @@ def upload(file: UploadFile, raw_text: bool = False, u=Depends(auth)):
                 text = text.get("questions", [])
             qs = parse(text) if isinstance(text, str) else from_items(text)
             max_questions = (
-                1500 if (file.filename or "").lower().endswith(".json") else 500
+                20000 if (file.filename or "").lower().endswith(".json") else 500
             )
             check(0 < len(qs) <= max_questions, f"每次导入 1–{max_questions} 题")
             for q in qs:

@@ -367,7 +367,7 @@ def parse_english(text, question, on_invalid):
                 + len(fields.get("directions", ""))
                 + len(fields["stem"])
             )
-            if size > 3_000_000 or len(items) > 1500:
+            if size > 3_000_000 or len(items) > 20000:
                 raise ValueError("英语题目过多，请拆分上传")
     counts = Counter(n for n, _ in items)
     rows = []

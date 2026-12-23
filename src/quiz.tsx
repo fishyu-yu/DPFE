@@ -1,4 +1,4 @@
-import { enqueue } from "./store";
+import { enqueue, api } from "./store";
 import { useRef } from "react";
 import { Fragment } from "react";
 import { questionParts } from "./questionParts";
@@ -113,15 +113,16 @@ function Timer({ end, finish }: { end: number; finish: () => void }) {
   );
 }
 export default function Quiz({ id }: { id: string }) {
-  const { course: c, error } = useFull(id);
   const { state } = useHome(),
     r = state.runs[id];
+  const { course: c, error } = useFull(
+    id,
+    false,
+    r?.end && !r.finished ? r : undefined,
+  );
+  const valid = new Set(c?.index.map((q) => q.id));
   if (!c) return <Wait error={error} />;
-  if (
-    !r ||
-    r.rev !== c.rev ||
-    r.ids.some((id) => !c.index.some((q) => q.id === id))
-  )
+  if (!r || r.rev !== c.rev || r.ids.some((id) => !valid.has(id)))
     return (
       <div className="empty">
         题库已更新，请重新开始。
@@ -150,7 +151,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
   usePracticeClock(offline || guest || r.finished ? undefined : user, c.id);
   const lookup = new Map(
     c.questions.map((q) => {
-      const cached = s.extra[q.id];
+      const cached = r.end ? undefined : s.extra[q.id];
       const matches =
         cached?.stem === q.stem &&
         (cached.material || "") === (q.material || "") &&
@@ -242,7 +243,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     } else if (exam) put({ draft: val });
     else submit(val);
   }
-  function finish() {
+  async function finish() {
     if (r.finished) {
       V(false);
       return;
@@ -251,15 +252,38 @@ function Player({ c, r }: { c: Full; r: Run }) {
     let total = 0,
       score = 0;
     const records: [string, boolean][] = [];
-    for (const item of qs) {
-      const x = res[item.id] || { draft: "" },
-        weight = r.points?.[item.kind] || 1;
-      total += weight;
-      if (exam) {
-        const ok = x.draft.trim() ? grade(item, x.draft, x.output) : false;
-        res[item.id] = { ...x, done: true, shown: true, ok };
-        if (ok !== undefined) records.push([item.id, ok]);
-        if (ok) score += weight;
+    if (exam) {
+      if (busy) return;
+      B(true);
+      try {
+        const report = await api<{
+          score: number;
+          total: number;
+          questions: Q[];
+          results: Record<string, boolean | null>;
+        }>("paper/" + encodeURIComponent(c.id), {
+          rev: r.rev,
+          ids: r.ids,
+          points: r.points,
+          responses: r.res,
+        });
+        score = report.score;
+        total = report.total;
+        for (const item of report.questions) {
+          const ok = report.results[item.id] ?? undefined;
+          res[item.id] = {
+            ...(res[item.id] || { draft: "" }),
+            done: true,
+            shown: true,
+            ok,
+          };
+          if (ok !== undefined) records.push([item.id, ok]);
+        }
+      } catch (e) {
+        notify(e);
+        return;
+      } finally {
+        B(false);
       }
     }
     update(
@@ -421,7 +445,21 @@ function Player({ c, r }: { c: Full; r: Run }) {
   }
   const grid = (
     <div className="answerGrid">
-      {qs.map((v, i) => {
+      {qs.length > 300 && (
+        <label style={{ gridColumn: "1/-1" }}>
+          跳至题号
+          <input
+            type="number"
+            min={1}
+            max={qs.length}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") jump(+e.currentTarget.value - 1);
+            }}
+          />
+        </label>
+      )}
+      {qs.slice(Math.max(0, r.pos - 150), r.pos + 151).map((v, j) => {
+        const i = j + Math.max(0, r.pos - 150);
         const x = r.res[v.id];
         return (
           <Fragment key={v.id}>
@@ -510,6 +548,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
           </button>
         )}
         <div className="quizMeta">
+          {q.origin === "AI 生成" && <b>AI 生成 · </b>}
           <small>
             {q.kind} · {q.chapter} · {q.level}
           </small>

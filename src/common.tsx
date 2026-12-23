@@ -1,3 +1,4 @@
+import type { Run } from "./store";
 import { native } from "./platform/storage";
 import { shareText } from "./platform/share";
 import { currentServer } from "./apiClient";
@@ -7,6 +8,7 @@ import { Button } from "./components/ui/button";
 import {
   go,
   loadBank,
+  api,
   notify,
   useHome,
   start,
@@ -62,7 +64,7 @@ export function Line({ n, total }: { n: number; total: number }) {
     </div>
   );
 }
-export function useFull(id: string, adminMode = false) {
+export function useFull(id: string, adminMode = false, paper?: Run) {
   const { local, user, courses } = useHome();
   const revision = courses.find((c) => c.id === id)?.rev;
   const [course, set] = useState<Full>(),
@@ -71,7 +73,21 @@ export function useFull(id: string, adminMode = false) {
     let active = true;
     set(undefined);
     setError("");
-    loadBank(id, adminMode)
+    const fetchBank = paper
+      ? api<Full>("paper/" + encodeURIComponent(id), {
+          ids: paper.ids,
+          rev: paper.rev,
+        }).then((b) => ({
+          ...b,
+          questions: b.questions.map((q) => ({
+            ...q,
+            answer: "",
+            explanation: "",
+            pitfall: "",
+          })),
+        }))
+      : loadBank(id, adminMode);
+    fetchBank
       .then((v) => {
         if (active) set(v);
       })
@@ -81,7 +97,7 @@ export function useFull(id: string, adminMode = false) {
     return () => {
       active = false;
     };
-  }, [id, adminMode, local, user, revision]);
+  }, [id, adminMode, local, user, revision, paper?.time]);
   return { course: course?.id === id ? course : undefined, error, set };
 }
 export function LoadingLine() {

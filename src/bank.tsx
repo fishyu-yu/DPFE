@@ -104,6 +104,57 @@ function Editor({
             onChange={(e) => update({ groupId: e.target.value })}
           />
         </label>
+        <div className="cols">
+          <label>
+            科目
+            <select
+              value={q.subject || ""}
+              onChange={(e) => update({ subject: e.target.value })}
+            >
+              <option value="">未指定</option>
+              <option>政治</option>
+              <option>英语</option>
+            </select>
+          </label>
+          <label>
+            难度
+            <input
+              type="number"
+              min={1}
+              max={5}
+              value={q.difficulty ?? 3}
+              onChange={(e) => update({ difficulty: +e.target.value })}
+            />
+          </label>
+          <label>
+            年份
+            <input
+              type="number"
+              min={1900}
+              max={2200}
+              value={q.year || ""}
+              onChange={(e) => update({ year: +e.target.value || undefined })}
+            />
+          </label>
+          <label>
+            来源
+            <select
+              value={q.origin || "自编"}
+              onChange={(e) => update({ origin: e.target.value })}
+            >
+              {["自编", "真题", "模拟", "AI 生成"].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            解析来源
+            <input
+              value={q.explanationSource || ""}
+              onChange={(e) => update({ explanationSource: e.target.value })}
+            />
+          </label>
+        </div>
         <TagEditor tags={q.tags} change={(tags) => update({ tags })} />
         <div className="cols">
           <label>
@@ -383,8 +434,8 @@ function Workspace({
       return;
     }
     if (!rows.length) throw Error("没有可预览的题目");
-    if (rows.length + qs.length > 1500)
-      throw Error("题库最多 1500 题，请分开保存");
+    if (rows.length + qs.length > 20000)
+      throw Error("题库最多 20000 题，请分开保存");
     N(
       (prev) =>
         prev ||
@@ -659,7 +710,7 @@ function Workspace({
               </Button>
             </div>
             <small>
-              每次最多 500 题，JSON 最多 1500
+              每次最多 500 题，JSON 最多 20000
               题。表格首行用「题目、题型、A、B、答案、解析、章节」。
               拍照题请先勾选 AI 识别并使用视觉模型（JPG / PNG ≤ 3 MB）。AI
               补全的选项会标记为「AI 生成」，请核对后保存。

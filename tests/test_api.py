@@ -132,3 +132,30 @@ class Tests(unittest.TestCase):
                     messages=[{"role": "user", "content": "提示"}],
                 ).text,
             )
+
+    def test_paper(self):
+        q = dict(
+            kind="单选题",
+            stem="自编检索样例",
+            answer="B",
+            options=["一", "二"],
+            explanation="示例解析",
+            year=2026,
+            difficulty=2,
+        )
+        cid = self.post("course/new", name="测试", questions=[q]).json()
+        items = self.c.get(
+            "/api/catalog/" + cid + "?year=2026&difficulty=2&search=检索样"
+        ).json()["items"]
+        key = items[0]["question"]
+        data = dict(ids=[key], rev=1, points={"单选题": 5})
+        url = "paper/" + cid
+        question = self.post(url, **data).json()["questions"][0]
+        self.assertFalse(
+            {"answer", "expected", "pitfall", "explanation"} & question.keys()
+        )
+        result = self.post(
+            url, **data, responses={key: {"draft": "B", "ok": False}}
+        ).json()
+        self.assertEqual(result["score"], 5)
+        self.assertEqual(result["questions"][0]["explanation"], "示例解析")

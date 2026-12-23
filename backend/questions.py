@@ -134,6 +134,10 @@ def split_context(stem, material, directions):
 
 
 class Question(BaseModel):
+    difficulty: int = Field(default=3, ge=1, le=5)
+    year: int | None = Field(default=None, ge=1900, le=2200)
+    origin: Literal["真题", "模拟", "自编", "AI 生成"] = "自编"
+    explanationSource: str = Field(default="", max_length=120)
     groupId: str = Field(default="", max_length=80)
     groupOrder: int = Field(default=0, ge=0)
     groupSource: str = Field(default="", max_length=240)
