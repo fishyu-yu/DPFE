@@ -1,6 +1,6 @@
-# DPFE v0.1.2 移动端
+# DPFE v0.1.3 移动端
 
-Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`com.f1shyu.dpfe`**，显示名为 DPFE。这个标识不是服务器地址。Android 的文件共享授权标识由 `${applicationId}.fileprovider` 生成，即 `com.f1shyu.dpfe.fileprovider`。旧测试版和本版不能互相覆盖，请先同步原账号进度，再在新版登录。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
+Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`com.f1shyu.dpfe`**，显示名为 DPFE。这个标识不是服务器地址。Android 的文件共享授权标识由 `${applicationId}.fileprovider` 生成，即 `com.f1shyu.dpfe.fileprovider`。使用旧应用标识的测试版和本版不能互相覆盖，请先同步原账号进度，再在新版登录。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
 
 App 使用 Capacitor 8 加载本地 `dist/`，不把远端网页放入带原生权限的 WebView。沿用同一套 React UI、题型、导入和判分逻辑。后端仍是独立的 FastAPI 服务，构建和同步命令不会部署服务。App 可主动下载题包，Web 保留浏览过的题库缓存。
 
@@ -16,9 +16,9 @@ App 使用 Capacitor 8 加载本地 `dist/`，不把远端网页放入带原生�
 
 在「题库」页点「下载到本机」。下载前显示题目数和服务器题库 JSON 的 UTF-8 大小估算，下载后显示本机文件大小。已下载的题库可删除；版本变动时点「更新题包」。新版目录与旧题目版本不匹配时不会混用，需重新联网下载。删除题包会一并移除本机的题目缓存，不删除进度和云端原件。
 
-服务限制每套最多 1,500 题、题库正文少于 300 万字符（并非固定 3 MB）。练习按整套读取，目录已有题型及章节索引，本版用 Capacitor Filesystem 按账号、站点分目录保存 UTF-8 JSON，先写临时文件再重命名。Android 用应用私有 Data，iOS 用 LibraryNoCloud。不把题包写入 localStorage，也不引入第二套 SQL 迁移。作答仍走现有版本化待同步快照，多个离线操作合并在一份可恢复快照中，不是逐题无限日志。恢复网络会校验版本、补传，冲突时保留两个版本供用户比较。主动退出询问是否清除下载文件，切站不跨站读取，销号清理当前账号本机题包。
+每套最多 20,000 题，题库正文少于 4,800 万字符。仅自建题库支持离线练习，官方题库仅可在线练习。模考取题和交卷需联网，服务端负责判分。练习按整套读取，目录已有题型及章节索引，本版用 Capacitor Filesystem 按账号、站点分目录保存 UTF-8 JSON，先写临时文件再重命名。Android 用应用私有 Data，iOS 用 LibraryNoCloud。不把题包写入 localStorage，也不引入第二套 SQL 迁移。作答同时保存进度快照与作答事件，服务端按事件 ID 去重。恢复网络会校验版本、补传，冲突时保留两个版本供用户比较。主动退出询问是否清除下载文件，切站不跨站读取，销号清理当前账号本机题包。
 
-在本版本联网打开过的题库会自动保存在 IndexedDB，不自动下载全部题库，不设时间过期。原生 App 离线重启时按服务器和安全存储中的账号恢复题库、已同步进度与本机待同步记录。点击「离线」可重试连接；联网后自动尝试同步，遇到进度冲突仍由你选择保留的版本。游客进度只保存在本机，登录后按原规则合并。
+在本版本联网完整打开过的自建题库会自动保存在 IndexedDB，不自动下载全部题库，不设时间过期。原生 App 离线重启时按服务器和安全存储中的账号恢复题库、已同步进度与本机待同步记录。点击「离线」可重试连接；联网后自动尝试同步，遇到进度冲突仍由你选择保留的版本。游客进度只保存在本机，登录后按原规则合并。
 
 Web 生产版在 HTTPS 或 localhost 通过 Service Worker 缓存静态界面，不代理 API。首次联网加载并完成静态缓存后可断网刷新原标签页；Cookie 账号只在已验证过该账号的标签页内恢复，关闭标签后需重新联网确认身份。清除应用数据、卸载、系统回收存储、主动退出账号或切换站点可能移除缓存。联网确认收回权限或题库已改版后，不再使用旧版题目。AI、导入、管理、在线时长和排行榜等仍需网络，Web 不预下载 Java 编译器、编辑器、趋势图和富文本笔记模块。首次断网打开未下载的重型模块会提示联网后重试；App 自带静态资源。
 
@@ -67,9 +67,9 @@ Debug 签名仅供测试。发布前在 Android Studio 中用 Generate Signed Bu
 
 ## iOS：GitHub Actions 云编译
 
-[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.2-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
+[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.3-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
 
-工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.2，Android、iOS 与 npm 均为 0.1.2，构建号为 4。默认每次更新只递增补丁号。
+工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.3，Android、iOS 与 npm 均为 0.1.3，构建号为 5。默认每次更新只递增补丁号。
 
 ## iOS：借用 Mac 与 TestFlight
 
