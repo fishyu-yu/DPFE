@@ -34,7 +34,9 @@ INLINE = re.compile(r"^(?:answer|答案|参考答案)\s*[:：]\s*(.+)$", re.I)
 SCRIPT = re.compile(
     r"^(?:listening script|transcript|script|听力原文|听力材料)\s*[:：]?\s*", re.I
 )
-DIRECTIONS = re.compile(r"^(?:directions?|instructions?)\s*[:：]", re.I)
+DIRECTIONS = re.compile(
+    r"^(?:directions?|instructions?|作答说明|答题要求|答题说明)\s*[:：]", re.I
+)
 
 
 def heading(line):
@@ -189,15 +191,39 @@ def questions(topic, label, lines):
     chapter = "英语 · " + topic
     if label:
         chapter += " · " + label[:50]
-    if topic == "写作":
-        yield "", dict(chapter=chapter, kind="论述题", stem="\n".join(lines))
-        return
     instructions = []
     for line in lines:
         if not DIRECTIONS.match(line):
             break
         instructions.append(line)
     lines = lines[len(instructions) :]
+    directions = "\n".join(instructions)
+    if topic == "写作":
+        situation = ""
+        if lines and re.match(
+            r"^(?:situation|background|情景|背景)[:：]", lines[0], re.I
+        ):
+            parts = re.split(
+                r"(?<=[.!?。])\s+(?=(?:write|compose|draft)\b)",
+                lines[0],
+                maxsplit=1,
+                flags=re.I,
+            )
+            if len(parts) > 1 or len(lines) > 1 or directions:
+                situation = parts[0]
+                lines = parts[1:] + lines[1:]
+        # A writing prompt can consist entirely of a Directions paragraph.
+        yield (
+            "",
+            dict(
+                chapter=chapter,
+                kind="论述题",
+                stem="\n".join(lines) or DIRECTIONS.sub("", directions),
+                material=situation,
+                directions=directions if lines else "",
+            ),
+        )
+        return
     if not lines:
         return
     material = []
@@ -228,7 +254,6 @@ def questions(topic, label, lines):
             for prompt, opts, answer in blocks(lines[start:]):
                 if prompt and (num := NUMBER.match(prompt[0])):
                     choices[num[1]] = opts, answer
-            context = "\n".join([*instructions, passage])
             for n in gaps:
                 opts, answer = choices.get(n, (bank, ""))
                 yield (
@@ -239,7 +264,8 @@ def questions(topic, label, lines):
                         options=opts,
                         answer=answer,
                         stem=f"第 {n} 空",
-                        material=context,
+                        material=passage,
+                        directions=directions,
                     ),
                 )
             return
@@ -258,9 +284,29 @@ def questions(topic, label, lines):
     if topic == "听力":
         material = [s for s in material if s]
     for prompt, opts, answer in blocks(lines):
-        if len(prompt) > 1 and not NUMBER.match(prompt[0]) and opts:
-            material.extend(prompt[:-1])
-            prompt = prompt[-1:]
+        if (
+            topic in ("阅读理解", "听力")
+            and len(prompt) > 1
+            and not NUMBER.match(prompt[0])
+            and not material
+        ):
+            # Preserve wrapped question lines even when Word dropped the number.
+            split = next(
+                (
+                    i
+                    for i in range(len(prompt) - 1, 0, -1)
+                    if prompt[i][0].isupper()
+                    and re.match(
+                        r"^(?:what|which|how|when|where|why|who|according to|based on|in the passage|the (?:author|word|writer))\b",
+                        prompt[i],
+                        re.I,
+                    )
+                ),
+                len(prompt) - 1,
+            )
+            if opts or prompt[-1].endswith(("?", "？")):
+                material.extend(prompt[:split])
+                prompt = prompt[split:]
         stem = "\n".join(prompt)
         m = NUMBER.match(stem)
         if not stem and not opts:
@@ -271,7 +317,7 @@ def questions(topic, label, lines):
         ):
             kind = "判断题"
         if topic == "听力":
-            stem = "\n".join([*instructions, stem]).strip() or "听录音，选择答案"
+            stem = stem.strip() or "听录音，选择答案"
         yield (
             m[1] if m else "",
             dict(
@@ -280,9 +326,8 @@ def questions(topic, label, lines):
                 stem=stem,
                 options=opts,
                 answer=answer,
-                material="\n".join(
-                    material if topic == "听力" else instructions + material
-                ),
+                directions=directions,
+                material="\n".join(material),
             ),
         )
 
@@ -317,7 +362,11 @@ def parse_english(text, question, on_invalid):
                 number = int(n) if n else number + 1
                 n = str(number)
             items.append((n, fields))
-            size += len(fields.get("material", "")) + len(fields["stem"])
+            size += (
+                len(fields.get("material", ""))
+                + len(fields.get("directions", ""))
+                + len(fields["stem"])
+            )
             if size > 3_000_000 or len(items) > 1500:
                 raise ValueError("英语题目过多，请拆分上传")
     counts = Counter(n for n, _ in items)

@@ -1899,7 +1899,7 @@ main > .loadingRegion {
   .quizBar .row {
     gap: 6px;
   }
-  .quizBar .quizAsk[data-slot="button"][data-variant="outline"] {
+  .quizBar .quizAsk:not(.inBar)[data-slot="button"][data-variant="outline"] {
     position: fixed;
     z-index: 5;
     right: calc(14px + var(--safe-right));

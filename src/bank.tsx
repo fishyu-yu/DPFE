@@ -1,3 +1,4 @@
+import { questionParts } from "./questionParts";
 import {
   observeShares,
   discardShared,
@@ -62,7 +63,7 @@ function Editor({
   apply: (q: Q) => void;
   close: () => void;
 }) {
-  const [q, Qset] = useState(item);
+  const [q, Qset] = useState(() => questionParts(item));
   function update(p: Partial<Q>) {
     Qset({ ...q, ...p });
   }
@@ -123,21 +124,26 @@ function Editor({
             onChange={(e) => update({ stem: e.target.value })}
           />
         </label>
-        {(!!q.material ||
-          q.chapter.includes("听力") ||
-          q.chapter.includes("英语")) && (
-          <label>
-            {q.chapter.includes("听力")
-              ? "听力原文（用于朗读）"
-              : "题目材料（仅修改本题）"}
-            <textarea
-              rows={4}
-              maxLength={24000}
-              value={q.material || ""}
-              onChange={(e) => update({ material: e.target.value })}
-            />
-          </label>
-        )}
+        <label>
+          作答说明（可选）
+          <textarea
+            rows={2}
+            maxLength={4000}
+            value={q.directions || ""}
+            onChange={(e) => update({ directions: e.target.value })}
+          />
+        </label>
+        <label>
+          {q.chapter.includes("听力")
+            ? "听力原文（用于朗读）"
+            : "题目材料（可选，仅修改本题）"}
+          <textarea
+            rows={4}
+            maxLength={24000}
+            value={q.material || ""}
+            onChange={(e) => update({ material: e.target.value })}
+          />
+        </label>
         {kinds.slice(0, 2).includes(q.kind) && (
           <label>
             选项（每行一个，最多 8 个，不用写字母）
@@ -342,7 +348,8 @@ function Workspace({
           !patch ||
           q.stem !== original.stem ||
           q.kind !== original.kind ||
-          (q.material || "") !== original.material ||
+          (q.material || "") !== (original.material || "") ||
+          (q.directions || "") !== (original.directions || "") ||
           (q.stdin || "") !== original.stdin ||
           (q.expected || "") !== original.expected ||
           JSON.stringify(q.options) !== JSON.stringify(original.options) ||
@@ -489,7 +496,13 @@ function Workspace({
     [],
   );
   const result = qs.filter((q) =>
-      (q.stem + q.chapter + q.kind + (q.material || "")).includes(search),
+      (
+        q.stem +
+        q.chapter +
+        q.kind +
+        (q.material || "") +
+        (q.directions || "")
+      ).includes(search),
     ),
     p = Math.min(page, Math.max(0, Math.ceil(result.length / 20) - 1));
   return (
