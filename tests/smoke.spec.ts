@@ -70,6 +70,24 @@ test("375px: resume, grade, ask, save notes and review", async ({
   await expect(p.getByText("试试链式法则")).toBeVisible();
   await fits(p);
 });
+const longSiteName = "Doing practice problems for final exams";
+
+test("a guest can reach login on first load with a long site name", async ({
+  page: p,
+}) => {
+  await p.route("**/api/home", async (route) => {
+    const home = await (await route.fetch()).json();
+    home.site.name = longSiteName;
+    await route.fulfill({ json: home });
+  });
+  await p.goto("/");
+  await expect(p.locator("header .brand")).toHaveText(longSiteName);
+  await expect(
+    p.locator("header").getByRole("button", { name: "登录" }),
+  ).toBeInViewport();
+  await fits(p);
+});
+
 test("mobile tutor keeps messages and controls in view with a long site name", async ({
   page: p,
 }) => {
@@ -77,7 +95,7 @@ test("mobile tutor keeps messages and controls in view with a long site name", a
   await p.route("**/api/study/online", (route) => route.fulfill({ json: [] }));
   await p.route("**/api/home", async (route) => {
     const home = await (await route.fetch()).json();
-    home.site.name = "Doing practice problems for final exams";
+    home.site.name = longSiteName;
     home.guest = false;
     home.ai.ready = true;
     home.state.chats = {
@@ -102,9 +120,7 @@ test("mobile tutor keeps messages and controls in view with a long site name", a
   for (const width of [393, 320]) {
     await p.setViewportSize({ width, height: 812 });
     // A fixed grid can overflow without changing the document's scrollWidth.
-    expect(await p.locator(".canvas").evaluate((el) => el.scrollWidth)).toBe(
-      width,
-    );
+    await expect(p.locator(".canvas")).toHaveJSProperty("scrollWidth", width);
     for (const target of [
       p.locator(".studyCount"),
       p.locator(".headerRight"),

@@ -104,6 +104,7 @@ small,
   color: var(--sub);
 }
 .row,
+.headerIdentity,
 .headerRight,
 .sectionHead,
 .pageHead,
@@ -376,6 +377,11 @@ header {
 }
 .date {
   gap: 8px;
+}
+.headerIdentity {
+  min-width: 0;
+  gap: 14px;
+  margin-right: 6px;
 }
 .headerRight {
   gap: 20px;
@@ -1678,7 +1684,11 @@ main > .loadingRegion {
   .mobileOnly {
     display: flex;
   }
+  .headerIdentity {
+    gap: 6px;
+  }
   .headerRight {
+    flex: none;
     gap: 4px;
   }
   header {
@@ -2132,6 +2142,15 @@ main > .loadingRegion {
     gap: 4px;
   }
 }
+@media (max-width: 374px) {
+  .headerIdentity .brand {
+    font-size: 17px;
+    gap: 5px;
+  }
+  .headerRight {
+    gap: 0;
+  }
+}
 @media (max-width: 350px) {
   .settingsLinks {
     grid-template-columns: minmax(0, 1fr);
@@ -2288,9 +2307,6 @@ main > .loadingRegion {
   .adminActions [data-slot="button"][data-size="sm"] {
     min-height: 40px;
     padding-inline: 10px;
-  }
-  .brand.mobileOnly {
-    max-width: 55%;
   }
   .admin .listRow > .row {
     flex-wrap: wrap;
