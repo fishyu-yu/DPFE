@@ -295,8 +295,6 @@ class Document:
         if len(content) > 300_000:
             raise ImportFailure("文档文字超过 30 万字符，请拆分后上传")
         self.log(f"提取文字 {len(content)} 字符")
-        if pics := content.count("[pic]"):
-            self.warn(f"检测到 {pics} 处嵌入图片，仅读取文字，请对照原图核对")
         for line in content.splitlines():
             match = SECTION_HEADING.match(line) or INLINE_KIND.match(
                 QUESTION_START.sub("", line).lstrip()
@@ -307,6 +305,17 @@ class Document:
                     self.warn(f"{label}：原题型不兼容，请核对 AI 识别结果")
         if not self.target:
             self.add(parse(content, on_invalid=self.invalid))
+            declared = re.search(
+                r"(?m)^[ \t　]*(?:共|合计)\s*(?:\d+\s*份测评[\s，,]*)?(\d{1,6})\s*道题目\s*$",
+                content[:2000],
+            )
+            if declared and int(declared[1]) > len(self.rows):
+                self.warn(
+                    f"文档标注 {declared[1]} 题，实际识别 {len(self.rows)} 题，请核对原文是否完整及识别日志"
+                )
+        if pics := content.count("[pic]"):
+            self.warn(f"检测到 {pics} 处嵌入图片，仅读取文字，请对照原图核对")
+        if not self.target:
             return []
         return [{"text": chunk} for chunk in split_for_ai(content)]
 

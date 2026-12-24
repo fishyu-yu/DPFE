@@ -63,6 +63,12 @@ PART_HEADING = re.compile(
     r"^\s*第\s*[一二三四五六七八九十\d]+\s*部分\s*(?:[：:·\-—]?\s*[^\n]*)?$"
 )
 CHAPTER_HEADING = re.compile(r"^\s*第\s*[^\n]{1,12}章[^\n]*$")
+ASSESSMENT_HEADING = re.compile(
+    r"^(?:测验\s*\d+\s*[｜|].+|课程考核\s*\d*\s*[（(]满分.+[）)])$"
+)
+BRACKET_LABEL = re.compile(
+    r"【\s*((?:参考|正确)?答案|答案解析|解析|详解)\s*】[ \t]*[:：]?"
+)
 QUESTION_START = re.compile(
     r"^\s*(?:[（(]讲[）)]\s*)?(?:第\s*)?(\d+)\s*(?:[.、．)）]|题[：:]?)\s*"
 )
@@ -619,6 +625,7 @@ def parse(text, on_invalid=None):
     if (english := parse_english(text, Question, on_invalid)) is not None:
         return group_readings(english)
     body, answers = answer_key(text)
+    assessment = ""
     chapter = ""
     kind = ""
     preamble = []
@@ -646,6 +653,9 @@ def parse(text, on_invalid=None):
             if current is not None:
                 current["lines"].append("")
             continue
+        # Normalize before both block detection and answer/explanation splitting.
+        if label := BRACKET_LABEL.match(stripped):
+            line = stripped = label[1] + "：" + stripped[label.end() :]
         reading = READING_HEADING.fullmatch(stripped)
         if reading or READING_GUIDE.fullmatch(stripped):
             close()
@@ -667,11 +677,14 @@ def parse(text, on_invalid=None):
             continue
         match = SECTION_HEADING.match(line)
         part = PART_HEADING.match(line)
-        if match or part or CHAPTER_HEADING.match(line):
+        quiz = ASSESSMENT_HEADING.fullmatch(stripped)
+        if match or part or quiz or CHAPTER_HEADING.match(line):
             close()
             material = directions = ""
             collecting = False
-            chapter = stripped[:80]
+            if not match:
+                assessment = stripped[:80] if quiz else ""
+            chapter = assessment or stripped[:80]
             headed = True
             kind = normalize_kind(match[1]) if match else ""
             if part:
