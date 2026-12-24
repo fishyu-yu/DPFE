@@ -3,16 +3,45 @@ import subprocess
 import unittest
 import zipfile
 from pathlib import Path
+from threading import Lock
 from unittest.mock import patch
 
 from openpyxl import Workbook
 
+from backend.import_document import Document
 from backend.questions import InvalidQuestions, extract, parse
 
 OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
 
 class WordImportTests(unittest.TestCase):
+    def test_quiz_collection_with_bracketed_answers(self):
+        rows = parse(
+            "标记说明：使用【答案】标注答案。\n测验 01｜第一节\n满分 100 分\n"
+            "一、单选题（1 题，共 20 分）\n1．选一个\nA．甲\nB．乙\n【答案】B\n"
+            "二、多选题\n2．选多个\nA．甲\nB．乙\nC．丙\n【正确答案】：A、C\n"
+            "三、判断题\n3．陈述一\n【答案】正确\n"
+            "测验 02｜第二节\n满分 100 分　｜　共 1 题\n一、判断题\n"
+            "1．陈述二\n【答案】错误\n【解析】说明\n"
+            "第二部分　期末课程考核\n课程考核2（满分 100 分，共 1 题）\n"
+            "一、简答题\n1．问题\n【参考答案】示例"
+        )
+        self.assertEqual([r["answer"] for r in rows], ["B", "AC", "A", "B", "示例"])
+        self.assertEqual(rows[0]["options"], ["甲", "乙"])
+        self.assertEqual(rows[2]["stem"], "陈述一")
+        self.assertEqual(rows[3]["explanation"], "说明")
+        self.assertEqual(
+            [r["chapter"] for r in rows],
+            ["测验 01｜第一节"] * 3
+            + ["测验 02｜第二节", "课程考核2（满分 100 分，共 1 题）"],
+        )
+
+    def test_cover_count_is_checked_without_inventing_missing_questions(self):
+        doc = Document("quiz.txt", None)
+        doc.read("共 2 份测评　3 道题目\n判断题\n1．甲\n【答案】正确".encode(), Lock())
+        self.assertEqual(len(doc.rows), 1)
+        self.assertIn("文档标注 3 题，实际识别 1 题", doc.warnings[0])
+
     def test_legacy_word_uses_isolated_path_and_utf8(self):
         paths = []
 

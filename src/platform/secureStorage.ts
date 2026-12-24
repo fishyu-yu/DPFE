@@ -1,16 +1,16 @@
 import { native } from "./storage";
 
-// Only a Web tab connected to another origin needs tokens. Same-origin Web uses sid.
+// Web uses a same-origin session cookie. Never store tokens in the browser.
 export const secureStorage = {
   async get(key: string) {
-    if (!native) return sessionStorage.getItem(key);
+    if (!native) return null;
     const { SecureStorage } =
       await import("@aparajita/capacitor-secure-storage");
     const value = await SecureStorage.get(key, false, false);
     return typeof value === "string" ? value : null;
   },
   async set(key: string, value: string) {
-    if (!native) return sessionStorage.setItem(key, value);
+    if (!native) return;
     const { SecureStorage, KeychainAccess } =
       await import("@aparajita/capacitor-secure-storage");
     await SecureStorage.set(
@@ -22,7 +22,7 @@ export const secureStorage = {
     );
   },
   async remove(key: string) {
-    if (!native) return sessionStorage.removeItem(key);
+    if (!native) return;
     const { SecureStorage } =
       await import("@aparajita/capacitor-secure-storage");
     await SecureStorage.removeItem(key);

@@ -1,3 +1,4 @@
+import { native } from "./platform/storage";
 import { ChevronDown, Server } from "lucide-react";
 import { useState } from "react";
 import { currentServer, defaultServer, switchServer } from "./apiClient";
@@ -17,6 +18,7 @@ export function ServerSettings({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  if (!native) return null;
   return (
     <details
       className="serverSettings min-w-0 [overflow-wrap:anywhere]"
