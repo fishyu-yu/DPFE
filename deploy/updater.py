@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 REPOSITORY = "fishyu-yu/DPFE"
@@ -172,6 +173,20 @@ class Handler(socketserver.StreamRequestHandler):
         self.wfile.write(json.dumps(result).encode() + b"\n")
 
 
+class UpdateServer(socketserver.UnixStreamServer):
+    # Optional host-local maintenance window. No catch-up restart during the day.
+    scheduled_at = ""
+    last_day = None
+
+    def service_actions(self):
+        if not self.scheduled_at:
+            return
+        now = datetime.now()
+        if self.last_day != now.date() and now.strftime("%H:%M") == self.scheduled_at:
+            self.last_day = now.date()
+            handle(b"update\n")
+
+
 if __name__ == "__main__":
     try:
         status["current"] = running()[2]
@@ -180,7 +195,13 @@ if __name__ == "__main__":
     SOCKET.parent.mkdir(mode=0o755, exist_ok=True)
     SOCKET.parent.chmod(0o755)
     SOCKET.unlink(missing_ok=True)
-    with socketserver.UnixStreamServer(str(SOCKET), Handler) as server:
+    with UpdateServer(str(SOCKET), Handler) as server:
+        at = os.getenv("DPFE_AUTO_UPDATE_AT", "")
+        if re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", at):
+            server.scheduled_at = at
+            logging.warning("Daily automatic update enabled at %s local time", at)
+        elif at:
+            logging.error("Invalid DPFE_AUTO_UPDATE_AT, automatic updates disabled")
         os.chown(SOCKET, 10001, 10001)
         SOCKET.chmod(0o600)
         server.serve_forever()

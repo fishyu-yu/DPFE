@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from contextlib import chdir
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import call, patch
@@ -34,6 +35,28 @@ class Updates(unittest.TestCase):
         self.check = {"head_sha": SHA, "conclusion": "success"}
         self.github.side_effect = [{"sha": SHA}, {"workflow_runs": [self.check]}]
         self.run = self.enterContext(patch.object(updater, "run"))
+
+    def test_daily_window_is_opt_in_and_fires_once(self):
+        server = updater.UpdateServer(
+            "test.sock", updater.Handler, bind_and_activate=False
+        )
+        self.addCleanup(server.server_close)
+        with (
+            patch.object(updater, "datetime") as clock,
+            patch.object(updater, "handle") as request,
+        ):
+            clock.now.return_value = datetime(2026, 1, 1, 3, 15)
+            server.service_actions()
+            server.scheduled_at = "03:16"
+            server.service_actions()
+            request.assert_not_called()
+            clock.now.return_value = datetime(2026, 1, 1, 3, 16)
+            server.service_actions()
+            server.service_actions()
+            request.assert_called_once_with(b"update\n")
+            clock.now.return_value = datetime(2026, 1, 2, 3, 16)
+            server.service_actions()
+            self.assertEqual(request.call_count, 2)
 
     def test_duplicate_and_unknown_requests(self):
         with patch.object(updater.threading, "Thread") as job:
