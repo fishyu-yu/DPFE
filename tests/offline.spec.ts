@@ -1,3 +1,4 @@
+import { bridge, defaultSite } from "./bridge";
 import { expect, test, type Page } from "@playwright/test";
 
 async function waitForShell(page: Page) {
@@ -102,6 +103,7 @@ test("token rotation outage preserves account and cache; explicit revocation doe
   page,
   request,
 }) => {
+  await defaultSite(page, request);
   const origin = "https://practice.example.invalid";
   const guest = await (await request.get("/api/home")).json();
   const bank = await (await request.get("/api/public/course/math")).json();

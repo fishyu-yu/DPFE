@@ -474,7 +474,13 @@ async function logout(path = "/#/login") {
     notify(error);
   }
 }
-export function Settings({ mode }: { mode: ThemeMode }) {
+export function Settings({
+  mode,
+  checkUpdate,
+}: {
+  mode: ThemeMode;
+  checkUpdate?: () => void;
+}) {
   const { guest, local, canDemo, name, ai, admin, state: s } = useHome(),
     [key, K] = useState(""),
     [model, M] = useState(ai.model),
@@ -635,6 +641,11 @@ export function Settings({ mode }: { mode: ThemeMode }) {
         </nav>
         {!guest && <PasswordChange />}
         <ServerSettings />
+        {checkUpdate && (
+          <Button variant="outline" onClick={checkUpdate}>
+            检查更新
+          </Button>
+        )}
         {canDemo && (
           <div className="listRow wrap">
             <small>

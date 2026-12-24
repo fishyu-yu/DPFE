@@ -1,4 +1,4 @@
-# DPFE v0.1.3 移动端
+# DPFE v0.1.4 移动端
 
 Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`com.f1shyu.dpfe`**，显示名为 DPFE。这个标识不是服务器地址。Android 的文件共享授权标识由 `${applicationId}.fileprovider` 生成，即 `com.f1shyu.dpfe.fileprovider`。使用旧应用标识的测试版和本版不能互相覆盖，请先同步原账号进度，再在新版登录。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
 
@@ -6,10 +6,10 @@ App 使用 Capacitor 8 加载本地 `dist/`，不把远端网页放入带原生�
 
 ## 连接服务器
 
-- App 默认连接 `https://exam.f1shyu.com`；浏览器默认同源，继续使用 `sid` Cookie。**站点必须先具备本版本的 Token 路由和跨域支持**。只运行旧版后端时，App 可能无法加载首页或登录，重装客户端不能解决。
-- 首次进入默认显示登录、注册，允许公开练习时可以选择「以游客身份使用」。如需连接私有站，展开登录页或连接失败页的「使用自建服务器」，也可在「我的 → 服务器地址」中输入可信的 HTTPS 根地址，例如 `https://study.example.org`，点「检查并保存」。不填 `/api` 或子路径。可先点「恢复默认地址」，再检查保存。探测 `GET /api/health` 不带授权信息，要求成功响应且 JSON 中 `ok` 为 `true`，不会跟随重定向。原生与跨站连接要求返回 `version`、`api_version >= 1` 和 `token_auth: true`。不兼容时停留在服务器选择页，不发送密码。可设 `DPFE_MIN_CLIENT_VERSION` 提示升级，允许关闭；无网络时仍可使用已缓存的练习。
+- App 默认连接 `https://exam.f1shyu.com`；浏览器固定同源，继续使用 `sid` Cookie。**站点必须先具备本版本的 Token 路由和跨域支持**。只运行旧版后端时，App 可能无法加载首页或登录，重装客户端不能解决。
+- 首次进入默认显示登录、注册，允许公开练习时可以选择「以游客身份使用」。如需连接私有站，展开登录页或连接失败页的「使用自建服务器」，也可在「我的 → 服务器地址」中输入可信的 HTTPS 根地址，例如 `https://study.example.org`，点「检查并保存」。不填 `/api` 或子路径。可先点「恢复默认地址」，再检查保存。探测 `GET /api/health` 不带授权信息，要求成功响应且 JSON 中 `ok` 为 `true`，不会跟随重定向。App 连接要求返回 `version`、`api_version >= 1` 和 `token_auth: true`。不兼容时停留在服务器选择页，不发送密码。可设 `DPFE_MIN_CLIENT_VERSION` 提示升级，允许关闭；无网络时仍可使用已缓存的练习。
 - App 不接受 HTTP，不放开 Android 明文流量或 iOS ATS。证书必须被设备信任，手机的 `localhost` 不指向开发电脑。站点反向代理需原样转发 `Host`、`Origin`、`Authorization`、`X-Study`、`X-Study-Client` 和 `OPTIONS`，支持 `GET/POST/DELETE` 与流式响应，不要额外开启带凭据的通配 CORS。后端只对不携带 Cookie 的令牌请求及健康探测提供跨站访问。
-- 站点地址保存在 Preferences（Web 为 localStorage）。原生使用 `@aparajita/capacitor-secure-storage`：支持 Capacitor 8 和 Swift Package Manager，iOS 存在仅限本设备、解锁可用的 Keychain，不同步 iCloud；Android 使用 Keystore 密钥加密。浏览器手动切到异源时仅用该标签页的 sessionStorage，不调用插件的明文 Web 存储。切换站点不迁移凭据或进度；如需撤销原站会话，切换前先退出登录。
+- 仅 App 将站点地址保存在 Preferences。原生使用 `@aparajita/capacitor-secure-storage`：支持 Capacitor 8 和 Swift Package Manager，iOS 存在仅限本设备、解锁可用的 Keychain，不同步 iCloud；Android 使用 Keystore 密钥加密。浏览器忽略旧版本保存的自建地址，不读取异源令牌。切换站点不迁移凭据或进度；如需撤销原站会话，切换前先退出登录。
 - `POST /api/auth/token/{login,register,demo,refresh,logout}`：登录、注册沿用原字段；刷新和退出提交 `refresh_token`。Access 有效 15 分钟，Refresh 单次轮换，最长自登录起 60 天。并发请求共享一次刷新，401 只重试一次；网络失败、超时或临时服务器异常不会清除令牌，服务器明确拒绝刷新或重试仍返回 401 时才需重新登录。修改密码、停用、变更角色或恢复备份也会撤销相关会话。
 
 ## 离线练习
@@ -65,11 +65,28 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 
 Debug 签名仅供测试。发布前在 Android Studio 中用 Generate Signed Bundle / APK 创建签名 AAB，安全保管上传密钥、别名和密码，递增 `versionCode`。签名不一致时不能覆盖安装，卸载会清除本机记录，请先确认同步状态。
 
+## 覆盖更新
+
+- 发布前运行一次 `npm run version:patch` 递增补丁号和双端构建号，同步 npm、后端、Docker、iOS 扩展和文档。日常编译不要重复递增。
+- Web 和 Android 启动时、前台运行满 6 小时或恢复联网后检查版本，成功后 6 小时内不重复自动检查。设置页可手动检查。Web 读取同源 `/api/health`，提示刷新。请同步部署 Web 与后端。提示不会在答题页弹出。
+- Android 直接分发版只查询 GitHub 仓库的最新正式 Release，要求标签为 `vX.Y.Z`，附件为 `DPFE-vX.Y.Z.apk`。用户点「下载更新」后，从固定仓库下载，包名、签名证书、版本名和递增构建号全部通过检查才打开系统安装器。首次需允许此来源安装应用。发布到 Google Play 前应移除侧载更新功能和 `REQUEST_INSTALL_PACKAGES`，改用商店渠道。iOS 更新交由原分发渠道。
+- GitHub 上的 v0.1.3 测试包使用 Android Debug 证书，SHA-256 为 `9d0ed348197a10cc552af170066209f40606d5cf1198da85ea07714989980697`，构建号 5。v0.1.2 证书不同。要覆盖 v0.1.3 必须保留当时的密钥库，换机器自动生成的同名文件无效。首次升级需手动安装，旧版没有自动检查功能。不要卸载未同步的旧版。
+
+在原签名机器上将 Android SDK Build-Tools 加入 PATH。下面用 PowerShell 构建未签名 Release，再用**原密钥**签名。密码仅在本机提示时输入。最后一步对照已发布证书和工程版本，失败时不要发布。后续版本可给脚本追加上一个签名 APK 路径，比较实际构建号。
+
+```powershell
+npm run build
+npx cap sync android
+.\android\gradlew.bat -p android :app:assembleRelease
+python scripts/verify-apk.py android/app/build/outputs/apk/release/app-release-unsigned.apk --keystore "$HOME\.android\debug.keystore"
+if ($LASTEXITCODE -ne 0) { throw "不允许发布" }
+```
+
 ## iOS：GitHub Actions 云编译
 
-[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.3-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
+[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.4-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
 
-工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.3，Android、iOS 与 npm 均为 0.1.3，构建号为 5。默认每次更新只递增补丁号。
+工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.4，Android、iOS 与 npm 均为 0.1.4，构建号为 6。默认每次更新只递增补丁号。
 
 ## iOS：借用 Mac 与 TestFlight
 

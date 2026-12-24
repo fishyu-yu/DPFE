@@ -1,9 +1,11 @@
+import { bridge, defaultSite } from "./bridge";
 import { expect, test } from "@playwright/test";
 
 test("server health, isolated bearer session, reload, refresh and expiry", async ({
   page,
   request,
 }) => {
+  await defaultSite(page, request);
   const origin = "https://mobile.example.invalid";
   let homeFailures = 0,
     rotations = 0,
@@ -279,6 +281,7 @@ test("simulated Android bridge: launch, system bars, haptics and back actions", 
   page,
   request,
 }) => {
+  await page.route("https://api.github.com/**", (r) => r.abort());
   await page.addInitScript(() => {
     const methods: Record<string, string[]> = {
       Preferences: ["get"],
@@ -378,6 +381,7 @@ test("old servers cannot receive credentials; minimum client version is advisory
   request,
 }) => {
   const guest = await (await request.get("/api/home")).json();
+  await bridge(page);
   const origin = "https://legacy.example.invalid";
   const headers = { "Access-Control-Allow-Origin": "*" };
   let info: Record<string, unknown> = { ok: true };
@@ -413,4 +417,90 @@ test("old servers cannot receive credentials; minimum client version is advisory
   await page.reload();
   await page.getByRole("button", { name: "继续使用" }).click();
   await expect(page.locator("input[name=password]")).toBeVisible();
+});
+
+test("Web ignores saved app sites, including during connection errors", async ({
+  page,
+}) => {
+  let leaks = 0;
+  await page.route("https://old.example.invalid/**", (route) => {
+    leaks++;
+    return route.abort();
+  });
+  await page.addInitScript(() =>
+    localStorage.setItem("dppffe-server", "https://old.example.invalid"),
+  );
+  await page.goto("/#/login");
+  await expect(page.locator("input[name=password]")).toBeVisible();
+  await expect(page.locator(".serverSettings,.serverIdentity")).toHaveCount(0);
+  await page.goto("/#/settings");
+  await expect(page.getByText("检查更新")).toBeVisible();
+  await expect(page.locator(".serverSettings")).toHaveCount(0);
+  await page.route("**/api/home", (r) =>
+    r.fulfill({ status: 403, json: { detail: "访问受限" } }),
+  );
+  await page.reload();
+  await expect(page.getByText("重新连接")).toBeVisible();
+  await expect(page.locator(".serverSettings")).toHaveCount(0);
+  expect(leaks).toBe(0);
+});
+
+test("Android discovers a stable APK and hands only the version to the installer", async ({
+  page,
+  request,
+}) => {
+  await defaultSite(page, request);
+  await page.route(
+    "https://api.github.com/repos/fishyu-yu/DPFE/releases/latest",
+    (route) => {
+      expect(route.request().headers().authorization).toBeUndefined();
+      return route.fulfill({
+        headers: { "Access-Control-Allow-Origin": "*" },
+        json: {
+          tag_name: "v2.10.0",
+          assets: [
+            {
+              name: "DPFE-v2.10.0.apk",
+              browser_download_url: "https://ignored.invalid/",
+            },
+          ],
+        },
+      });
+    },
+  );
+  await page.goto("/");
+  await expect(page.getByText("发现新版本 v2.10.0")).toBeVisible();
+  await page.getByText("下载更新").click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Reflect.get(window, "device").calls.find(
+          (c: any) => c.plugin === "DPFEUpdate",
+        ),
+      ),
+    )
+    .toEqual({
+      plugin: "DPFEUpdate",
+      method: "install",
+      args: { version: "2.10.0" },
+    });
+});
+
+test("Web checks only its own version and lets the user defer a refresh", async ({
+  page,
+}) => {
+  let checks = 0;
+  await page.route("**/api/health", (route) => {
+    checks++;
+    return route.fulfill({
+      json: { ok: true, version: checks <= 2 ? "9.0.0" : "0.1.0" },
+    });
+  });
+  await page.goto("/#/settings");
+  await page.getByText("稍后再说").click();
+  await page.getByText("检查更新").click();
+  await page.getByText("刷新更新").click();
+  await expect.poll(() => checks).toBe(3);
+  await expect(page.getByText("检查更新")).toBeVisible();
+  await expect(page.getByText("刷新更新")).toHaveCount(0);
 });

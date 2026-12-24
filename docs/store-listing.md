@@ -1,6 +1,6 @@
-# DPFE v0.1.3 · 商店资料草案
+# DPFE v0.1.4 · 商店资料草案
 
-仅供提交前复核，未向商店提交。版本 0.1.3（5），主应用 `com.f1shyu.dpfe`。支持与隐私请求：support@f1shyu.com；滥用投诉：abuse@f1shyu.com；站点专用联系：`Connect_DPFE`。隐私网址 https://agreement.f1shyu.com/ **目前为空，仅占位**。送审前发布与 [应用内政策](../src/AccountPrivacy.tsx) 一致的公开页面，验证无需登录即可访问，并另提供 Google Play 所需的公开账号删除申请页；不要用空链接代替。
+仅供提交前复核，未向商店提交。版本 0.1.4（6），主应用 `com.f1shyu.dpfe`。支持与隐私请求：support@f1shyu.com；滥用投诉：abuse@f1shyu.com；站点专用联系：`Connect_DPFE`。隐私网址 https://agreement.f1shyu.com/ **目前为空，仅占位**。送审前发布与 [应用内政策](../src/AccountPrivacy.tsx) 一致的公开页面，验证无需登录即可访问，并另提供 Google Play 所需的公开账号删除申请页；不要用空链接代替。
 
 ## 简体中文
 

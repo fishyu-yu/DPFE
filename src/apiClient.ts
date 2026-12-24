@@ -9,7 +9,7 @@ export const defaultServer = native
 const serverKey = "dppffe-server";
 let server = defaultServer;
 export const apiBase = (origin = server) => origin + "/api/";
-export const usesTokens = () => native || server !== location.origin;
+export const usesTokens = () => native;
 export const siteKey = (key: string) =>
   usesTokens() ? `${server}|${key}` : key;
 export const currentServer = () => server;
@@ -84,14 +84,14 @@ export function chooseGuest() {
 }
 
 export async function initClient() {
+  if (!native) return;
   server = originFor((await storage.get(serverKey).catch(() => null)) || "");
-  if (usesTokens())
-    tokens = JSON.parse((await secureStorage.get(tokenKey())) || "null");
-  if (native && !tokens)
+  tokens = JSON.parse((await secureStorage.get(tokenKey())) || "null");
+  if (!tokens)
     void import("./platform/widget")
       .then((m) => m.updateWidget())
       .catch(() => {});
-  if (native && !tokens && !location.hash) {
+  if (!tokens && !location.hash) {
     let guest = false;
     try {
       guest = localStorage.getItem(siteKey("dpfe-guest-mode")) === "1";
@@ -139,12 +139,11 @@ async function checkSite(origin: string): Promise<Health> {
       "无法通过 /api/health 检查，请检查地址、证书和服务器版本",
     );
   if (
-    (native || origin !== location.origin) &&
-    (!Number.isInteger(info.api_version) ||
-      info.api_version < minimumApi ||
-      typeof info.version !== "string" ||
-      !info.version ||
-      info.token_auth !== true)
+    !Number.isInteger(info.api_version) ||
+    info.api_version < minimumApi ||
+    typeof info.version !== "string" ||
+    !info.version ||
+    info.token_auth !== true
   )
     throw Error(outdated);
   return info;
@@ -153,6 +152,7 @@ export async function ensureCompatible() {
   if (usesTokens() && !health) health = await checkSite(server);
 }
 export async function switchServer(input: string) {
+  if (!native) throw Error("仅手机 App 支持切换站点");
   const origin = originFor(input);
   await checkSite(origin);
   if (origin !== server) await clearSession();

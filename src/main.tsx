@@ -1,3 +1,4 @@
+import { useClientUpdate } from "./ClientUpdate";
 import { usePullToRefresh } from "./platform/gestures";
 import { gateEnabled, watchIdle } from "./platform/biometrics";
 import { version as appVersion } from "../package.json";
@@ -184,6 +185,7 @@ function App() {
   const [, page = "home", id] = hash.split("/"),
     quiz = page === "quiz",
     title = titles[page] || "首页";
+  const update = useClientUpdate();
   const lastBack = useRef(0);
   const handleBack = useEffectEvent((canGoBack: boolean) => {
     if (locked) return;
@@ -309,6 +311,7 @@ function App() {
       <div className="login">
         <h1>{err === outdated ? "选择服务器" : "无法连接服务器"}</h1>
         <p role="alert">{err}</p>
+        {update.dialog}
         <ServerSettings login open={err === outdated} />
         <Button onClick={() => location.reload()}>重新连接</Button>
         <a href="#/privacy">隐私政策</a>
@@ -346,7 +349,12 @@ function App() {
       ((page === "tutor" && !h.ai.ready) ||
         ["admin", "import", "manage", "catalog"].includes(page)))
   )
-    return <Login closed={h.closed} guest={h.guest} />;
+    return (
+      <>
+        <Login closed={h.closed} guest={h.guest} />
+        {update.dialog}
+      </>
+    );
   const { courses, state: s } = h,
     count = courses.reduce((n, c) => n + stat(c, s).wrong, 0);
   const visibleGroups = groups
@@ -437,7 +445,7 @@ function App() {
           <Wait error="仅管理员可以访问" />
         );
       case "settings":
-        return <Settings mode={mode} />;
+        return <Settings mode={mode} checkUpdate={update.manual} />;
       default:
         return h.local ? <PublicCourses home /> : <Home />;
     }
@@ -448,6 +456,7 @@ function App() {
         "shell " + (fold || quiz ? "fold " : "") + (quiz ? "practice" : "")
       }
     >
+      {(page === "home" || page === "settings") && !search && update.dialog}
       {native && (
         <Suspense fallback={null}>
           <NativeRuntime key={h.user} />

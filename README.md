@@ -1,6 +1,6 @@
 # DPFE · 期末刷题
 
-**v0.1.3** · Web / Android / iOS · 可自托管 · GPL-3.0
+**v0.1.4** · Web / Android / iOS · 可自托管 · GPL-3.0
 
 DPFE 是一个开源的期末复习平台。把老师发的试卷、讲义或表格整理成题库，按章节练习，考前再做一套限时模考。题库可以和同学共享，错题、笔记、收藏和复习进度按账号独立保存。
 
@@ -327,6 +327,13 @@ sudo systemctl enable --now dppffe-update
 
 查看日志用 `sudo journalctl -u dppffe-update`。一键更新只替换应用镜像，保留本机 `.env`、Compose、宿主机脚本和数据卷；若将来部署配置有变，需另行同步。不要用旧目录的 `--build` 重建已更新的站点。`<项目名>-dppffe:previous` 保留上次切换前的镜像。
 
+**定时更新站点（可选，默认关闭）** 先按上文安装新版宿主机更新服务。用 `sudo systemctl edit dppffe-update` 添加以下配置，保存后执行 `sudo systemctl restart dppffe-update`。示例按宿主机本地时间每天 03:30 触发一次，与手动按钮共用 CI 校验、备份、回滚和互斥逻辑。错过时段不补跑，更新可能短暂停服，请选择无人答题的时间。删除该环境变量并重启服务即可关闭。
+
+```ini
+[Service]
+Environment=DPFE_AUTO_UPDATE_AT=03:30
+```
+
 **手动更新**：源码部署先 `git pull --ff-only`，预构建部署替换程序文件并保留原 `.env`。再次执行 `docker compose up -d --build --wait`。检查 `docker compose ps` 和 `docker compose logs --tail=60`，健康端点为 `/api/health`。不要同时运行两个实例写同一 SQLite 卷。
 
 **在线快照**：在「管理后台 → 备份恢复」点击「创建加密备份」，下载 `.dppffe` 文件。服务器在 `/data/backups` 保留最近 5 份手动备份和 3 份恢复前快照。快照不带站点密钥、环境变量或登录会话。请另行安全保管 `/data/key` 和 `.env`，不要只下载快照。数据库或加密包超过 48 MiB 请使用下方的离线卷备份。临时空间按需使用，反向代理须允许 52 MiB 请求。
@@ -348,7 +355,7 @@ docker compose start dppffe
 
 手机浏览器可以直接使用在线版。原生 App 支持下载题包、本机学习与考试提醒、桌面小组件、滑动切题、生物识别解锁、拍照和系统分享导入。远程通知仅针对已启用的官方站。安装前请确认站点 `/api/health` 返回 `version`、`api_version >= 1` 和 `token_auth: true`；旧版站点需先升级。
 
-DPFE 提供基于 Capacitor 8 的 Android 和 iOS 工程，复用现有 React 页面。双端应用标识均为 `com.f1shyu.dpfe`，默认服务器为 `https://exam.f1shyu.com`，可在登录、注册下方选择「以游客身份使用」，或展开「使用自建服务器」再填写 HTTPS 地址。设置页仍可切换站点。App 需要带 Token 接口的新版后端；Web 同源登录仍使用 Cookie。
+DPFE 提供基于 Capacitor 8 的 Android 和 iOS 工程，复用现有 React 页面。双端应用标识均为 `com.f1shyu.dpfe`，默认服务器为 `https://exam.f1shyu.com`，可在登录、注册下方选择「以游客身份使用」，或展开「使用自建服务器」再填写 HTTPS 地址。设置页仍可切换站点。App 需要带 Token 接口的新版后端；Web 固定连接当前站点并使用 Cookie，不显示选站入口。Web 与 Android 会自动检查客户端版本，也可在设置里点「检查更新」。[签名与覆盖安装](docs/mobile.md#覆盖更新)见移动端指南。
 
 [iOS 云构建](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 生成面向真机的未签名 IPA，不能直接安装，也不是 TestFlight 分发版。
 
