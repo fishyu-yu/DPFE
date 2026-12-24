@@ -1,3 +1,4 @@
+import { questionPages } from "./reading";
 import { Corrections } from "./corrections";
 import { Catalog } from "./catalog";
 import { SummaryBlock, useStats } from "./stats";
@@ -114,6 +115,11 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
       (mode !== "错题" || s.marks[q.id]?.ok === false) &&
       (mode !== "收藏" || s.favs.includes(q.id)),
   );
+  const optionsById = new Set(options.map((q) => q.id));
+  const allPages = questionPages(c.index);
+  const pages = allPages.filter((page) =>
+    page.some((q) => optionsById.has(q.id)),
+  );
   const [weights, A] = useState(
     Object.fromEntries(
       types.map((t) => [
@@ -131,7 +137,8 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
           <div>
             <strong>{c.name}</strong>
             <small className="block">
-              {c.count} 题 ·{" "}
+              {allPages.length} 题
+              {allPages.length !== c.count && `（按小题计 ${c.count} 题）`} ·{" "}
               {c.description || (c.public ? "公开题库" : "个人题库")}
             </small>
           </div>
@@ -211,14 +218,15 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
                   build(
                     c,
                     mode,
-                    (mode === "随机" ? shuffle(options) : options).map(
-                      (q) => q.id,
-                    ),
+                    (mode === "随机" ? shuffle(pages) : pages)
+                      .flat()
+                      .map((q) => q.id),
                   ),
                 )
               }
             >
-              开始{mode === "背题" ? "背题" : "练习"} · {options.length} 题
+              开始{mode === "背题" ? "背题" : "练习"} · {pages.length} 题
+              {pages.some((page) => page.length > 1) && "（含阅读整组）"}
               <ArrowRight />
             </Button>
             <Button variant="outline" onClick={() => go("exam/" + c.id)}>
@@ -307,55 +315,86 @@ export function Review({ page }: { page: string }) {
   const list = courses
     .map((c) => ({
       c,
-      ids: c.index
-        .filter((q) =>
-          tab === "收藏"
-            ? s.favs.includes(q.id)
-            : tab === "笔记"
-              ? s.notes[q.id]
-              : stats
-                ? wrong.has(q.id)
-                : s.marks[q.id]?.ok === false,
-        )
-        .map((q) => q.id),
+      entries: questionPages(c.index)
+        .map((items, index) => ({
+          items,
+          index,
+          matches: items.filter((q) =>
+            tab === "收藏"
+              ? s.favs.includes(q.id)
+              : tab === "笔记"
+                ? s.notes[q.id]
+                : stats
+                  ? wrong.has(q.id)
+                  : s.marks[q.id]?.ok === false,
+          ),
+        }))
+        .filter((entry) => entry.matches.length),
     }))
-    .filter((x) => x.ids.length);
+    .filter((x) => x.entries.length);
   return (
     <>
       <h1>我的复习</h1>
       <Tabs items={["错题本", "收藏", "笔记"]} value={tab} onChange={T} />
-      {list.map(({ c, ids }) => (
+      {list.map(({ c, entries }) => (
         <section key={c.id} className="review">
           <div className="listRow">
             <div className="row">
               <Subject id={c.id} />
               <b>
-                {c.name} · {ids.length} 题
+                {c.name} · {entries.length} 题
               </b>
             </div>
-            <Button size="sm" onClick={() => start(c, build(c, tab, ids))}>
+            <Button
+              size="sm"
+              onClick={() =>
+                start(
+                  c,
+                  build(
+                    c,
+                    tab,
+                    entries.flatMap((entry) => entry.items.map((q) => q.id)),
+                  ),
+                )
+              }
+            >
               {tab === "错题本" ? "重练" : "练习"}
               <ChevronRight />
             </Button>
           </div>
-          {ids.map((id) => {
-            const i = c.index.findIndex((q) => q.id === id);
-            return (
-              <button
-                key={id}
-                className="listRow w-full"
-                onClick={() => start(c, build(c, tab, [id]))}
-              >
-                <div>
-                  第 {i + 1} 题 · {c.index[i].chapter}
-                  {s.notes[id] && (
-                    <small className="block">{s.notes[id]}</small>
-                  )}
-                </div>
-                <small className="shrink-0">{c.index[i].kind}</small>
-              </button>
-            );
-          })}
+          {entries.map(({ items, index, matches }) => (
+            <button
+              key={items[0].id}
+              className="listRow w-full"
+              onClick={() =>
+                start(
+                  c,
+                  build(
+                    c,
+                    tab,
+                    items.map((q) => q.id),
+                  ),
+                )
+              }
+            >
+              <div>
+                第 {index + 1} 题 · {items[0].chapter}
+                {matches.map(
+                  ({ id }) =>
+                    s.notes[id] && (
+                      <small key={id} className="block">
+                        {s.notes[id]}
+                      </small>
+                    ),
+                )}
+              </div>
+              <small className="shrink-0">
+                {items.length > 1
+                  ? `${matches.length}/${items.length} 小题`
+                  : items[0].kind}
+              </small>
+            </button>
+          ))}
         </section>
       ))}
       {!list.length && (

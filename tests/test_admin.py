@@ -60,7 +60,11 @@ class AdminTests(unittest.TestCase):
             name="自编官方样例",
             official=True,
             public=True,
-            questions=[dict(stem="自编", answer="示例")],
+            questions=[
+                dict(stem="自编", answer="示例", material="同一篇文章"),
+                dict(stem="第二问", material="同一篇文章"),
+                dict(stem="独立题"),
+            ],
         )
         with patch.object(main, "OFFICIAL", True):
             self.assertEqual(
@@ -84,6 +88,8 @@ class AdminTests(unittest.TestCase):
             self.assertEqual(
                 self.peer.get(f"/api/practice/{cid}/{key}").json()["answer"], "示例"
             )
+            group = self.peer.get(f"/api/practice/{cid}/{key}?group=true").json()
+            self.assertEqual([q["stem"] for q in group], ["自编", "第二问"])
             self.assertTrue(
                 self.peer.post(
                     "/api/corrections",

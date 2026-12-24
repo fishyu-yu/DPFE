@@ -854,11 +854,14 @@ def course(cid: str, u=Depends(auth)):
 
 
 @app.get("/api/practice/{cid}/{qid}")
-def single(cid: str, qid: str, u=Depends(auth)):
+def single(cid: str, qid: str, group: bool = False, u=Depends(auth)):
     with db() as c:
         b = accessible(c, u["id"], cid)
-        q = next((q for q in load(b["body"])["questions"] if q["id"] == qid), None)
+        questions = load(b["body"])["questions"]
+        q = next((q for q in questions if q["id"] == qid), None)
         check(q, "未找到题目", 404)
+        if group and q.get("groupId") and q["groupId"] != "-":
+            return [v for v in questions if v.get("groupId") == q["groupId"]]
         return q
 
 
@@ -1076,8 +1079,10 @@ def ai_request(action, body, u, target=None):
             "answer（选择题用大写字母，如 A 或 AC；判断题正确填 A、错误填 B；填空题、计算题、应用题填最终结果）、"
             "explanation（详细解析，抄录并整理材料中的推导步骤）、"
             "source（选项和答案均来自材料填「题库原答」；材料未列出选项、由你根据题干与解析补全选项时填「AI 生成」）。"
-            "所有题型分开提取：stem 只放本小题问题，directions 仅放通用作答说明，material 仅放对应的文章、背景、案例或数据。共享材料逐题重复，保留换行。不得将说明、其他小题或选项拼入材料。没有时填空字符串。"
-            "英语试卷按小题提取，chapter 写英语及具体题型。阅读、完形、语法填空每题的 material 字符串重复保存完整对应原文，保留空号和括号提示，逐空以第 N 空为 stem，有选项用单选题，否则用填空题。"
+            "stem 只放本小题问题，directions 仅放通用作答说明，material 仅放对应的文章、背景、案例或数据。保留换行。不得将说明、其他小题或选项拼入材料。没有时填空字符串。"
+            "中英文阅读按篇提取，同一篇文章在数组中只输出一个对象，含 chapter、directions、完整原文 material 和 questions 数组。"
+            "questions 按原题顺序列出全部小题，每项包含上述题干、题型、选项、答案及解析等字段，不重复原文。不同文章分别成组。"
+            "英语试卷 chapter 写英语及具体题型。完形、语法填空每题的 material 字符串重复保存完整对应原文，保留空号和括号提示，逐空以第 N 空为 stem，有选项用单选题，否则用填空题。"
             "翻译选择保留所有中英文选项，自由翻译用简答题，写作用论述题并保留全部要求。听力 chapter 必含听力，material 仅放对应听力原文，没有则留空。"
             "仅抄录已有答案与解析，缺失留空，不得编造；文末答案按题号匹配。"
             "材料按部分标题（如「单项选择题」「多项选择题」「三、判断题」「四、填空题」「六、程序题」）组织时，按所在部分确定 kind（程序题归为编程题，问答题归为简答题）；"

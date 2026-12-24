@@ -97,7 +97,7 @@ function track(
       targets = horizontal
         ? [
             ...root.querySelectorAll<HTMLElement>(
-              ":scope > .stem,:scope > .options,:scope > .feedback,:scope > .quizMeta",
+              ":scope > .stem,:scope > .options,:scope > .feedback,:scope > .readingItem,:scope > .examMaterial,:scope > .quizMeta",
             ),
           ]
         : [root];

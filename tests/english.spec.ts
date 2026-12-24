@@ -143,3 +143,62 @@ test("mobile practice keeps just one current prompt, guide and passage across su
   await expect(stem).not.toContainText("一段案例");
   await expect(body).toHaveText("一段案例");
 });
+
+test("阅读按篇预览、修改和翻页，混合题型独立作答", async ({ page }) => {
+  await page.request.post("/api/demo", { headers: { "x-study": "1" } });
+  await page.goto("/#/import");
+  await page.locator("textarea").fill(`Reading Comprehension
+Directions: Read each passage.
+A
+We went by bus.
+1. How did we go?
+A. Bus B. Car
+2. We went by ___.
+B
+The bag was red.
+3. What color was it?
+A. Blue B. Red
+4. What was red?
+A. Bag B. Car
+Answer Key
+1.A 2.bus 3.B 4.A`);
+  await page.getByRole("button", { name: "识别题目" }).click();
+  await expect(page.locator(".readingPreview")).toHaveCount(2);
+  await expect(page.getByText("预览 · 2 题")).toBeVisible();
+  await page.locator(".bankstem").nth(1).click();
+  await page
+    .getByLabel(/阅读原文（修改将应用到整组/)
+    .fill("We went by bus today.");
+  await page.getByRole("button", { name: "确认题目" }).click();
+  await expect(page.locator(".readingPreview").first()).toContainText("today.");
+  await page.getByRole("button", { name: "保存题库" }).click();
+  await page.getByRole("button", { name: /开始练习 · 2 题/ }).click();
+  const items = page.locator(".readingItem");
+  await expect(items).toHaveCount(2);
+  await expect(page.locator(".examDirections")).toHaveCount(1);
+  await expect(page.locator(".examMaterial")).toHaveCount(1);
+  await expect(page.locator(".examMaterial")).toContainText("today.");
+  await expect(page.locator(".quizMeta")).toContainText("1 / 2");
+  await items.last().getByLabel("作答", { exact: true }).fill("bus");
+  await items.last().getByRole("button", { name: "提交答案" }).click();
+  await expect(items.last()).toContainText("答对了");
+  await expect(items.first().locator(".feedback")).toHaveCount(0);
+  await items.first().locator(".options button").last().click();
+  await expect(items.first()).toContainText("答错了");
+  await page.getByRole("button", { name: "下一题" }).click();
+  await expect(page.locator(".quizMeta")).toContainText("2 / 2");
+  await expect(page.locator(".examMaterial")).toContainText("bag was red");
+  await expect(page.locator(".feedback")).toHaveCount(0);
+  await page.getByTitle("答题卡").click();
+  const grid = page.getByRole("dialog").locator(".answerGrid button");
+  await expect(grid).toHaveCount(2);
+  await expect(grid.first()).toContainText("2/2");
+  await grid.first().click();
+  await expect(items.last()).toContainText("答对了");
+  await expect(items.first()).toContainText("答错了");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+});

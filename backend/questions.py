@@ -5,10 +5,11 @@ import secrets
 import subprocess
 import tempfile
 from io import BytesIO
+from itertools import groupby
 from pathlib import Path
 from zipfile import ZipFile
 
-from .english import parse_english
+from .english import READING_GUIDE, parse_english
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 KINDS = [
@@ -102,7 +103,10 @@ def clean_option(value):
 
 
 MATERIAL_LABEL = re.compile(
-    r"^(?:【(?:题目材料|阅读材料|材料|背景资料|案例材料|原文)】|(?:题目材料|阅读材料|材料|背景资料|案例材料|原文)\s*[:：])\s*"
+    r"^(?:【(?:题目材料|阅读材料|材料|背景资料|案例材料|原文|文章|短文)】|(?:题目材料|阅读材料|材料|背景资料|案例材料|原文|文章|短文)\s*[:：])\s*"
+)
+READING_HEADING = re.compile(
+    r"^(?:[一二三四五六七八九十]+[、.．]\s*)?(?:现代文阅读|文章阅读|短文阅读|阅读理解|阅读题|文言文阅读|课[内外]阅读)(?:[（(].*)?[:：]?$"
 )
 PROMPT_LABEL = re.compile(r"^(?:【(?:问题|题干|小题)】|(?:问题|题干|小题)\s*[:：])\s*")
 GUIDE_LABEL = re.compile(
@@ -578,6 +582,32 @@ def answer_key(text):
     return body, answers
 
 
+def group_readings(rows):
+    """Group adjacent questions before preview, including very short passages."""
+
+    def context(q):
+        if (
+            q.get("groupId")
+            or not q.get("material")
+            or re.search(
+                "听力|完形填空|语法填空|七选五|写作|翻译|词汇与语法", q["chapter"]
+            )
+            or q.get("kind") == "编程题"
+        ):
+            return None
+        return q["chapter"], q.get("directions", ""), q["material"]
+
+    for key, questions in groupby(rows, context):
+        if not key:
+            continue
+        group = list(questions)
+        if len(group) > 1:
+            group_id = uid()
+            for i, q in enumerate(group, 1):
+                q.update(groupId=group_id, groupOrder=i)
+    return rows
+
+
 def parse(text, on_invalid=None):
     sections = re.split(r"(?m)^【题组】([^\n]+)\n", text)
     if len(sections) > 1:
@@ -587,7 +617,7 @@ def parse(text, on_invalid=None):
                 result.append(dict(q, groupId=key.strip(), groupOrder=i))
         return result
     if (english := parse_english(text, Question, on_invalid)) is not None:
-        return english
+        return group_readings(english)
     body, answers = answer_key(text)
     chapter = ""
     kind = ""
@@ -616,6 +646,15 @@ def parse(text, on_invalid=None):
             if current is not None:
                 current["lines"].append("")
             continue
+        reading = READING_HEADING.fullmatch(stripped)
+        if reading or READING_GUIDE.fullmatch(stripped):
+            close()
+            if reading or not READING_HEADING.fullmatch(chapter):
+                chapter = stripped[:80] if reading else "文章阅读"
+            kind = material = ""
+            directions = "" if reading else stripped
+            collecting = headed = True
+            continue
         if marker := MATERIAL_LABEL.match(stripped):
             close()
             material = stripped[marker.end() :]
@@ -624,7 +663,7 @@ def parse(text, on_invalid=None):
         if marker := GUIDE_LABEL.match(stripped):
             close()
             directions = stripped[marker.end() :]
-            collecting = False
+            collecting = collecting and not material
             continue
         match = SECTION_HEADING.match(line)
         part = PART_HEADING.match(line)
@@ -642,6 +681,8 @@ def parse(text, on_invalid=None):
                         break
             continue
         match = QUESTION_START.match(line)
+        if not match and material:
+            match = re.match(r"^\s*[（(](\d{1,4})[）)]\s*", line)
         if match:
             collecting = False
         elif (material or directions) and (marker := PROMPT_LABEL.match(stripped)):
@@ -805,7 +846,7 @@ def parse(text, on_invalid=None):
             directions=item.get("directions", ""),
             **fields,
         )
-    return result
+    return group_readings(result)
 
 
 def from_items(items):
@@ -825,4 +866,4 @@ def from_items(items):
             raise InvalidQuestions(f"{where}：{message or '格式不正确'}") from error
         except (TypeError, ValueError) as error:
             raise InvalidQuestions(f"第 {i} 题：{error}") from error
-    return result
+    return group_readings(result)

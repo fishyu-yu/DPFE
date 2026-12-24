@@ -1,3 +1,5 @@
+import { questionPages } from "./reading";
+import { ExamMaterial } from "./english";
 import { TagEditor } from "./topics";
 import { questionParts } from "./questionParts";
 import {
@@ -8,7 +10,7 @@ import {
 } from "./platform/inbox";
 import { currentServer } from "./apiClient";
 import { pickPhoto } from "./platform/camera";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   FileUp,
   Plus,
@@ -57,10 +59,12 @@ const blank = (): Q => ({
 });
 function Editor({
   item,
+  shared,
   apply,
   close,
 }: {
   item: Q;
+  shared: boolean;
   apply: (q: Q) => void;
   close: () => void;
 }) {
@@ -196,7 +200,9 @@ function Editor({
         <label>
           {q.chapter.includes("听力")
             ? "听力原文（用于朗读）"
-            : "题目材料（可选，仅修改本题）"}
+            : shared && q.groupId === item.groupId
+              ? "阅读原文（修改将应用到整组）"
+              : "题目材料（可选，仅修改本题）"}
           <textarea
             rows={4}
             maxLength={24000}
@@ -350,6 +356,10 @@ function Workspace({
       fail(e);
     }
   }
+  const pages = useMemo(() => questionPages(qs), [qs]);
+  const editingGroup = new Set(
+    item && pages.find((page) => page.includes(item)),
+  );
   const missing = qs.filter((q) => !q.answer).length;
   function fail(e: unknown) {
     E(e instanceof Error ? e.message : "操作失败，请检查内容");
@@ -446,9 +456,9 @@ function Workspace({
     );
     set((prev) => [...prev, ...rows]);
     S("");
-    P(Math.floor(qs.length / 20));
+    P(Math.floor(pages.length / 20));
     U(false);
-    notify(`已加入 ${rows.length} 题，请校对后保存`);
+    notify(`已加入 ${questionPages(rows).length} 题，请校对后保存`);
   }
   async function save() {
     E("");
@@ -557,16 +567,24 @@ function Workspace({
     ],
     [],
   );
-  const result = qs.filter((q) =>
-      (
-        q.stem +
-        q.chapter +
-        q.kind +
-        (q.material || "") +
-        (q.directions || "")
-      ).includes(search),
+  const result = pages.filter((page) =>
+      page.some((q) =>
+        (
+          q.stem +
+          q.chapter +
+          q.kind +
+          (q.material || "") +
+          (q.directions || "")
+        ).includes(search),
+      ),
     ),
     p = Math.min(page, Math.max(0, Math.ceil(result.length / 20) - 1));
+  const shown = result.slice(p * 20, p * 20 + 20);
+  const headers = new Map(
+    shown
+      .filter((page) => page.length > 1)
+      .map((page) => [page[0], page.length]),
+  );
   return (
     <>
       <div className="pageHead">
@@ -752,8 +770,9 @@ function Workspace({
           </div>
           {!!qs.length && (
             <>
-              <h2>预览 · {qs.length} 题</h2>
+              <h2>预览 · {pages.length} 题</h2>
               <small>
+                {pages.length !== qs.length && "按小题统计，"}
                 {qs.length - missing} 题有答案，{missing}{" "}
                 题待补充。点击题目校对，保存后生效。
               </small>
@@ -766,16 +785,34 @@ function Workspace({
                 }}
               />
               <TableProvider
-                data={result.slice(p * 20, p * 20 + 20)}
+                data={shown.flat()}
                 columns={columns}
                 className="bankTable"
               >
                 <TableBody>
-                  {({ row }) => (
-                    <TableRow key={row.id} row={row}>
-                      {({ cell }) => <TableCell key={cell.id} cell={cell} />}
-                    </TableRow>
-                  )}
+                  {({ row }) => {
+                    const first = row.original as Q;
+                    const count = headers.get(first);
+                    return (
+                      <Fragment key={first.id}>
+                        {count && (
+                          <tr className="readingPreview">
+                            <td colSpan={2}>
+                              <strong>
+                                {first.chapter} · {count} 小题
+                              </strong>
+                              <ExamMaterial q={first} />
+                            </td>
+                          </tr>
+                        )}
+                        <TableRow row={row}>
+                          {({ cell }) => (
+                            <TableCell key={cell.id} cell={cell} />
+                          )}
+                        </TableRow>
+                      </Fragment>
+                    );
+                  }}
                 </TableBody>
               </TableProvider>
               {result.length > 20 && (
@@ -851,11 +888,21 @@ function Workspace({
       {item && (
         <Editor
           item={item}
+          shared={editingGroup.size > 1}
           close={() => I(undefined)}
           apply={(q) =>
             set(
               qs.includes(item)
-                ? qs.map((x) => (x === item ? q : x))
+                ? qs.map((x) => {
+                    if (x === item) return q;
+                    if (
+                      editingGroup.has(x) &&
+                      item.groupId === q.groupId &&
+                      item.material !== q.material
+                    )
+                      return { ...x, material: q.material };
+                    return x;
+                  })
                 : [...qs, q],
             )
           }

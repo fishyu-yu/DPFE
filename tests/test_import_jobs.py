@@ -357,3 +357,38 @@ class ImportJobs(unittest.TestCase):
             )
         )
         self.assertEqual([len(x) for x in split_for_ai("甲" * 12001)], [6000, 6000, 1])
+
+    def test_ai_reading_group_and_standalone_question(self):
+        self.configure()
+
+        async def response(owner, target, body):
+            yield json.dumps(
+                [
+                    dict(
+                        chapter="英语 · 阅读理解",
+                        directions="Read carefully.",
+                        material="Rain fell.",
+                        questions=[
+                            dict(
+                                kind="单选题",
+                                stem="What fell?",
+                                options=["Rain", "Snow"],
+                                answer="A",
+                            ),
+                            dict(kind="简答题", stem="When?", answer="At noon."),
+                        ],
+                    ),
+                    dict(kind="判断题", stem="独立判断题", answer="对"),
+                ]
+            )
+
+        with patch.object(main.imports, "stream", response):
+            result = self.wait(self.submit("试卷内容", ai=True))
+        self.assertEqual(result["report"]["pageCount"], 2)
+        one, two, other = result["questions"]
+        self.assertTrue(one["groupId"])
+        self.assertEqual(one["groupId"], two["groupId"])
+        self.assertEqual([one["groupOrder"], two["groupOrder"]], [1, 2])
+        self.assertEqual(two["material"], "Rain fell.")
+        self.assertEqual(one["directions"], "Read carefully.")
+        self.assertFalse(other["groupId"])

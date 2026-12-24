@@ -27,6 +27,7 @@ export interface ImportJob {
     total: number;
     done: number;
     count: number;
+    pageCount?: number;
     kinds: Record<string, number>;
     detected: string[];
     warnings: string[];
@@ -177,6 +178,7 @@ export function ImportHistory({
       {shown.map((job) => {
         const { report, status, id } = job;
         const answers = report.format === "answers";
+        const count = report.pageCount ?? report.count;
         const added = opened.includes(id);
         const warning =
           report.warnings.find((w) => w.includes("题型不兼容")) ??
@@ -209,7 +211,8 @@ export function ImportHistory({
                 minute: "2-digit",
               })}{" "}
               · {answers ? "AI 补充缺项" : report.ai ? "AI 识别" : "规则识别"} ·{" "}
-              {report.count} 题
+              {count} 题
+              {count !== report.count && `（按小题计 ${report.count} 题）`}
             </small>
             {active(job) && (
               <div className="row">
@@ -251,7 +254,7 @@ export function ImportHistory({
                       ? report.count
                         ? "应用补全结果"
                         : "恢复原草稿"
-                      : `加入预览（${report.count} 题）`}
+                      : `加入预览（${count} 题）`}
               </Button>
             )}
             <details>
