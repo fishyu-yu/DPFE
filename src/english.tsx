@@ -88,16 +88,30 @@ function Listening({ script, id }: { script: string; id: string }) {
   );
 }
 
-export function ExamMaterial({ q }: { q: Q }) {
+export function ExamMaterial({
+  q,
+  continuous = false,
+}: {
+  q: Q;
+  continuous?: boolean;
+}) {
   if (q.chapter.includes("听力"))
     return <Listening script={q.material || ""} id={q.id} />;
   if (!q.material) return null;
-  return <Passage key={q.id} q={q} text={q.material} />;
+  return <Passage key={q.id} q={q} text={q.material} continuous={continuous} />;
 }
 
-function Passage({ q, text }: { q: Q; text: string }) {
+function Passage({
+  q,
+  text,
+  continuous,
+}: {
+  q: Q;
+  text: string;
+  continuous: boolean;
+}) {
   const box = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(continuous);
   const [long, setLong] = useState(false);
   useEffect(() => {
     const el = box.current;
@@ -114,7 +128,7 @@ function Passage({ q, text }: { q: Q; text: string }) {
     observer.observe(el);
     return () => observer.disconnect();
   }, [expanded, text]);
-  const number = q.stem.match(/^第\s*(\d+)\s*空/)?.[1];
+  const number = !continuous && q.stem.match(/^第\s*(\d+)\s*空/)?.[1];
   const parts = number
     ? text.split(
         new RegExp(
@@ -127,7 +141,7 @@ function Passage({ q, text }: { q: Q; text: string }) {
       <summary>
         {number
           ? "填空原文"
-          : q.chapter.includes("阅读")
+          : continuous || q.chapter.includes("阅读")
             ? "阅读原文"
             : "题目材料"}
       </summary>

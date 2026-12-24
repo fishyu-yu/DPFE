@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 import httpx
 from fastapi import HTTPException
 
-from .english import english_chunks
+from .english import READING_GUIDE, english_chunks
 from .questions import (
     CHAPTER_HEADING,
     INLINE_KIND,
@@ -21,6 +21,9 @@ from .questions import (
     Question,
     answer_key,
     extract,
+    group_readings,
+    MATERIAL_LABEL,
+    READING_HEADING,
     normalize_kind,
     parse,
     uid,
@@ -48,6 +51,7 @@ def split_for_ai(text):
     text = head
     chunks = []
     part = section = ""
+    reading = False
     lines = []
     size = count = 0
 
@@ -59,11 +63,21 @@ def split_for_ai(text):
         size = count = 0
 
     for line in text.splitlines():
-        if PART_HEADING.match(line) or CHAPTER_HEADING.match(line):
+        if (
+            MATERIAL_LABEL.match(line.strip())
+            or READING_HEADING.fullmatch(line.strip())
+            or READING_GUIDE.fullmatch(line.strip())
+        ):
+            if count:
+                flush()
+            reading = True
+        elif PART_HEADING.match(line) or CHAPTER_HEADING.match(line):
+            reading = False
             flush()
             part, section = line.strip(), ""
             continue
-        if SECTION_HEADING.match(line):
+        if SECTION_HEADING.match(line) and not READING_HEADING.fullmatch(line.strip()):
+            reading = False
             flush()
             section = line.strip()
             continue
@@ -72,12 +86,14 @@ def split_for_ai(text):
         )
         if "问答题" in section and re.match(r"^\s*\d+[)）]", line):
             numbered = False
-        if (numbered and (count >= 30 or size >= 6000)) or (not count and size >= 6000):
+        if not reading and (
+            (numbered and (count >= 30 or size >= 6000)) or (not count and size >= 6000)
+        ):
             flush()
         if numbered:
             count += 1
         if line.strip() or lines:
-            if not count and len(line) > 6000:
+            if not reading and not count and len(line) > 6000:
                 flush()
                 while len(line) > 6000:
                     lines.append(line[:6000])
@@ -116,6 +132,31 @@ async def ai_items(stream, owner, target, body):
     return items
 
 
+def expand_readings(items):
+    """Convert one AI object per passage into individually gradable records."""
+    for item in items:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("questions"), list)
+            or not item.get("material")
+        ):
+            yield item
+            continue
+        group = uid()
+        for pos, child in enumerate(item["questions"], 1):
+            if not isinstance(child, dict):
+                yield child
+                continue
+            yield dict(
+                child,
+                groupId=group,
+                groupOrder=pos,
+                chapter=item.get("chapter") or child.get("chapter") or "阅读理解",
+                material=item["material"],
+                directions=item.get("directions") or child.get("directions", ""),
+            )
+
+
 def type_label(kind):
     # The diagnostic export must not echo arbitrary JSON fields or model output.
     if isinstance(kind, str) and normalize_kind(kind) in KINDS:
@@ -148,7 +189,11 @@ class Document:
         self.log("上传完成，等待后台处理")
 
     def report(self):
+        groups = [
+            q["groupId"] for q in self.rows if q.get("groupId") and q["groupId"] != "-"
+        ]
         return dict(
+            pageCount=len(self.rows) - len(groups) + len(set(groups)),
             format=self.ext,
             ai=bool(self.target),
             done=self.done,
@@ -188,7 +233,9 @@ class Document:
         if len(items) > self.limit:
             raise ImportFailure(f"每次最多 {self.limit} 题，请拆分上传")
         rows = []
-        for i, item in enumerate(items, 1):
+        for i, item in enumerate(expand_readings(items) if self.target else items, 1):
+            if i > self.limit:
+                raise ImportFailure(f"每次最多 {self.limit} 题，请拆分上传")
             kind = item.get("kind") if isinstance(item, dict) else None
             if kind:
                 self.detect(kind)
@@ -201,7 +248,7 @@ class Document:
         return rows
 
     def add(self, rows):
-        for row in rows:
+        for row in group_readings(rows):
             row["id"] = uid()
             self.characters += (
                 len(json.dumps(row, ensure_ascii=False, separators=(",", ":"))) + 1
@@ -302,8 +349,12 @@ class Document:
                 except (ValueError, TypeError):
                     local = []
                 if local and rows and len(local) == len(rows):
-                    if any(q.get("material") for q in local) and not any(
-                        q.get("material") for q in rows
+                    group_readings(rows)
+                    if (
+                        any(q.get("material") for q in local)
+                        and not any(q.get("material") for q in rows)
+                        or any(q.get("groupId") and q["groupId"] != "-" for q in local)
+                        and not any(q.get("groupId") for q in rows)
                     ):
                         self.warn(
                             f"第 {index} 段：AI 未保留独立材料，已改用规则识别结果，请核对"
@@ -319,6 +370,7 @@ class Document:
                     and (
                         any(q["answer"] for q in local)
                         or local[0]["chapter"].startswith("英语 · ")
+                        or any(q.get("groupId") for q in local)
                     )
                     and "【全卷参考答案" not in body["text"]
                 ):

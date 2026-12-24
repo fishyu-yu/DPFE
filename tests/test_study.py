@@ -117,3 +117,17 @@ class StudyTests(unittest.TestCase):
                 self.assertEqual(
                     backup.execute("SELECT body FROM courses").fetchone()[0], raw
                 )
+
+    def test_short_material_and_explicit_opt_out(self):
+        with sqlite3.connect(":memory:") as c:
+            c.execute("CREATE TABLE courses(id text primary key,body text)")
+            study.passages(c)
+            rows = [
+                dict(id=str(i), chapter="阅读理解", material="下雨了。")
+                for i in range(3)
+            ]
+            rows[-1]["groupId"] = "-"
+            study.group_questions(c, "c", rows)
+            self.assertTrue(rows[0]["groupId"])
+            self.assertEqual(rows[0]["groupId"], rows[1]["groupId"])
+            self.assertEqual(rows[-1]["groupId"], "-")

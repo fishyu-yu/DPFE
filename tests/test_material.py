@@ -97,3 +97,39 @@ A. Paris B. Rome""")
             (row["material"], row["stem"], row["answer"]),
             ("在某个城市", "发生了什么？", "下雨了"),
         )
+
+    def test_chinese_articles_and_following_standalone_question(self):
+        rows = parse("""一、阅读理解
+请阅读下面的文章，回答下列问题。
+春天来了。
+燕子归巢。
+（1）什么季节？
+A. 春 B. 秋
+答案：A
+（2）谁回来了？
+答案：燕子
+阅读下面的短文，完成下列各题。
+日落了。
+3. 这句话描写了什么？
+4. 这是什么时候？
+二、判断题
+5. 独立题。（对）""")
+        self.assertEqual(
+            [q["material"] for q in rows],
+            ["春天来了。\n燕子归巢。"] * 2 + ["日落了。"] * 2 + [""],
+        )
+        self.assertEqual([q["groupOrder"] for q in rows], [1, 2, 1, 2, 0])
+        self.assertNotEqual(rows[0]["groupId"], rows[2]["groupId"])
+        self.assertEqual(rows[0]["kind"], "单选题")
+        self.assertEqual(rows[1]["answer"], "燕子")
+        self.assertEqual(rows[4]["directions"], "")
+
+    def test_long_chinese_material_stays_with_questions_for_ai(self):
+        from backend.import_document import split_for_ai
+
+        text = (
+            "阅读下面的文章，回答问题。\n"
+            + "一段文字。" * 1500
+            + "\n1. 何时？\n2. 何地？"
+        )
+        self.assertEqual(split_for_ai(text), [text])

@@ -1,13 +1,11 @@
 import { Report } from "./plan";
 import { Correction } from "./corrections";
-import { enqueue, api } from "./store";
-import { useRef } from "react";
-import { Fragment } from "react";
+import { questionPages } from "./reading";
 import { questionParts } from "./questionParts";
 import { ExamMaterial } from "./english";
 import { useQuestionSwipe } from "./platform/gestures";
 import { answerHaptic } from "./platform/haptics";
-import { lazy, useEffect, useState } from "react";
+import { Fragment, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ChevronRight,
@@ -23,6 +21,8 @@ import {
 } from "lucide-react";
 import {
   useHome,
+  enqueue,
+  api,
   change,
   getState,
   start,
@@ -154,20 +154,82 @@ function Player({ c, r }: { c: Full; r: Run }) {
   usePracticeClock(offline || guest || r.finished ? undefined : user, c.id);
   const single = c.ownership === "official" && (!r.end || r.finished);
   const current = r.ids[r.pos];
-  const [loaded, setLoaded] = useState<Q>(),
+  const lookup = useMemo(
+    () =>
+      new Map(
+        c.questions.map((q) => {
+          const cached = r.end ? undefined : s.extra[q.id];
+          const matches =
+            cached?.stem === q.stem &&
+            (cached.material || "") === (q.material || "") &&
+            (cached.directions || "") === (q.directions || "") &&
+            cached.kind === q.kind &&
+            cached.stdin === q.stdin &&
+            cached.expected === q.expected &&
+            JSON.stringify(cached.options) === JSON.stringify(q.options);
+          const use =
+            matches &&
+            (!q.answer || q.answer === cached.answer) &&
+            !q.explanation;
+          return [
+            q.id,
+            use
+              ? {
+                  ...q,
+                  ...cached,
+                  ai_explanation: !!(
+                    cached.ai_explanation ||
+                    cached.explanation ||
+                    cached.pitfall
+                  ),
+                  source: q.answer ? q.source : cached.source || q.source,
+                }
+              : !q.answer && matches
+                ? { ...q, ...cached }
+                : q,
+          ];
+        }),
+      ),
+    [c.questions, r.end, s.extra],
+  );
+  const qs = useMemo(() => r.ids.map((id) => lookup.get(id)!), [r.ids, lookup]);
+  const { pages, positions } = useMemo(() => {
+    return {
+      pages: questionPages(qs),
+      positions: new Map(r.ids.map((id, i) => [id, i])),
+    };
+  }, [qs, r.ids]);
+  const pageIndex = pages.findIndex((page) =>
+    page.some((item) => item.id === current),
+  );
+  const page = pages[pageIndex],
+    grouped = page.length > 1;
+  const [loaded, setLoaded] = useState<Map<string, Q>>(),
     [problem, setProblem] = useState("");
   useEffect(() => {
     let active = true;
     if (single && (!r.finished || view)) {
       setProblem("");
-      api<Q>(
-        "practice/" +
-          encodeURIComponent(c.id) +
-          "/" +
-          encodeURIComponent(current),
+      const url = "practice/" + encodeURIComponent(c.id) + "/";
+      api<Q | Q[]>(
+        url + encodeURIComponent(page[0].id) + (grouped ? "?group=true" : ""),
       )
-        .then((item) => {
-          if (active) setLoaded(item);
+        .then(async (result) => {
+          // Older servers only support one question per request.
+          const items = Array.isArray(result)
+            ? result
+            : [
+                result,
+                ...(await Promise.all(
+                  page
+                    .slice(1)
+                    .map((item) => api<Q>(url + encodeURIComponent(item.id))),
+                )),
+              ];
+          const data = new Map(items.map((item) => [item.id, item]));
+          if (page.some((item) => !data.has(item.id)))
+            throw Error("题库已更新，请重新开始");
+          if (active) setLoaded(data);
         })
         .catch((e) => {
           if (active) setProblem(e.message);
@@ -176,100 +238,79 @@ function Player({ c, r }: { c: Full; r: Run }) {
     return () => {
       active = false;
     };
-  }, [current, single, c.id, view, r.finished]);
-  const lookup = new Map(
-    c.questions.map((q) => {
-      const cached = r.end ? undefined : s.extra[q.id];
-      const matches =
-        cached?.stem === q.stem &&
-        (cached.material || "") === (q.material || "") &&
-        (cached.directions || "") === (q.directions || "") &&
-        cached.kind === q.kind &&
-        cached.stdin === q.stdin &&
-        cached.expected === q.expected &&
-        JSON.stringify(cached.options) === JSON.stringify(q.options);
-      const use =
-        matches && (!q.answer || q.answer === cached.answer) && !q.explanation;
-      return [
-        q.id,
-        use
-          ? {
-              ...q,
-              ...cached,
-              ai_explanation: !!(
-                cached.ai_explanation ||
-                cached.explanation ||
-                cached.pitfall
-              ),
-              source: q.answer ? q.source : cached.source || q.source,
-            }
-          : !q.answer && matches
-            ? { ...q, ...cached }
-            : q,
-      ];
-    }),
+  }, [page, grouped, single, c.id, view, r.finished]);
+  const visible = page.map((item) =>
+    questionParts((single && loaded?.get(item.id)) || lookup.get(item.id)!),
   );
-  const qs = r.ids.map((id) => lookup.get(id)!),
-    q = questionParts(single && loaded?.id === current ? loaded : qs[r.pos]),
+  const q = visible.find((item) => item.id === current)!,
     id = q.id,
-    a = r.res[id] || { draft: "" },
-    mode = q.kind === "编程题" ? modeFor(q) : undefined,
-    auto = mode && target(q),
-    last = r.pos === qs.length - 1,
+    last = pageIndex === pages.length - 1,
     exam = !!r.end && !r.finished,
-    back = r.mode === "背题",
-    show = !exam && (a.done || a.shown || back || r.finished),
-    fav = s.favs.includes(id);
+    back = r.mode === "背题";
+  const hasGroups = pages.length !== qs.length;
+  const sharedGuide = visible.every(
+    (item) => item.directions === visible[0].directions,
+  );
+  const { a, show } = actions(q);
   const progress = Object.values(r.res).filter((x) =>
     exam ? x.draft : x.done,
   ).length;
   function update(p: Partial<Run>, extra: Parameters<typeof change>[0] = {}) {
     change({ ...extra, runs: { ...s.runs, [c.id]: { ...r, ...p } } });
   }
-  function put(o: Partial<Result>, extra: Parameters<typeof change>[0] = {}) {
-    if (exam && o.draft !== undefined) o.duration = Date.now() - since.current;
-    update({ res: { ...r.res, [id]: { ...a, ...o } } }, extra);
-  }
-  function jump(pos: number) {
-    if (pos < 0 || pos >= qs.length) return;
+  function jump(index: number) {
+    if (!pages[index]) return;
+    const pos = positions.get(pages[index][0].id)!;
     update({ pos });
     P("");
     window.scrollTo(0, 0);
   }
   useQuestionSwipe(
     !panel && !chat && !busy && (!r.finished || view),
-    r.pos,
-    qs.length,
+    pageIndex,
+    pages.length,
     jump,
   );
   const since = useRef(Date.now());
   useEffect(() => {
     since.current = Date.now();
-  }, [id]);
-  function submit(draft: string, ok = grade(q, draft, a.output)) {
-    if (exam || a.done || r.finished) return;
-    if (ok !== undefined) answerHaptic(ok);
-    put(
-      { done: ok !== undefined, draft, shown: true, ok },
-      ok === undefined
-        ? {}
-        : {
-            ...record(s, [[id, ok]]),
-            ...enqueue(r, [[id, draft, ok, Date.now() - since.current]]),
-          },
-    );
-  }
-  function choose(i: number) {
-    if (show) return;
-    const val = abc[i];
-    if (q.kind === "多选题") {
-      put({
-        draft: a.draft.includes(val)
-          ? a.draft.replace(val, "")
-          : [...a.draft, val].sort().join(""),
-      });
-    } else if (exam) put({ draft: val });
-    else submit(val);
+  }, [id, pageIndex]);
+  function actions(q: Q) {
+    const id = q.id,
+      pos = positions.get(id)!,
+      a = r.res[id] || { draft: "" };
+    const show = !exam && (a.done || a.shown || back || r.finished);
+    function put(o: Partial<Result>, extra: Parameters<typeof change>[0] = {}) {
+      if (exam && o.draft !== undefined)
+        o.duration = Date.now() - since.current;
+      update({ pos, res: { ...r.res, [id]: { ...a, ...o } } }, extra);
+    }
+    function submit(draft: string, ok = grade(q, draft, a.output)) {
+      if (exam || a.done || r.finished) return;
+      if (ok !== undefined) answerHaptic(ok);
+      put(
+        { done: ok !== undefined, draft, shown: true, ok },
+        ok === undefined
+          ? {}
+          : {
+              ...record(s, [[id, ok]]),
+              ...enqueue(r, [[id, draft, ok, Date.now() - since.current]]),
+            },
+      );
+    }
+    function choose(i: number) {
+      if (show) return;
+      const val = abc[i];
+      if (q.kind === "多选题") {
+        put({
+          draft: a.draft.includes(val)
+            ? a.draft.replace(val, "")
+            : [...a.draft, val].sort().join(""),
+        });
+      } else if (exam) put({ draft: val });
+      else submit(val);
+    }
+    return { pos, a, show, submit, choose, put };
   }
   async function finish() {
     if (r.finished) {
@@ -341,7 +382,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     window.scrollTo(0, 0);
   }
   function next() {
-    if (!last) jump(r.pos + 1);
+    if (!last) jump(pageIndex + 1);
     else if ((!exam && progress === qs.length) || r.finished) finish();
     else P("finish");
   }
@@ -361,9 +402,14 @@ function Player({ c, r }: { c: Full; r: Run }) {
       )
         return;
       if (e.key === "ArrowRight") next();
-      if (e.key === "ArrowLeft") jump(r.pos - 1);
-      if (/^[1-8]$/.test(e.key) && +e.key <= q.options.length)
-        choose(+e.key - 1);
+      if (e.key === "ArrowLeft") jump(pageIndex - 1);
+      if (/^[1-8]$/.test(e.key)) {
+        const item = (e.target as HTMLElement).closest<HTMLElement>(
+          ".readingItem",
+        );
+        const target = item ? visible[Number(item.dataset.index)] : q;
+        if (+e.key <= target.options.length) actions(target).choose(+e.key - 1);
+      }
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -378,9 +424,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
       !r.finished &&
       s.autoFill
     )
-      void fill();
+      void fill(q);
   }, [id, show]);
-  async function fill() {
+  async function fill(q: Q) {
     if (!ai.ready) {
       go("settings");
       return;
@@ -389,7 +435,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     try {
       const answer = await solve(q);
       // Keep the stored question identity for existing offline banks.
-      const { stem, material, directions } = qs[r.pos];
+      const { stem, material, directions } = lookup.get(q.id)!;
       change({
         extra: {
           ...getState().extra,
@@ -427,10 +473,10 @@ function Player({ c, r }: { c: Full; r: Run }) {
           <small>{r.end ? `/ ${sum(r.ids)} 分` : "本轮正确率"}</small>
         </div>
         <Line n={right.length} total={qs.length} />
-        {r.end && <Report c={c} r={r} wrong={wrong} />}
+        {r.end && <Report c={c} r={r} pages={pages} />}
         <p>
-          答对 {right.length} 题　答错 {wrong.length} 题　未判分{" "}
-          {qs.length - scored} 题
+          {hasGroups && "按小题统计，"}答对 {right.length} 题　答错{" "}
+          {wrong.length} 题　未判分 {qs.length - scored} 题
         </p>
         {r.end && qs.length > scored && (
           <p className="muted">
@@ -472,124 +518,66 @@ function Player({ c, r }: { c: Full; r: Run }) {
       </div>
     );
   }
-  if (single && loaded?.id !== current) return <Wait error={problem} />;
-  const grid = (
-    <div className="answerGrid">
-      {qs.length > 300 && (
-        <label style={{ gridColumn: "1/-1" }}>
-          跳至题号
-          <input
-            type="number"
-            min={1}
-            max={qs.length}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") jump(+e.currentTarget.value - 1);
-            }}
-          />
-        </label>
-      )}
-      {qs.slice(Math.max(0, r.pos - 150), r.pos + 151).map((v, j) => {
-        const i = j + Math.max(0, r.pos - 150);
-        const x = r.res[v.id];
-        return (
-          <Fragment key={v.id}>
-            {v.groupId &&
-              v.groupId !== "-" &&
-              v.groupId !== qs[i - 1]?.groupId && (
-                <small style={{ gridColumn: "1/-1" }}>
-                  材料题组 · 第 {i + 1} 题起
-                </small>
-              )}
-            <button
-              title={`第 ${i + 1} 题${x?.ok === true ? "，答对" : x?.ok === false ? "，答错" : ""}`}
-              onClick={() => jump(i)}
-              aria-current={i === r.pos ? "step" : undefined}
-              className={
-                (x?.ok === true
-                  ? "good"
-                  : x?.ok === false
-                    ? "bad"
-                    : x?.draft
-                      ? "chosen"
-                      : "") + (x?.flag ? " flagged" : "")
-              }
-            >
-              {i + 1}
-            </button>
-          </Fragment>
-        );
-      })}
-    </div>
-  );
-  return (
-    <div className={"quiz " + (chat ? "withChat" : "")}>
-      <div className="quizMain">
-        <div className="quizBar">
-          <button className="row min-w-0" onClick={() => go("home")}>
-            <ArrowLeft size={18} />
-            <strong className="truncate">{c.name}</strong>
-          </button>
-          <div className="row">
-            {exam && <Timer end={r.end!} finish={finish} />}
-            <button className="icon" title="答题卡" onClick={() => P("grid")}>
-              <Grid2x2 />
-            </button>
-            {exam ? (
-              <Button size="sm" onClick={() => P("finish")}>
-                交卷
-              </Button>
-            ) : (
-              local && (
-                <Button variant="outline" size="sm" onClick={() => go("login")}>
-                  登录同步
-                </Button>
-              )
-            )}
-            {!offline && !exam && (!local || ai.ready) && (
-              <Button
-                className={
-                  q.material || q.directions ? "quizAsk inBar" : "quizAsk"
-                }
-                variant="outline"
-                size="sm"
-                aria-expanded={chat}
-                onClick={() => C(!chat)}
-              >
-                <MessageCircle />问 AI
-              </Button>
-            )}
-          </div>
+  if (single && page.some((item) => !loaded?.has(item.id)))
+    return <Wait error={problem} />;
+  function guide(q: Q) {
+    if (!q.directions) return null;
+    return (
+      <details
+        key={`guide-${q.id}`}
+        className="examDirections"
+        open={q.kind === "论述题"}
+      >
+        <summary>作答说明</summary>
+        <div>
+          {q.directions.replace(
+            /^(?:directions?|instructions?|答题要求|作答说明|答题说明)\s*[:：]\s*/i,
+            "",
+          )}
         </div>
-        {offline && !conflict && !storageProblem && (
-          <p className="syncAlert" role="status">
-            离线练习 · 进度保存在本机
-          </p>
-        )}
-        {(conflict || (!offline && saveProblem) || storageProblem) && (
-          <button className="syncAlert" onClick={() => go("settings")}>
-            {storageProblem
-              ? "本机无法保存，请勿关闭页面"
-              : conflict
-                ? "同步冲突，当前作答已留在本机"
-                : "进度暂存本机，等待同步"}
-            <span>
-              查看 <ChevronRight size={14} />
-            </span>
-          </button>
-        )}
-        <div className="quizMeta">
-          {q.origin === "AI 生成" && <b>AI 生成 · </b>}
-          <small>
-            {q.kind} · {q.chapter} · {q.level}
-          </small>
-          <small>
-            {r.pos + 1} / {qs.length}
-          </small>
-        </div>
-        <Line n={r.pos + 1} total={qs.length} />
+      </details>
+    );
+  }
+  function submitButton(q: Q) {
+    const { a, show, submit } = actions(q);
+    if (show || exam || (q.kind !== "多选题" && q.options.length)) return null;
+    const auto = q.kind === "编程题" && modeFor(q) && target(q);
+    return (
+      <Button
+        disabled={q.kind === "多选题" && !a.draft}
+        onClick={() => {
+          if (
+            auto &&
+            a.output === undefined &&
+            !confirm("当前代码还没有运行结果，查看参考答案后将改为自评。继续？")
+          )
+            return;
+          submit(a.draft);
+        }}
+      >
+        {auto && a.output !== undefined
+          ? "提交结果"
+          : !q.options.length && q.kind !== "填空题"
+            ? "查看答案"
+            : "提交答案"}
+      </Button>
+    );
+  }
+  function renderItem(q: Q, index: number) {
+    const { pos, a, show, submit, choose, put } = actions(q);
+    const id = q.id,
+      fav = s.favs.includes(id);
+    const mode = q.kind === "编程题" ? modeFor(q) : undefined,
+      auto = mode && target(q);
+    const content = (
+      <>
         <div className="stem" aria-label="题干">
           {(q.material || q.directions) && (
-            <div className="stemLabel">题目</div>
+            <div className="stemLabel">
+              {grouped
+                ? `第 ${index + 1} 小题 · ${q.kind} · ${q.level}`
+                : "题目"}
+            </div>
           )}
           {q.chapter.startsWith("英语") ||
           q.kind === "编程题" ||
@@ -599,22 +587,8 @@ function Player({ c, r }: { c: Full; r: Run }) {
             <Rich text={q.stem} />
           )}
         </div>
-        {q.directions && (
-          <details
-            key={`guide-${q.id}`}
-            className="examDirections"
-            open={q.kind === "论述题"}
-          >
-            <summary>作答说明</summary>
-            <div>
-              {q.directions.replace(
-                /^(?:directions?|instructions?|答题要求|作答说明|答题说明)\s*[:：]\s*/i,
-                "",
-              )}
-            </div>
-          </details>
-        )}
-        <ExamMaterial q={q} />
+        {(!grouped || !sharedGuide) && guide(q)}
+        {!grouped && <ExamMaterial q={q} />}
         {q.options.length ? (
           <div className="options">
             {q.options.map((o, i) => {
@@ -657,7 +631,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
               className={
                 q.kind === "编程题"
                   ? "code"
-                  : q.kind === "填空题" && !show
+                  : q.kind === "填空题" && !show && !grouped
                     ? "fillAnswer"
                     : ""
               }
@@ -676,6 +650,16 @@ function Player({ c, r }: { c: Full; r: Run }) {
           )
         )}
         <div className="questionTools" style={{ flexWrap: "wrap" }}>
+          {grouped && !offline && !exam && (!local || ai.ready) && (
+            <button
+              onClick={() => {
+                update({ pos });
+                C(true);
+              }}
+            >
+              <MessageCircle />问 AI
+            </button>
+          )}
           <Correction key={id} course={c.id} question={id} />
           <button
             title="标记待检查"
@@ -700,7 +684,12 @@ function Player({ c, r }: { c: Full; r: Run }) {
                 <Star fill={fav ? "currentColor" : "none"} />
                 {fav ? "已收藏" : "收藏"}
               </button>
-              <button onClick={() => P("notes")}>
+              <button
+                onClick={() => {
+                  update({ pos });
+                  P("notes");
+                }}
+              >
                 <NotebookPen />
                 {s.notes[id] ? "查看笔记" : "笔记"}
               </button>
@@ -774,7 +763,11 @@ function Player({ c, r }: { c: Full; r: Run }) {
             {!offline &&
               (!local || ai.ready) &&
               (!q.answer || !q.explanation) && (
-                <Button variant="outline" disabled={busy} onClick={fill}>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => fill(q)}
+                >
                   {busy && <LoadingLine />}
                   {busy
                     ? "正在生成…"
@@ -785,40 +778,164 @@ function Player({ c, r }: { c: Full; r: Run }) {
               )}
           </div>
         )}
+      </>
+    );
+    return grouped ? (
+      <section
+        className="readingItem"
+        data-index={index}
+        key={id}
+        aria-label={`第 ${index + 1} 小题`}
+      >
+        {content}
+        {submitButton(q)}
+      </section>
+    ) : (
+      <Fragment key={id}>{content}</Fragment>
+    );
+  }
+  const grid = (
+    <div className="answerGrid">
+      {pages.length > 300 && (
+        <label style={{ gridColumn: "1/-1" }}>
+          跳至题号
+          <input
+            type="number"
+            min={1}
+            max={pages.length}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") jump(+e.currentTarget.value - 1);
+            }}
+          />
+        </label>
+      )}
+      {pages
+        .slice(Math.max(0, pageIndex - 150), pageIndex + 151)
+        .map((v, j) => {
+          const i = j + Math.max(0, pageIndex - 150);
+          const results = v.map((item) => r.res[item.id]);
+          const wrong = results.some((x) => x?.ok === false),
+            right = results.every((x) => x?.ok === true);
+          const answered = results.filter((x) =>
+            exam ? x?.draft : x?.done,
+          ).length;
+          return (
+            <button
+              key={v[0].id}
+              title={`第 ${i + 1} 题${right ? "，答对" : wrong ? "，答错" : ""}`}
+              onClick={() => jump(i)}
+              aria-current={i === pageIndex ? "step" : undefined}
+              className={
+                (right
+                  ? "good"
+                  : wrong
+                    ? "bad"
+                    : answered || results.some((x) => x?.draft)
+                      ? "chosen"
+                      : "") + (results.some((x) => x?.flag) ? " flagged" : "")
+              }
+            >
+              {i + 1}
+              {v.length > 1 && (
+                <span>
+                  {answered}/{v.length}
+                </span>
+              )}
+            </button>
+          );
+        })}
+    </div>
+  );
+  return (
+    <div className={"quiz " + (chat ? "withChat" : "")}>
+      <div className="quizMain">
+        <div className="quizBar">
+          <button className="row min-w-0" onClick={() => go("home")}>
+            <ArrowLeft size={18} />
+            <strong className="truncate">{c.name}</strong>
+          </button>
+          <div className="row">
+            {exam && <Timer end={r.end!} finish={finish} />}
+            <button className="icon" title="答题卡" onClick={() => P("grid")}>
+              <Grid2x2 />
+            </button>
+            {exam ? (
+              <Button size="sm" onClick={() => P("finish")}>
+                交卷
+              </Button>
+            ) : (
+              local && (
+                <Button variant="outline" size="sm" onClick={() => go("login")}>
+                  登录同步
+                </Button>
+              )
+            )}
+            {!grouped && !offline && !exam && (!local || ai.ready) && (
+              <Button
+                className={
+                  q.material || q.directions ? "quizAsk inBar" : "quizAsk"
+                }
+                variant="outline"
+                size="sm"
+                aria-expanded={chat}
+                onClick={() => C(!chat)}
+              >
+                <MessageCircle />问 AI
+              </Button>
+            )}
+          </div>
+        </div>
+        {offline && !conflict && !storageProblem && (
+          <p className="syncAlert" role="status">
+            离线练习 · 进度保存在本机
+          </p>
+        )}
+        {(conflict || (!offline && saveProblem) || storageProblem) && (
+          <button className="syncAlert" onClick={() => go("settings")}>
+            {storageProblem
+              ? "本机无法保存，请勿关闭页面"
+              : conflict
+                ? "同步冲突，当前作答已留在本机"
+                : "进度暂存本机，等待同步"}
+            <span>
+              查看 <ChevronRight size={14} />
+            </span>
+          </button>
+        )}
+        <div className="quizMeta">
+          {visible.some((item) => item.origin === "AI 生成") && (
+            <b>AI 生成 · </b>
+          )}
+          <small>
+            {grouped
+              ? `${visible[0].chapter} · ${page.length} 小题`
+              : `${q.kind} · ${q.chapter} · ${q.level}`}
+          </small>
+          <small>
+            {pageIndex + 1} / {pages.length}
+          </small>
+        </div>
+        <Line n={pageIndex + 1} total={pages.length} />
+        {grouped && (
+          <>
+            {sharedGuide && guide(visible[0])}
+            <ExamMaterial q={visible[0]} continuous />
+          </>
+        )}
+        {visible.map(renderItem)}
         {!offline && !guest && s.danmaku && !exam && !r.finished && (
           <StudyChat user={user} opacity={s.danmakuOpacity} />
         )}
         <div className="quizActions">
           <Button
             variant="outline"
-            disabled={!r.pos}
-            onClick={() => jump(r.pos - 1)}
+            disabled={!pageIndex}
+            onClick={() => jump(pageIndex - 1)}
           >
             <ChevronLeft />
             上一题
           </Button>
-          {!show && !exam && (q.kind === "多选题" || !q.options.length) ? (
-            <Button
-              disabled={q.kind === "多选题" && !a.draft}
-              onClick={() => {
-                if (
-                  auto &&
-                  a.output === undefined &&
-                  !confirm(
-                    "当前代码还没有运行结果，查看参考答案后将改为自评。继续？",
-                  )
-                )
-                  return;
-                submit(a.draft);
-              }}
-            >
-              {auto && a.output !== undefined
-                ? "提交结果"
-                : !q.options.length && q.kind !== "填空题"
-                  ? "查看答案"
-                  : "提交答案"}
-            </Button>
-          ) : (
+          {(!grouped && submitButton(q)) || (
             <Button onClick={next}>
               {last
                 ? exam
@@ -836,7 +953,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
         <aside className="answerSide">
           <h2>答题卡</h2>
           <small>
-            已答 {progress} / {qs.length}
+            {hasGroups ? "已答小题" : "已答"} {progress} / {qs.length}
           </small>
           {grid}
         </aside>
@@ -849,7 +966,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
           />
           <Chat
             key={id}
-            pos={r.pos + 1}
+            pos={pageIndex + 1}
             submitted={!!show}
             draft={a.draft}
             q={q}
@@ -872,8 +989,8 @@ function Player({ c, r }: { c: Full; r: Run }) {
       {panel === "finish" && (
         <Popup title={exam ? "确认交卷？" : "结束本轮？"} close={() => P("")}>
           <p>
-            共 {qs.length} 题，已答 {progress} 题。
-            {exam ? "交卷后不能再改答案。" : ""}
+            共 {pages.length} 题，{hasGroups && "按小题统计，"}已答 {progress} /{" "}
+            {qs.length}。{exam ? "交卷后不能再改答案。" : ""}
             {exam &&
               qs.some(
                 (v) =>

@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter
+from secrets import token_hex
 
 TOPICS = {
     "写作": r"writing|composition|书面表达|英语写作|写作",
@@ -20,10 +21,18 @@ PASSAGE = re.compile(
     r"^(?:passage|text|dialogue|conversation|短文|对话)\s*([A-Z]|\d+|one|two|three|four|five|[一二三四五])[:：.]?$",
     re.I,
 )
+READING_GUIDE = re.compile(
+    r"^(?:[（(]?[一二三四五六七八九十]+[、.．）)]\s*)?请?阅读(?:下面|以下|下列|下文|下篇|这篇|短文|文章)(?:的)?(?:短文|文章|文字|材料|选文|文段|语段|文言文)?(?:[，,。；：:\s].{0,80}|$)"
+)
+LETTER = re.compile(r"^(?:[A-H]|[(（][A-H][)）])$")
+READ_PASSAGE = re.compile(
+    r"^(?:(?:directions?|instructions?)\s*[:：]\s*)?(?:read the (?:following )?(?:passage|text|article)s?\b|questions?\s+\d+\s*(?:to|[-–—])\s*\d+\s+are based on the following (?:passage|text)\b)",
+    re.I,
+)
 NUMBER = re.compile(
     r"^(?:Q(?:uestion)?\s*)?[(（]?(\d{1,4})[.)）、．:：]\s*(?!\d)", re.I
 )
-OPTION = re.compile(r"(?<!\S)(?:[(（]([A-H])[)）]|([A-H])[.．、)）:：])\s*")
+OPTION = re.compile(r"(?<!\S)(?:[(（\[]([A-H])[)）\]]|([A-H])[.．、)）:：])\s*")
 GAP = re.compile(
     r"(?<!_)_+\s*[(（]?(\d{1,4})[.)）．]?\s*_*|[(（](\d{1,4})[)）]\s*_*|\b(\d{1,4})[.．]?\s*_{2,}"
 )
@@ -51,8 +60,26 @@ def heading(line):
 
 
 def is_english(lines):
-    for line in lines[:12]:
-        if heading(line) or PASSAGE.match(line):
+    for i, line in enumerate(lines[:12]):
+        # A Chinese reading heading can introduce either language.
+        topic = heading(line)
+        if (topic == "阅读理解" and "阅读理解" in line) or READING_GUIDE.fullmatch(
+            line
+        ):
+            for following in lines[i + 1 :]:
+                if (
+                    DIRECTIONS.match(following)
+                    or LETTER.match(following)
+                    or READING_GUIDE.fullmatch(following)
+                ):
+                    continue
+                return bool(
+                    PASSAGE.match(following)
+                    or re.search("[A-Za-z]{2,}", following)
+                    and not re.search(r"[\u4e00-\u9fff]{2,}", following)
+                )
+            return False
+        if topic or PASSAGE.match(line) or READ_PASSAGE.match(line):
             return True
         if NUMBER.match(line):
             break
@@ -91,12 +118,36 @@ def sections(lines):
     for line in lines:
         name = heading(line)
         prefix = PREFIX.match(line)
-        passage = PASSAGE.fullmatch(line)
+        instruction = READ_PASSAGE.match(line) or READING_GUIDE.fullmatch(line)
+        if instruction and (not topic or topic == "阅读理解"):
+            if body and not DIRECTIONS.match(body[-1]):
+                yield topic, label, body
+                label = ""
+                body = []
+            topic = parent = "阅读理解"
+            directions = [line if DIRECTIONS.match(line) else "Directions: " + line]
+            body.extend(directions)
+            continue
+        passage = PASSAGE.fullmatch(line) or (
+            topic == "阅读理解" and LETTER.match(line)
+        )
         if passage and not topic:
             name = "阅读理解"
         if name or (topic and (passage or (prefix and not line[prefix.end() :]))):
             if body and topic:
-                yield topic, label, body
+                if (
+                    passage
+                    and topic == "阅读理解"
+                    and not PASSAGE.match(label)
+                    and not LETTER.match(label)
+                    and not any(NUMBER.match(s) or OPTION.match(s) for s in body)
+                ):
+                    # Section-wide instructions preceding the first lettered passage.
+                    directions = ["\n".join(body)]
+                    if not DIRECTIONS.match(directions[0]):
+                        directions[0] = "Directions: " + directions[0]
+                else:
+                    yield topic, label, body
             if name:
                 if not prefix or (prefix[1] or "").lower() != "section":
                     parent = name
@@ -279,7 +330,12 @@ def questions(topic, label, lines):
             material = [SCRIPT.sub("", lines[script]), *lines[script + 1 : end]]
             lines = lines[:script] + lines[end:]
     first = next((i for i, s in enumerate(lines) if NUMBER.match(s)), None)
-    if first and not material and not any(OPTION.search(s) for s in lines[:first]):
+    if (
+        first
+        and not material
+        # An author's initial such as "A. Green" is not a set of options.
+        and sum(len(OPTION.findall(s)) for s in lines[:first]) < 2
+    ):
         material, lines = lines[:first], lines[first:]
     if topic == "听力":
         material = [s for s in material if s]
@@ -357,6 +413,7 @@ def parse_english(text, question, on_invalid):
     items = []
     number = size = 0
     for topic, label, body in sections(lines[:footer]):
+        start = len(items)
         for n, fields in questions(topic, label, body):
             if topic != "写作":
                 number = int(n) if n else number + 1
@@ -369,6 +426,11 @@ def parse_english(text, question, on_invalid):
             )
             if size > 3_000_000 or len(items) > 20000:
                 raise ValueError("英语题目过多，请拆分上传")
+        if topic == "阅读理解" and "七选五" not in label and len(items) - start > 1:
+            group_id = token_hex(8)
+            for order, (_, fields) in enumerate(items[start:], 1):
+                if fields["material"]:
+                    fields.update(groupId=group_id, groupOrder=order)
     counts = Counter(n for n, _ in items)
     rows = []
     for i, (n, fields) in enumerate(items, 1):

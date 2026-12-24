@@ -61,3 +61,29 @@
   font-weight: 600;
   padding: 0.3rem 0;
 }
+.readingPreview td {
+  white-space: normal;
+  padding: 1rem 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+.readingPreview .examMaterial {
+  margin: 0.5rem 0;
+}
+.readingItem {
+  padding-bottom: 1.25rem;
+  scroll-margin-top: 1rem;
+}
+.readingItem + .readingItem {
+  border-top: 1px solid var(--line);
+}
+.readingItem .stem {
+  font-size: 1.1rem;
+}
+.readingItem textarea {
+  margin-bottom: 0.5rem;
+}
+.answerGrid button span {
+  display: block;
+  font-size: 0.7rem;
+  line-height: 1.1;
+}

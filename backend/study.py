@@ -2,7 +2,7 @@ import sqlite3
 from typing import Literal
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, Field
-from .questions import uid
+from .questions import group_readings, uid
 from .syllabus_2026 import rows
 
 
@@ -112,7 +112,7 @@ def group_questions(c, cid, items):
 
     buckets = defaultdict(list)
     c.execute("DELETE FROM passages WHERE course=?", (cid,))
-    for q in items:
+    for q in group_readings(items):
         material = q.get("material", "")
         key = q.get("groupId")
         if not material.strip() or key == "-":

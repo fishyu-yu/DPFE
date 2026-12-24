@@ -197,7 +197,9 @@ B. 后进先出
 
 ### 题干、材料与作答说明
 
-每种题型均可在校对窗口中单独编辑题干、作答说明和材料。练习时先显示题干，说明可折叠，长材料可单独滚动或展开全文。听力原文默认收起。
+中英文阅读按篇识别。同一篇文章和它的全部小题在预览、练习和模考中组成一道大题。原文显示一次，下方按顺序作答。翻页、随机练习、筛选错题和答题卡都按篇操作。判分、收藏、笔记和学习统计仍按小题记录。
+
+普通单题先显示题干，说明可折叠，长材料可单独滚动或展开全文。听力原文默认收起。
 
 在文本或 Word 中，先写题型标题，再用「作答说明：」「材料：」标记各区。材料可跨行，从题号或「问题：」开始进入小题。下一个材料标记会替换前一篇材料，切换章节或题型时会清空共享内容。Excel 支持「题目」「材料」「作答说明」列，JSON 对应 `stem`、`material`、`directions`。
 
@@ -211,7 +213,7 @@ B. 后进先出
 
 ### 英语试卷
 
-保留中英文大题标题、题号和选项标记。阅读材料前可用 `Passage 1`、`Passage 2` 分篇。练习时可折叠原文，乱序抽题也能查看对应材料。语法填空和完形填空建议在短文中保留 `__1__`、`___2. ___` 或 `(3)` 等空号，选项按空号另起一行。翻译选择按选项作答，自由翻译和写作可对照参考答案自评。
+保留中英文大题标题、题号和选项标记。阅读材料前可用 `Passage 1`、`Passage 2` 或阅读理解标题下独占一行的 `A`、`B` 分篇。练习时可折叠原文，乱序抽题也能查看对应材料。语法填空和完形填空建议在短文中保留 `__1__`、`___2. ___` 或 `(3)` 等空号，选项按空号另起一行。翻译选择按选项作答，自由翻译和写作可对照参考答案自评。
 
 ```text
 Reading Comprehension
@@ -219,22 +221,24 @@ Passage 1
 Ana takes the train to work.
 1. How does Ana travel?
 A. By train. B. By bus.
+2. Where does Ana go?
+A. To school. B. To work.
 
 Cloze
-She __2__ at eight.
-2. A. leave B. leaves
+She __3__ at eight.
+3. A. leave B. leaves
 
 Listening
 Transcript: The museum closes at six.
-3. When does the museum close?
+4. When does the museum close?
 A. At five. B. At six.
 
 Answer Key
-1.A 2.B 3.B
+1.A 2.B 3.B 4.B
 ```
 
 - 听力题可在题目前附上 `Transcript:` 或「听力原文」，使用设备的英语朗读功能。语音可用性和联网要求取决于设备。练习时也能选择本机录音播放，音频不会上传或随题库分享。切换到非听力题后需重新选择录音。
-- 无答案的题目会保留为待补充。重复题号不会自动匹配卷末答案。自动编号丢失、跨栏、图片或不规则排版可能导致漏题或错配，请在预览中核对题目、材料和选项，必要时使用 AI 识别。校对材料仅影响当前小题。
+- 无答案的题目会保留为待补充。重复题号不会自动匹配卷末答案。自动编号丢失、跨栏、图片或不规则排版可能导致漏题或错配，请在预览中核对题目、材料和选项，必要时使用 AI 识别。修改共享原文会同步到整组。若只想修改一道小题的材料，先把该题的组号改为 `-`。
 
 ### 文件格式与限制
 
@@ -378,7 +382,7 @@ python -m uvicorn backend.main:app --port 8010
 
 ### 材料题组（自编示例）
 
-文本用独立一行的 `【题组】组号` 开始，下一组重复该标记。JSON 题目可填相同的 `groupId`、相同的 `material`（支持 Markdown 和 HTTPS 图片引用）、正整数 `groupOrder`、`subject`（英语或政治）、`groupSource`。例如 `[{"groupId":"park","groupOrder":1,"subject":"英语","material":"The park opens at nine.","stem":"When?","kind":"单选题","options":["Nine","Ten"],"answer":"A"}]`。原有英语及 AI 导入仍在预览中校对，保存时同章同说明的相同长材料自动归组，短材料请人工填写组号，填 - 跳过归组。知识点用 `tags` 对象，键为 /api/topics 返回的 ID，值为 import、manual 或 pending（AI 待确认）。
+文本用独立一行的 `【题组】组号` 开始，下一组重复该标记。JSON 题目可填相同的 `groupId`、相同的 `material`（支持 Markdown 和 HTTPS 图片引用）、正整数 `groupOrder`、`subject`（英语或政治）、`groupSource`。例如 `[{"groupId":"park","groupOrder":1,"subject":"英语","material":"The park opens at nine.","stem":"When?","kind":"单选题","options":["Nine","Ten"],"answer":"A"}]`。同章同说明且共用同一篇原文的连续阅读题自动归组，短文也适用。填 `-` 可保持独立。知识点用 `tags` 对象，键为 /api/topics 返回的 ID，值为 import、manual 或 pending（AI 待确认）。
 
 ```text
 【题组】park

@@ -1,3 +1,4 @@
+import { readingKey } from "./reading";
 import { native } from "./platform/storage";
 import {
   bindAccount,
@@ -932,7 +933,11 @@ export function build(
     groups = new Map<string, Item[]>(),
     byId = new Map(c.index.map((i) => [i.id, i]));
   for (const q of c.index) {
-    if (!q.groupId || q.groupId === "-" || (!minutes && !selected.has(q.id)))
+    if (
+      !q.groupId ||
+      q.groupId === "-" ||
+      (!minutes && !readingKey(q) && !selected.has(q.id))
+    )
       continue;
     if (!groups.has(q.groupId)) groups.set(q.groupId, []);
     groups.get(q.groupId)!.push(q);
@@ -973,7 +978,7 @@ export function start(c: Course, run?: Run) {
     r = build(c);
     r.pos = Math.max(
       0,
-      c.index.findIndex((q) => !s.marks[q.id]),
+      r.ids.findIndex((id) => !s.marks[id]),
     );
   }
   if (!r.ids.length) {

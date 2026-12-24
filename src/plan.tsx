@@ -11,6 +11,7 @@ import {
   start,
   build,
   type Full,
+  type Item,
   type Run,
 } from "./store";
 import "./plan.css";
@@ -127,11 +128,17 @@ export function Plan() {
   );
 }
 
-export function Report({ c, r, wrong }: { c: Full; r: Run; wrong: string[] }) {
+export function Report({ c, r, pages }: { c: Full; r: Run; pages: Item[][] }) {
   const { list } = useTopics();
   const names = new Map(list.map((n) => [n.id, n.name]));
   const totals = new Map<string, { n: number; right: number }>();
-  const order = new Map(r.ids.map((key, i) => [key, i + 1]));
+  const review = pages
+    .map((page, index) => ({
+      page,
+      index,
+      wrong: page.filter((item) => r.res[item.id]?.ok === false),
+    }))
+    .filter((entry) => entry.wrong.length);
   const items = new Map(c.index.map((x) => [x.id, x]));
   for (const id of r.ids) {
     const ok = r.res[id]?.ok;
@@ -171,16 +178,26 @@ export function Report({ c, r, wrong }: { c: Full; r: Run; wrong: string[] }) {
           {small.map(([k, x]) => " · " + names.get(k) + "（" + x.n + " 次）")}
         </p>
       )}
-      {wrong.length > 0 && (
+      {review.length > 0 && (
         <>
           <h2>错题复盘</h2>
           <div className="reviewLinks">
-            {wrong.map((id) => (
+            {review.map(({ page, index, wrong }) => (
               <button
-                key={id}
-                onClick={() => start(c, build(c, "错题复习", [id]))}
+                key={page[0].id}
+                onClick={() =>
+                  start(
+                    c,
+                    build(
+                      c,
+                      "错题复习",
+                      page.map((item) => item.id),
+                    ),
+                  )
+                }
               >
-                第 {order.get(id)} 题 · {items.get(id)?.chapter}
+                第 {index + 1} 题 · {page[0].chapter}
+                {page.length > 1 && ` · 错 ${wrong.length} 小题`}
               </button>
             ))}
           </div>

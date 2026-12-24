@@ -120,3 +120,45 @@ Translation
         self.assertEqual(len(chunks), 2)
         self.assertIn("Why?", chunks[0])
         self.assertIn("Passage A", chunks[0])
+
+    def test_lettered_readings_are_distinct_even_for_short_text(self):
+        rows = parse("""一、阅读理解
+阅读下列短文，选出最佳答案。
+（A）
+Jo ran.
+1. Who ran?
+[A] Jo [B] Lee
+2. What did Jo do?
+A. Run B. Swim
+B
+Jo swam.
+3. Who swam?
+A. Jo B. Lee
+4. Did Jo run?
+A. Yes B. No
+Answer Key
+1.A 2.A 3.A 4.B""")
+        self.assertEqual(
+            [q["material"] for q in rows], ["Jo ran."] * 2 + ["Jo swam."] * 2
+        )
+        self.assertEqual([q["answer"] for q in rows], ["A", "A", "A", "B"])
+        self.assertEqual([q["groupOrder"] for q in rows], [1, 2, 1, 2])
+        first, second = rows[0]["groupId"], rows[2]["groupId"]
+        self.assertTrue(first and second and first != second)
+        self.assertEqual([q["groupId"] for q in rows], [first] * 2 + [second] * 2)
+        self.assertTrue(all("最佳答案" in q["directions"] for q in rows))
+
+    def test_reading_instructions_without_section_heading(self):
+        rows = parse("""Questions 21 to 22 are based on the following passage.
+A. Green visited Beijing.
+21. Who visited Beijing?
+22. What city did Green visit?
+Questions 23 to 24 are based on the following passage.
+It was cold.
+23. How was the weather?
+24. Was it hot?""")
+        self.assertEqual(
+            [q["material"] for q in rows],
+            ["A. Green visited Beijing."] * 2 + ["It was cold."] * 2,
+        )
+        self.assertEqual([q["groupOrder"] for q in rows], [1, 2, 1, 2])
