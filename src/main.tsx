@@ -2,11 +2,12 @@ import { UpdateButton, useClientUpdate } from "./ClientUpdate";
 import { usePullToRefresh } from "./platform/gestures";
 import { gateEnabled, watchIdle } from "./platform/biometrics";
 import { version as appVersion } from "../package.json";
-import { native } from "./platform/storage";
+import { ios, native } from "./platform/storage";
 import { installExternalLinks } from "./platform/externalLinks";
 import { onBackButton, exitApp } from "./platform/backButton";
 import { AgreementLinks, PrivacyPolicy } from "./AccountPrivacy";
-import { statusBar, hideSplash } from "./platform/statusBar";
+import { statusBar } from "./platform/statusBar";
+import { LaunchCover } from "./platform/LaunchCover";
 import {
   initClient,
   capabilities,
@@ -57,6 +58,7 @@ import {
   SidebarGroupLabel,
   SidebarContent,
 } from "./components/ui/sidebar";
+const IOSDock = lazy(() => import("./platform/IOSDock"));
 const Unlock = lazy(() => import("./unlock"));
 const NativeRuntime = lazy(() =>
   import("./deviceSettings").then((m) => ({ default: m.NativeRuntime })),
@@ -145,6 +147,27 @@ const titles: Record<string, string> = {
   catalog: "管理题库",
   import: "导入题库",
 };
+function animateDockIcon(button: HTMLButtonElement) {
+  const icon = button.querySelector("svg");
+  if (!icon || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const transform = getComputedStyle(icon).transform;
+  icon.getAnimations().forEach((animation) => animation.cancel());
+  icon.animate(
+    [
+      {
+        transform,
+        easing: getComputedStyle(icon).getPropertyValue("--ease-out"),
+      },
+      {
+        transform: "translateY(-2px) scale(1.13)",
+        offset: 0.38,
+        easing: "ease-in-out",
+      },
+      { transform: "translateY(0) scale(1)" },
+    ],
+    { duration: 250 },
+  );
+}
 function Notice() {
   const [text, T] = useState("");
   const [visible, setVisible] = useState(false);
@@ -224,9 +247,6 @@ function App() {
   });
   useEffect(() => onBackButton((canGoBack) => handleBack(canGoBack)), []);
   useEffect(() => statusBar(dark), [dark]);
-  useEffect(() => {
-    hideSplash();
-  }, []);
   useEffect(() => {
     document.title =
       title + " · " + (h?.site.name || "DPFE") + " · Whale Network Inc.";
@@ -392,6 +412,9 @@ function App() {
     : ["import", "setup", "manage"].includes(page)
       ? "courses"
       : page;
+  const mobileActive = ["favorites", "notes", "stats"].includes(page)
+    ? "review"
+    : active;
   function navigate(p: string) {
     S(false);
     Q("");
@@ -408,15 +431,14 @@ function App() {
     <button
       key={p}
       className={
-        "navlink " +
-        (p === active ||
-        (bar &&
-          p === "review" &&
-          ["favorites", "notes", "stats"].includes(page))
-          ? "active"
-          : "")
+        "navlink " + (p === (bar ? mobileActive : active) ? "active" : "")
       }
-      onClick={() => navigate(p)}
+      onClick={(event) => {
+        if (native && bar && event.detail) {
+          animateDockIcon(event.currentTarget);
+        }
+        navigate(p);
+      }}
     >
       <Icon />
       {h.local && p === "courses" && !bar ? "公开题库" : t}
@@ -622,7 +644,24 @@ function App() {
         )}
       </div>
       {!quiz && page !== "exam" && (
-        <nav className="bottomNav">{mobile.map((n) => link(n, true))}</nav>
+        <nav
+          className={ios ? "bottomNav iosDock" : "bottomNav"}
+          aria-label="底部导航"
+        >
+          {ios ? (
+            <Suspense fallback={null}>
+              <IOSDock
+                tabs={mobile}
+                active={mobileActive}
+                page={page}
+                dark={dark}
+                navigate={navigate}
+              />
+            </Suspense>
+          ) : (
+            mobile.map((n) => link(n, true))
+          )}
+        </nav>
       )}
       {search && (
         <Popup title="搜索题库和功能" close={() => S(false)}>
@@ -668,11 +707,12 @@ if (!native && import.meta.env.PROD && "serviceWorker" in navigator) {
     .register("/offline-worker.js")
     .catch(() => notify("当前浏览器无法离线加载页面"));
 }
-if (native) document.documentElement.setAttribute("data-native", "");
+if (native) document.documentElement.dataset.native = ios ? "ios" : "android";
 installKeyboard();
 installExternalLinks(notify);
 createRoot(document.getElementById("root")!).render(
   <>
+    {native && <LaunchCover />}
     <Notice />
     <LoadingRegion>
       <App />

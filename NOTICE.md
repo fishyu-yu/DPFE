@@ -8,6 +8,7 @@
 - CodeMirror 6（MIT）与 `@live-codes/java-wasm` 0.1.0（Apache-2.0，含 TeaVM 和 OpenJDK javac，GPLv2 + Classpath Exception）。构建时限制 Worker 输出并禁用文件网络回退。发行包 `java-lab/` 下附 `codemirror.txt`、`LICENSE` 和 `THIRD-PARTY-NOTICES.md`（含源码索引）。
 - Capacitor 核心、Android / iOS 平台、官方插件和 @aparajita/capacitor-secure-storage 的 MIT 许可见 [mobile.txt](public/licenses/mobile.txt)。
 - IndexedDB 存储使用 [idb](public/licenses/idb.txt)（ISC）。
+- iOS App 底栏使用 [@zakisheriff/liquid-glass](https://github.com/zakisheriff/Liquid-Glass)，[MIT 许可及第三方声明](public/licenses/liquid-glass.txt)。
 - React、Tailwind、Lucide、KaTeX、Motion 等直接依赖的版权文件见 [dependencies.txt](public/licenses/dependencies.txt) 及对应发行包。完整依赖版本见 package-lock.json 和 requirements.lock。
 
 示例题、插画和示例练习历史仅用于体验，不含参考站点的账号或题库数据。

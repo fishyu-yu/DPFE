@@ -772,10 +772,48 @@ textarea,
 .pageHead select {
   width: auto;
 }
-input[type="checkbox"] {
+input[type="checkbox"]:not(.iosSwitch) {
   accent-color: var(--teal);
   width: 17px;
   height: 17px;
+}
+.switchTarget {
+  min-height: 44px;
+  flex: none;
+}
+input.iosSwitch {
+  flex: none;
+  appearance: auto;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+input.legacySwitch {
+  appearance: none;
+  width: 51px;
+  height: 31px;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sub) 40%, transparent);
+  transition: background-color var(--motion-fast) linear;
+}
+.legacySwitch::before {
+  content: "";
+  display: block;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px #0003;
+  transition: transform var(--motion-fade) var(--ease-out);
+}
+.legacySwitch:checked {
+  background: var(--teal);
+}
+.legacySwitch:checked::before {
+  transform: translateX(20px);
+}
+.legacySwitch:disabled {
+  opacity: 0.5;
 }
 textarea {
   resize: vertical;
@@ -844,6 +882,40 @@ textarea {
 }
 .spaced h2 {
   margin-bottom: 12px;
+}
+:root[data-native] .launchCover {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  color: #ededeb;
+  /* The iOS storyboard aspect-fills a square image with a 203/2732 mark. */
+  --launch-size: 7.43vmax;
+}
+:root[data-native="android"] .launchCover {
+  --launch-size: 192px;
+}
+.launchBackdrop {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  background: #171717;
+}
+.launchCover img {
+  position: relative;
+  width: var(--launch-size);
+  height: var(--launch-size);
+}
+.launchCover span {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(50% + var(--launch-size) / 2 + 16px);
+  font-size: 13px;
+  animation: appear var(--motion-fade) linear;
+}
+:root[data-launching] .loadingIndicator {
+  display: none;
 }
 .loadingRegion {
   --wait-size: 160px;
@@ -1793,6 +1865,68 @@ main > .loadingRegion {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     padding: 5px;
+  }
+  :root[data-native] .bottomNav .navlink:active {
+    transform: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-native] .bottomNav .navlink svg {
+      transition: transform 100ms var(--ease-out);
+    }
+    :root[data-native="android"] .bottomNav .navlink:active svg {
+      transform: scale(0.88);
+    }
+  }
+  :root[data-native="ios"]:not([data-keyboard-open])
+    .shell:has(> .bottomNav)::after {
+    background: linear-gradient(
+      transparent,
+      color-mix(in srgb, var(--paper) 48%, transparent)
+    );
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .bottomNav.iosDock {
+    display: block;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    max-width: 404px;
+    left: calc(18px + var(--safe-left));
+    right: calc(18px + var(--safe-right));
+  }
+  .iosDock .lg-nav {
+    --lg-item-w: 0px;
+    --lg-fill: rgb(255 255 255 / 82%);
+    --lg-fg: #474747;
+    --lg-accent: #075e56;
+    --lg-blur: 14px;
+    width: 100%;
+    font-size: 11px;
+  }
+  .iosDock [data-theme="dark"] .lg-nav {
+    --lg-fg: #d3d3d2;
+    --lg-accent: #72e4d5;
+    --lg-fill: rgb(42 42 43 / 78%);
+  }
+  .iosDock .lg-nav .lg-nav__icon {
+    width: 22px;
+    height: 22px;
+  }
+  .iosDock .lg-track__item,
+  .iosDock .lg-track__item:active:not(:disabled) {
+    transition: none;
+    transform: none;
+  }
+  .iosDock .simpleDock {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: var(--tab-height);
+    padding: 4px;
+    border: 1px solid var(--sub);
+    border-radius: 999px;
+    background: var(--paper);
   }
   .practice .bottomNav,
   :root[data-keyboard-open] .bottomNav {
