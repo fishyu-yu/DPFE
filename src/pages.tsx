@@ -11,7 +11,11 @@ import {
   defaultServer,
   offlineUser,
 } from "./apiClient";
-import { DeleteAccount } from "./AccountPrivacy";
+import {
+  AgreementLinks,
+  DeleteAccount,
+  RegistrationPrivacy,
+} from "./AccountPrivacy";
 import { ServerSettings } from "./ServerSettings";
 import { lazy, useEffect, useState } from "react";
 import type { ThemeMode } from "./main";
@@ -776,9 +780,7 @@ export function Settings({
             </form>
           </section>
         )}
-        <a href="#/privacy" className="py-3">
-          隐私政策
-        </a>
+        <AgreementLinks />
         {!guest && <DeleteAccount />}
         <small>DPFE v{appVersion} · Whale Network Inc.</small>
       </div>
@@ -799,7 +801,7 @@ export function ResetPassword() {
       </Button>
       <ServerSettings />
       <small>
-        <a href="#/privacy">隐私政策</a> · DPFE v{appVersion}
+        <AgreementLinks /> DPFE v{appVersion}
       </small>
     </div>
   );
@@ -812,6 +814,7 @@ export function Login({
   guest?: boolean;
 }) {
   const { site, local, offline } = useHome();
+  const [privacyRead, setPrivacyRead] = useState(false);
   const [reg, R] = useState(false),
     [busy, B] = useState(false),
     [error, E] = useState("");
@@ -828,6 +831,7 @@ export function Login({
     return () => clearTimeout(timer);
   }, [seconds]);
   async function sendCode() {
+    if (!privacyRead) return;
     E("");
     setSending(true);
     try {
@@ -868,6 +872,7 @@ export function Login({
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(async (data) => {
+            if (reg && !privacyRead) return;
             B(true);
             try {
               await flushBeforeAuth();
@@ -932,6 +937,10 @@ export function Login({
                   readOnly={sending}
                 />
               </label>
+              <RegistrationPrivacy
+                read={privacyRead}
+                onChange={setPrivacyRead}
+              />
               <div className="grid gap-2">
                 <label htmlFor="registration-code">邮箱验证码</label>
                 <div className="row">
@@ -951,6 +960,7 @@ export function Login({
                     disabled={
                       busy ||
                       sending ||
+                      !privacyRead ||
                       !email ||
                       (sent === email && seconds > 0)
                     }
@@ -980,7 +990,7 @@ export function Login({
             guest &&
             reg && <small>注册后保留自建题库，清空体验数据和练习记录。</small>
           )}
-          <Button disabled={busy || sending}>
+          <Button disabled={busy || sending || (reg && !privacyRead)}>
             {reg ? "注册并开始" : "登录"}
             <ArrowRight />
           </Button>
@@ -993,6 +1003,7 @@ export function Login({
           variant="outline"
           disabled={busy || sending}
           onClick={() => {
+            setPrivacyRead(false);
             R(!reg);
             E("");
           }}
@@ -1015,7 +1026,7 @@ export function Login({
         <ServerSettings login />
       </div>
       <small>
-        <a href="#/privacy">隐私政策</a> · DPFE v{appVersion}
+        <AgreementLinks online={reg} /> DPFE v{appVersion}
       </small>
     </div>
   );

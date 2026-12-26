@@ -168,5 +168,23 @@ class TransportTests(unittest.TestCase):
                 self.assertEqual(client.starttls.called, mode == "starttls")
                 client.login.assert_called_once_with(SMTP["username"], SMTP["password"])
                 message = client.send_message.call_args.args[0]
-                self.assertIn("000123", message.get_content())
+                self.assertEqual(message.get_content_type(), "multipart/alternative")
+                self.assertEqual(message["Subject"], "DPFE 注册验证码")
                 self.assertEqual(message["To"], EMAIL)
+                for kind in ("plain", "html"):
+                    text = message.get_body((kind,)).get_content()
+                    self.assertEqual(text.count("000123"), 1)
+                    self.assertIn("10 分钟", text)
+                    self.assertIn("请勿向任何人透露", text)
+                    self.assertNotIn("https://", text)
+
+    def test_admin_preview_does_not_issue_a_code(self):
+        message = mail.make_message(SMTP["sender"], EMAIL)
+        self.assertEqual(message["Subject"], "DPFE 发信测试")
+        for kind in ("plain", "html"):
+            body = message.get_body((kind,)).get_content()
+            self.assertIn("发信测试成功", body)
+            self.assertIn("不含注册验证码", body)
+            self.assertNotIn("完成账号创建", body)
+        with self.assertRaises(ValueError):
+            mail.make_message(SMTP["sender"], EMAIL, "<html>")

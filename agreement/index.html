@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="查阅 DPFE 期末刷题的隐私政策、服务条款和账号删除说明，了解官方站与自建站如何处理你的学习数据。">
+  <title>隐私政策 · DPFE 协议中心</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9'/%3E%3Cpath fill='white' d='M7 24 14 9h7l-7 15zm10 3 7-15h5l-7 15z'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --paper: #fff; --surface: #f7f7f5; --ink: #171717; --text: #41413d;
+      --sub: #6b6b66; --line: #e6e6e1; --teal: #0f766e; --active: #e5f0ed;
+      --bar: 72px; --offset: calc(var(--bar) + 28px);
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      color: var(--ink); background: var(--paper); scroll-padding-top: var(--offset);
+      -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased;
+    }
+    :root.dark {
+      --paper: #111110; --surface: #1e1e1b; --ink: #ededeb; --text: #cdcdc7;
+      --sub: #a6a69f; --line: #30302c; --teal: #58bdb4; --active: #173330;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body, h1, h2, p { margin: 0; }
+    body { font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+    a { color: var(--teal); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+    button { background: none; border: 0; cursor: pointer; padding: 0; color: inherit; font: inherit; }
+    a, button { touch-action: manipulation; }
+    :focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+    ::selection { background: var(--active); color: var(--ink); }
+    [hidden] { display: none !important; }
+    .icon { width: 19px; height: 19px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .wrap { width: min(1072px, 90%); margin-inline: auto; }
+    .bar { position: sticky; top: 0; z-index: 3; height: var(--bar); background: var(--paper); border-bottom: 1px solid var(--line); }
+    .bar-inner, .brand, .tools, .tools > *, .docs a, .meta, .end, .end a, .contents summary { display: flex; align-items: center; }
+    .bar-inner, .end { justify-content: space-between; height: 100%; }
+    .brand, .tools a, .docs a, .toc a, .end a { color: inherit; text-decoration: none; }
+    .brand { gap: 10px; font-size: 16px; font-weight: 500; white-space: nowrap; }
+    .brand strong { font-size: 21px; letter-spacing: -.045em; font-weight: 650; }
+    .brand span { border-left: 1px solid var(--line); margin-left: 6px; padding-left: 16px; line-height: 1.25; }
+    .tools { gap: 4px; color: var(--text); font-size: 14px; }
+    .tools > * { gap: 8px; min-width: 40px; height: 40px; border-radius: 8px; justify-content: center; }
+    .tools a { padding: 0 10px; margin-right: 14px; position: relative; }
+    .tools a::after { content: ''; position: absolute; right: -10px; height: 17px; border-right: 1px solid var(--line); }
+    .tools a .icon { width: 17px; }
+    .reader { display: grid; grid-template-columns: 222px minmax(0, 1fr); gap: clamp(48px, 7vw, 96px); align-items: start; padding: 46px 0 64px; }
+    aside { position: sticky; top: calc(var(--bar) + 36px); max-height: calc(100dvh - var(--bar) - 50px); overflow-y: auto; scrollbar-width: thin; }
+    .docs { display: grid; gap: 5px; }
+    .docs a { gap: 12px; padding: 10px 16px; border-radius: 9px; min-height: 46px; font-weight: 500; }
+    .docs a[aria-current] { color: var(--teal); background: var(--active); font-weight: 600; }
+    aside a:focus-visible { outline-offset: -2px; }
+    .contents { border-top: 1px solid var(--line); margin: 24px 0 0; padding: 25px 0 0 15px; }
+    .contents summary { font-size: 13px; color: var(--sub); margin-bottom: 13px; gap: 8px; list-style: none; cursor: pointer; }
+    .contents summary::-webkit-details-marker { display: none; }
+    .contents .icon { width: 15px; height: 15px; }
+    .contents[open] .icon { transform: rotate(180deg); }
+    .toc { position: relative; display: grid; grid-auto-rows: 1fr; margin-left: 2px; border-left: 1px solid var(--line); }
+    .toc::before {
+      content: ''; position: absolute; left: -1px; top: 0; width: 2px;
+      height: calc(100% / var(--rows)); background: var(--teal); pointer-events: none;
+      transform: translateY(var(--marker, 0%));
+    }
+    .toc a { display: block; font-size: 14px; padding: 8px 4px 8px 18px; color: var(--sub); }
+    .toc a[aria-current] { color: var(--teal); font-weight: 600; }
+    main { min-width: 0; }
+    .heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 0 25px; border-bottom: 1px solid var(--line); }
+    h1 { font-size: clamp(36px, 3.6vw, 44px); line-height: 1.3; letter-spacing: -.035em; font-weight: 650; }
+    .meta { margin-top: 16px; font-size: 14px; gap: 8px; color: var(--sub); }
+    .meta .icon { width: 16px; height: 16px; }
+    .art { width: 33%; max-width: 246px; flex: none; }
+    .art svg { display: block; width: 100%; }
+    article { counter-reset: clause; }
+    article + article { margin-top: 48px; }
+    article[hidden] + article { margin-top: 0; }
+    article > p, article ol { font-size: 16px; line-height: 1.94; color: var(--text); margin-top: 12px; }
+    article .intro { margin-top: 26px; }
+    article strong { font-weight: 600; color: var(--ink); }
+    h2 { margin: 38px 0 14px; font-size: 22px; line-height: 1.45; font-weight: 600; letter-spacing: -.015em; counter-increment: clause; }
+    h2::before { content: counter(clause, decimal-leading-zero); font-size: .78em; color: var(--teal); font-variant-numeric: tabular-nums; margin-right: 12px; letter-spacing: 0; }
+    ol { padding-left: 1.5em; }
+    li + li { margin-top: 6px; }
+    li::marker { color: var(--teal); }
+    .end { border-top: 1px solid var(--line); padding-top: 22px; margin-top: 48px; gap: 18px; font-size: 13px; color: var(--sub); }
+    .end a { gap: 6px; flex-shrink: 0; min-height: 40px; }
+    .end .icon { width: 16px; }
+    @media screen and (prefers-reduced-motion: no-preference) {
+      :root { --motion-fast: 150ms; --motion-fade: 200ms; }
+      article { transition: opacity var(--motion-fade) linear; }
+      .contents .icon, #theme .icon { transition: transform var(--motion-fast) linear; }
+      .dark #theme .icon { transform: rotate(45deg); }
+      .toc::before { transition: transform var(--motion-fade) linear; }
+      .toc a { transition: color var(--motion-fast) linear; }
+      @starting-style { article { opacity: .2; } }
+      @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+        .contents::details-content {
+          interpolate-size: allow-keywords;
+          overflow: clip;
+          height: 0;
+          opacity: 0;
+        }
+        .contents[open]::details-content { height: auto; opacity: 1; }
+        .contents.toggling::details-content {
+          transition: height var(--motion-fade) linear, opacity var(--motion-fade) linear,
+            content-visibility var(--motion-fade) linear allow-discrete;
+        }
+      }
+      .tools > *, .docs a { transition: transform 100ms linear; }
+      .tools > *:active, .docs a:active { transform: scale(.97); }
+      @supports selector(:has(*)) {
+        .docs { position: relative; grid-template-rows: repeat(3, 1fr); }
+        .docs:has([aria-current])::before {
+          content: ''; position: absolute; grid-area: 1 / 1 / 2 / 2; inset: 0;
+          border-radius: 9px; background: var(--active); pointer-events: none;
+          transition: transform var(--motion-fade) linear;
+        }
+        .docs a { position: relative; }
+        .docs a[aria-current] { background: transparent; }
+        .docs:has(:nth-child(2)[aria-current])::before { transform: translateY(calc(100% + 5px)); }
+        .docs:has(:nth-child(3)[aria-current])::before { transform: translateY(calc(200% + 10px)); }
+        @media (max-width: 880px) {
+          .reader .docs { display: grid; grid-template: auto / repeat(3, 1fr); }
+          .docs:has(:nth-child(2)[aria-current])::before { transform: translateX(calc(100% + 3px)); }
+          .docs:has(:nth-child(3)[aria-current])::before { transform: translateX(calc(200% + 6px)); }
+        }
+      }
+    }
+    @media (hover:hover) and (pointer:fine) {
+      .tools > *:hover, .docs a:not([aria-current]):hover { background: var(--surface); }
+      .toc a:hover, .end a:hover { color: var(--teal); }
+      article a:hover { text-decoration-thickness: 2px; }
+    }
+    @media (max-width: 880px) {
+      :root { --bar: 60px; --offset: 168px; }
+      .wrap { width: min(700px, 90%); }
+      .reader { display: block; padding: 0 0 36px; }
+      aside { top: var(--bar); z-index: 2; background: var(--paper); max-height: calc(85dvh - var(--bar)); border-bottom: 1px solid var(--line); }
+      .docs { display: flex; justify-content: space-between; gap: 3px; padding: 8px 0; }
+      .docs a { font-size: 14px; justify-content: center; gap: 6px; min-height: 40px; padding: 6px; flex: 1; white-space: nowrap; }
+      .docs .icon { width: 16px; height: 16px; }
+      .contents { padding: 0; margin: 0; border: 0; }
+      .contents summary { margin: 0; padding: 0 8px 8px; justify-content: space-between; min-height: 34px; }
+      .contents[open] { padding-bottom: 12px; }
+      .toc { margin-left: 10px; }
+      .toc a { padding-block: 10px; }
+      .heading { padding: 22px 0 18px; }
+      .art { width: 35%; }
+      .brand { font-size: 15px; gap: 8px; }
+      .brand span { padding-left: 12px; margin-left: 4px; }
+      .brand strong { font-size: 19px; }
+      .brand svg { width: 29px; }
+      .tools { gap: 0; margin-right: -8px; }
+      .tools a { margin: 0; padding: 0; }
+      .tools a span, .tools a::after { display: none; }
+    }
+    @media (max-width: 540px) {
+      h1 { font-size: 30px; }
+      .meta { font-size: 12px; gap: 5px; margin-top: 9px; }
+      .meta .icon { display: none; }
+      .art { width: 39%; }
+      .heading { gap: 0; }
+      article > p, article ol { font-size: 15px; line-height: 1.88; }
+      article .intro { margin-top: 20px; }
+      h2 { margin: 28px 0 10px; font-size: 19px; }
+      h2::before { margin-right: 9px; }
+      .end { margin-top: 32px; padding-top: 12px; }
+    }
+    @media (max-width: 355px) {
+      .docs .icon, .tools #print { display: none; }
+      .art { width: 33%; }
+      .docs a { padding-inline: 2px; }
+    }
+    @media print {
+      :root, :root.dark { color-scheme: light; --ink: black; --text: black; --paper: white; --teal: black; --sub: #444; --line: #bbb; }
+      .tools, aside, .end a, .art { display: none; }
+      .wrap { width: 100%; }
+      .bar { position: static; height: auto; border: 0; }
+      .reader { display: block; padding: 0; }
+      .heading { padding: 12pt 0; }
+      h1 { font-size: 22pt; }
+      h2 { font-size: 14pt; break-after: avoid; margin-top: 18pt; }
+      article > p, article ol { font-size: 11pt; line-height: 1.65; orphans: 2; widows: 2; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
+      <symbol id="moon" viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></symbol>
+      <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+    </defs>
+  </svg>
+  <header class="bar">
+    <div class="wrap bar-inner">
+      <a class="brand" href="#privacy">
+        <svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" fill="currentColor" rx="9"/><path d="M7 24 14 9h7l-7 15zm10 3 7-15h5l-7 15z" fill="var(--paper)"/></svg>
+        <strong>DPFE</strong><span>协议中心</span>
+      </a>
+      <div class="tools">
+        <a href="mailto:support@f1shyu.com" aria-label="联系我们" title="联系我们"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4.5" width="20" height="15" rx="3"/><path d="m3 6 9 7 9-7"/></svg><span>联系我们</span></a>
+        <button hidden id="print" type="button" aria-label="打印当前文档" title="打印当前文档"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M18 11h.1"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg></button>
+        <button hidden id="theme" type="button" aria-label="切换深色模式"><svg class="icon" aria-hidden="true"><use href="#moon"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <div class="wrap reader">
+    <aside>
+      <nav class="docs" aria-label="协议文档">
+        <a href="#privacy"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5Z"/><path d="m8.5 11.5 2.5 2.6 4.8-5"/></svg>隐私政策</a>
+        <a href="#terms"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 12h8m-8 4h6"/></svg>服务条款</a>
+        <a href="#delete"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="7.5" r="4"/><path d="M2.5 21v-2a4.5 4.5 0 0 1 4.5-4.5h6a4.5 4.5 0 0 1 4.5 4.5v2M17 10h5"/></svg>账号删除</a>
+      </nav>
+      <details class="contents" hidden>
+        <summary>本页目录<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <nav class="toc" aria-label="本页目录"></nav>
+      </details>
+    </aside>
+    <main>
+      <article id="privacy">
+        <header class="heading">
+          <div><h1>隐私政策</h1><p class="meta"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>更新日期：<time datetime="2026-12-23">2026 年 12 月 23 日</time></p></div>
+          <div class="art" aria-hidden="true"><svg class="illustration" viewBox="0 0 326 175" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" >
+              <defs>
+              <pattern id="ink" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(23)" >
+              <path d="M0 0v4" stroke-width="1" />
+              </pattern>
+              </defs>
+              <path d="M12 155h298M69 161h78m39 0h31" stroke-width="1.5" />
+              <g transform="rotate(-5 68 149)">
+              <path fill="var(--paper)" d="m29 144 70-5 3 11-72 5q-9-5-1-11Z" />
+              <path d="m32 149 54-4" stroke-width="1.2" />
+              </g>
+              <path d="M36 131h63v12H36q-7-6 0-12Z" fill="var(--teal)" />
+              <path d="M39 131h60v12H39q-7-6 0-12Z" fill="var(--paper)" />
+              <path d="M43 137h48" stroke-width="1.3" />
+              <path d="M48 137v11l5-4 4 3v-10" fill="currentColor" />
+              <g transform="rotate(7 62 124)">
+              <path d="M24 116h66q9 6 0 12H24q5-6 0-12Z" fill="var(--paper)" />
+              <path d="M23 116h68q9 6 0 12H23m7-6h43" />
+              </g>
+              <path d="M99 140q-5-22 17-38 17-11 44-9 41-1 60 41" fill="currentColor" />
+              <path d="M207 140c25-38 38-17 51-29 12-12-14-25-2-31s32 27 14 42c-15 13-38 3-43 25" fill="currentColor" />
+              <path d="m250 119 4 8m5-11 5 8m-1-35 7-3" stroke="var(--paper)" stroke-width="3.4" />
+              <path d="M94 74q-6-14 2-42 16 3 31 17 15-4 38-1 12-15 28-20 6 15 4 38c23 34-3 55-45 56-48 3-79-13-58-48Z" fill="var(--paper)" />
+              <path d="M94 74q-6-14 2-42 16 3 31 17 15-4 38-1 12-15 28-20 6 15 4 38l6 15c-20-4-38-3-51-23-4-6-13-6-16 2q-7 18-46 23Z" fill="currentColor" />
+              <path stroke="var(--paper)" d="M99 57q-1-7 1-15l10 8m67-2 12-11 1 13" />
+              <g stroke-width="2.6">
+              <circle cx="119" cy="89" r="14" />
+              <circle cx="166" cy="87" r="14" />
+              <path d="M133 86q10-6 19-1m-64-5 17 6m75-3 20-8" />
+              </g>
+              <g fill="currentColor">
+              <ellipse cx="122" cy="90" rx="1.7" ry="3" />
+              <ellipse cx="163" cy="88" rx="1.7" ry="3" />
+              <path d="m139 94 6-.4-3 3Z" />
+              </g>
+              <path d="M142 97q-1 6-6 4m6-4q1 5 6 3M99 94l-23-4m24 11-19 4m108-15 24-6m-24 13 22 2" stroke-width="1.7" />
+              <path d="M86 149l22-23q28-3 54 9 29-14 64-8l15 23-76 6Z" fill="var(--teal)" />
+              <path d="M90 145l18-24q31-2 54 12 32-16 62-12l13 25-75 7Z" fill="var(--paper)" />
+              <path d="M91 144q30-7 71 8 32-13 73-7m-73-12v17m-39-21 26 6m-30 0 16 3m44-4 25-6m-24 10 29-6" stroke-width="1.5" />
+              <path d="M206 137q-9-3-5-16 4-10 20-6 12 3 9 16-1 10-24 6Z" fill="var(--paper)" />
+              <path d="m209 137 1-6m6 6 1-5" />
+              <path d="m84 87 7-4 39 47 4 13-12-7Z" fill="var(--teal)" />
+              <path d="m122 136 8-6 4 13Z" fill="var(--paper)" />
+              <path d="m90 94 6-5m-3 9 6-5m31 47 2-2" />
+              <path d="M88 129q-4-7 2-15 4-5 13-6 14-3 18 5 3 6-4 10 2 6-5 7-7 8-24-1Z" fill="var(--paper)" />
+              <path d="m117 123-5-4m0 11-5-6" />
+              <g transform="rotate(4 282 140)">
+              <path d="M265 119h36l-4 35h-28Z" fill="var(--paper)" />
+              <path d="M301 125q22-2 9 14l-10 4" />
+              <path d="M270 134h28l-2 18h-24Z" fill="url(#ink)" stroke="none" />
+              <path d="M278 109c-7-8 8-12 0-20m10 22q-4-4 1-10" stroke-width="1.7" />
+              </g>
+              <path d="M55 43l11 8M72 27l5 12M43 66l13-1m168-22 6-9m1 22 12-4" stroke-width="2.4" />
+              </svg></div>
+        </header>
+        <p class="intro">当你使用 DPFE 期末刷题时，哪些数据会留在设备上，哪些会发给服务器，取决于你所连接的站点和使用的功能。你可以随时查看、修改学习记录，或<a href="#delete">申请删除账号</a>。</p>
+        <h2 id="privacy-site">适用范围与站点选择</h2>
+        <p>Whale Network Inc. 提供 DPFE 客户端和官方站。<strong>账号和学习数据由你选择的站点处理。</strong>网页版连接当前站点，App 也可以连接兼容的自建站。</p>
+        <p>自建站由其运营者独立负责。连接前，请了解该站点的部署地区、服务商和数据保留规则。客户端不会将自建站的学习数据另行复制到官方站。</p>
+        <h2 id="privacy-account">账号、设备与学习记录</h2>
+        <p>站点使用用户名、账号标识、密码校验值和注册邮箱识别账号，通过邮件服务发送验证码。验证码有效期为 10 分钟，发送频率记录按一小时窗口清理。网页通过同源 Cookie 维持登录，App 将登录令牌保存在系统安全存储中。</p>
+        <p>为提供练习、模考、同步和恢复功能，站点保存题库、导入结果、答案、错题、收藏、笔记、对话、学习时长、考试日期、目标和偏好。设备会保留站点地址、偏好、题库缓存、进度和冲突副本。</p>
+        <p>游客记录保存在本机，在同一站点登录或注册后可合并到账号。请勿在公用设备上保留登录状态。</p>
+        <p>你主动下载的离线题包按站点和账号分别保存在 App 私有目录。退出登录时可以清除；如选择保留，需重新登录原账号才能使用。离线作答记录会暂存在本机，联网后尝试同步。</p>
+        <h2 id="privacy-sharing">题库共享与聊天</h2>
+        <p>访客可以查看公开题库，持有分享码的人可以加入相应题库。正式成员能看到用户名、排行和在线状态。无题库权限的人看不到私密科目名称。关闭弹幕不会隐藏在线状态。使用系统分享时，导出的文件可能暂存在设备缓存中。</p>
+        <p>全站聊天默认关闭。普通消息在服务器内存中保留约一分钟，最多 120 条。如果有人举报，站点会保存举报人、作者、消息快照、时间、原因和处理结果，供管理员核实。删除聊天消息不会删除举报证据。站点还使用黑名单与禁言记录进行双向过滤和发言限制。</p>
+        <p>从其他应用分享给 DPFE 时，Android 在应用私有偏好中暂存文本，iOS 在共享容器中暂存文本或图片。只保留最后一份，读取时清理超过 24 小时的内容。导入或丢弃后清除暂存，不会自动交给模型识别。</p>
+        <h2 id="privacy-ai">文件导入、相机与 AI</h2>
+        <p>从文件、相机或相册导入的资料会发送至当前站点，拍照默认不存入相册。原文件在排队期间暂存，任务开始后从队列表移除。每个账号最多保留 10 条导入结果和诊断记录，最长 7 天。你可以在导入记录中删除已完成的任务。</p>
+        <p><strong>常规练习不需要 AI。</strong>启用 AI 后，当前站点会根据功能，将相关题目、整张图片、文档文字、提示词、草稿或近期对话发给站点或你指定的视觉或语言模型服务商。个人接口密钥由站点加密存储。第三方按各自规则处理数据，请先核实接收方，避免上传敏感或未获授权的资料。</p>
+        <h2 id="privacy-device">通知、小组件与设备权限</h2>
+        <p>本地学习提醒使用系统通知，不上传提醒时间。主动开启官方站服务器通知后，客户端会向官方站登记平台、随机安装标识、推送令牌、应用版本和最后活跃时间。Apple APNs 或 Google Firebase Cloud Messaging 会处理设备标识与通知内容，用于导入完成、举报处理和站点公告。关闭服务器通知或退出登录会解除绑定。自建站不使用官方推送。</p>
+        <p>桌面小组件与角标仅在本机使用学习目标、完成数、错题数和最近考试日期。摘要通过 iOS App Group 或 Android 私有偏好与组件共享，不包含题目、用户名或登录令牌。其他人可能从你的桌面看到这些数字。</p>
+        <p>生物识别由设备系统验证，DPFE 只接收认证结果，不读取、保存或上传面容和指纹。改用账号密码解锁时，凭据会发送到当前站点核验。</p>
+        <p>Android 客户端会向 GitHub 查询 DPFE 正式版本，确认更新后下载 APK。GitHub 可以看到网络地址，检查请求不携带本站账号或学习记录。</p>
+        <h2 id="privacy-retention">运行日志与保留期限</h2>
+        <p>站点为限流、安全和故障排查处理请求来源地址、用量和操作日志，包括时间、操作人、操作类别、接口与状态摘要。管理员可清理超过 30 天的审计日志，并非到期自动删除。网络、反向代理和托管服务也可能按各自配置记录请求。客户端不集成广告或跨应用追踪服务。</p>
+        <p>账号和学习数据通常保留至你删除对应内容或账号。站点加密备份按数量轮换，保留最近 5 份手动备份和 3 份恢复前快照。独立离线备份由运营者管理。删除不会立即改写历史备份，恢复旧备份后可能需要再次清理。</p>
+        <h2 id="privacy-rights">访问、更正与删除</h2>
+        <p>你可以在题库、笔记、学习统计和设置中查看或修改相应数据，在设备设置中关闭可选权限，或联系站点运营者提出其他请求。正式账号可以在「设置 → 账号与数据 → 删除账号」验证当前密码后永久删除。最后一位可用管理员需先指定继任者。</p>
+        <p><strong>删除账号不会自动删除自建题库。</strong>请先单独删除不希望保留的题库。要了解删除范围、备份保留和无法登录时的申请方式，请阅读<a href="#delete">账号删除说明</a>。</p>
+        <h2 id="privacy-contact">联系我们</h2>
+        <p>官方站支持与隐私请求：<a href="mailto:support@f1shyu.com">support@f1shyu.com</a><br>滥用投诉：<a href="mailto:abuse@f1shyu.com">abuse@f1shyu.com</a><br>站点专用联系：Connect_DPFE</p>
+        <p>如果你使用自建站，请向实际保存账号和学习记录的站点运营者提出数据请求。</p>
+      </article>
+      <article id="terms">
+        <header class="heading"><div><h1>服务条款</h1><p class="meta">讨论稿 · 尚未生效</p></div></header>
+        <p class="intro">本条款说明你使用 DPFE 客户端与官方站时的权利和责任。请在注册、上传资料或分享题库前阅读，尤其留意内容授权、AI 服务和账号删除的相关约定。</p>
+        <h2 id="terms-scope">服务范围</h2>
+        <p>Whale Network Inc. 提供 DPFE 客户端及官方站，帮助你整理学习资料、练习、复习错题和进行模拟考试。不同站点可开放不同功能，部分功能需要联网或登录。</p>
+        <p>自建站由相应运营者负责。连接自建站前，请先查阅该站点的使用规则、收费方式和隐私说明。官方站无法代为管理自建站账号或恢复其中的数据。</p>
+        <h2 id="terms-account">账号与使用安全</h2>
+        <p>请使用你有权使用的邮箱注册，妥善保管密码、验证码和个人接口密钥。发现异常登录或密钥泄露时，请及时修改密码、撤销相关密钥并联系站点运营者。</p>
+        <p>如果你是未成年人，请与监护人一起阅读本条款，并在法律要求时取得监护人同意后使用相关服务。</p>
+        <h2 id="terms-content">学习资料与知识产权</h2>
+        <p>你保留对自己原创内容依法享有的权利。请确保你有权上传、导入和使用相关材料。<strong>有权个人学习不代表有权公开分享。</strong>未经授权，请勿公开受版权保护的教材、试卷、付费题库或含他人个人信息的资料。</p>
+        <p>为实现你选择的功能，你授权站点在必要范围内存储、转换、同步和展示所提交的内容，并按你选择的共享范围向他人提供访问。请妥善保管分享码。已经导出或由他人保存的副本可能无法收回。</p>
+        <h2 id="terms-conduct">使用规则与违规处理</h2>
+        <p>请勿利用服务作弊、冒充他人、骚扰其他成员、发布违法或侵权内容、绕过访问限制、未经许可收集他人数据或干扰服务运行。</p>
+        <p>收到举报或发现异常后，运营者可核查相关记录，并根据影响采取移除内容、限制分享、禁言或暂停账号等措施。若你认为处理有误，可联系运营者说明情况并申请复核。</p>
+        <h2 id="terms-ai">AI 功能与第三方费用</h2>
+        <p>拍题识别、解析和答疑等功能可能将资料发送至第三方模型服务商。请先阅读<a href="#privacy-ai">相关数据处理说明</a>。模型可能误读题目、遗漏选项或给出错误答案，请对照原始资料核实。</p>
+        <p>使用个人接口密钥时，服务商可能按照你与其约定的价格收取费用。启用前请核对模型、价格、额度和数据处理规则。常规练习无需启用 AI。</p>
+        <h2 id="terms-availability">数据同步与服务变更</h2>
+        <p>离线记录在同步成功前仅保存在设备上。清理缓存、更换设备或卸载应用前，请确认记录已同步，并另行保管重要资料。发生进度冲突时，请核对两份记录后再选择保留的版本。</p>
+        <p>因维护、升级或第三方故障，部分功能可能暂时不可用。对有重大影响的服务调整，我们会在可行时提前告知。DPFE 不保证特定考试结果。本条款不排除或限制法律规定不得排除或限制的责任。</p>
+        <h2 id="terms-end">停止使用与条款更新</h2>
+        <p>你可以随时停止使用服务或<a href="#delete">删除账号</a>。退出登录和卸载应用不会删除服务器上的账号。有关学习记录、共享题库和备份的处理，请参阅<a href="#privacy">隐私政策</a>。</p>
+        <p>条款变更后，我们会公布修订内容与生效日期。对影响你重要权益的变更，我们会以适当方式提示，并在法律要求时重新征得同意。</p>
+        <h2 id="terms-contact">联系与申诉</h2>
+        <p>服务咨询和账号申诉请发至 <a href="mailto:support@f1shyu.com">support@f1shyu.com</a>。如需举报侵权或滥用，请将相关内容的位置、理由和必要的权利证明发至 <a href="mailto:abuse@f1shyu.com">abuse@f1shyu.com</a>，请勿发送密码或验证码。</p>
+      </article>
+      <article id="delete">
+        <header class="heading"><div><h1>账号删除</h1><p class="meta">适用于 DPFE 网页版和 App</p></div></header>
+        <p class="intro">删除账号会让所有设备退出登录，且<strong>无法撤销</strong>。退出登录、删除 App 或清空浏览器缓存，都不会删除服务器上的账号。</p>
+        <h2 id="delete-prepare">删除前请确认</h2>
+        <p>确认当前连接的是你要删除账号的站点。不同站点的同名账号彼此独立。请先保存需要的资料，并单独删除不希望保留的自建题库。若你是最后一位可用管理员，请先指定继任者。</p>
+        <h2 id="delete-steps">在网页或 App 中删除</h2>
+        <ol><li>登录需要删除的账号，打开「设置」。</li><li>找到「账号与数据」，选择「删除账号」。</li><li>阅读删除提示，输入当前密码，选择「确认永久删除」。</li></ol>
+        <p>如果你只使用过游客模式，且未把记录合并到账号，可以通过清除相应站点的浏览器数据或应用本地数据移除游客记录。清除前请备份设备上其他需要保留的内容。</p>
+        <h2 id="delete-request">无法登录时如何申请</h2>
+        <p>如果你使用的是官方站，可以从注册邮箱发邮件至 <a href="mailto:support@f1shyu.com?subject=DPFE%20%E8%B4%A6%E5%8F%B7%E5%88%A0%E9%99%A4%E7%94%B3%E8%AF%B7">support@f1shyu.com</a>，标题写「DPFE 账号删除申请」，正文注明站点地址和用户名，并说明希望删除账号及相关数据。</p>
+        <p>发送申请不等于完成删除，处理前需要核实账号归属。<strong>请不要在邮件中发送密码、验证码或个人接口密钥。</strong>如使用自建站，请直接联系该站点的运营者。</p>
+        <h2 id="delete-data">哪些数据会被删除</h2>
+        <p>删除账号会撤销会话，清除账号、邮箱、个人配置、学习记录、笔记、对话、加入关系、排行、用量、导入任务，以及相关拉黑、禁言与当事人举报记录。审计署名和处理人关联也会移除。</p>
+        <h2 id="delete-retained">哪些内容可能保留</h2>
+        <p><strong>自建题库：</strong>解除作者关联，原有公开状态、分享码和其他人的加入关系不变。</p>
+        <p><strong>历史备份：</strong>站点加密备份按数量轮换，保留最近 5 份手动备份和 3 份恢复前快照。删除操作不会立即改写已有备份。独立离线备份由运营者管理，恢复旧备份后可能需要再次清理。</p>
+        <p><strong>其他副本：</strong>其他设备的本地副本、已分享的资料及第三方留存需要另行处理。更多信息见<a href="#privacy-retention">运行日志与保留期限</a>。</p>
+      </article>
+      <footer class="end"><span>© 2026 Whale Network Inc.</span><a href="#privacy" id="top-link">返回顶部<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></a></footer>
+    </main>
+  </div>
+  <script>
+    const $ = selector => document.querySelector(selector);
+    const articles = [...document.querySelectorAll('article')];
+    const menu = $('.contents');
+    const narrow = matchMedia('(max-width: 880px)');
+    const theme = $('#theme');
+    const art = $('.art');
+    let current, sections, links;
+
+    function setTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      theme.querySelector('use').setAttribute('href', dark ? '#sun' : '#moon');
+      theme.title = dark ? '切换浅色模式' : '切换深色模式';
+      theme.setAttribute('aria-label', theme.title);
+    }
+    setTheme(matchMedia('(prefers-color-scheme: dark)').matches);
+    theme.onclick = () => setTheme(!document.documentElement.classList.contains('dark'));
+    $('#print').onclick = () => window.print();
+    theme.hidden = $('#print').hidden = menu.hidden = false;
+    const toc = $('.toc');
+    function setMenu(open) {
+      // A chapter jump needs the final header height before scrollIntoView runs.
+      menu.classList.remove('toggling');
+      menu.open = open;
+    }
+    setMenu(!narrow.matches);
+    menu.querySelector('summary').addEventListener('click', () => menu.classList.add('toggling'));
+    narrow.addEventListener('change', () => setMenu(!narrow.matches));
+
+    let endSection = -1;
+    function markSection() {
+      const edge = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 10;
+      const atEnd = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+      if (!atEnd) endSection = -1;
+      const active = atEnd
+        ? (endSection < 0 ? sections.length - 1 : endSection)
+        : Math.max(0, sections.findLastIndex(h => h.getBoundingClientRect().top <= edge));
+      if (links[active].hasAttribute('aria-current')) return;
+      toc.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      links[active].setAttribute('aria-current', 'location');
+      toc.style.setProperty('--marker', `${active * 100}%`);
+    }
+    function showDocument() {
+      const anchor = document.getElementById(location.hash.slice(1));
+      const article = anchor?.closest('article') || articles[0];
+      if (narrow.matches) setMenu(false);
+      if (current !== article) {
+        current = article;
+        articles.forEach(item => { item.hidden = item !== current; });
+        current.querySelector('.heading').append(art);
+        document.title = current.querySelector('h1').textContent + ' · DPFE 协议中心';
+        $('#top-link').hash = current.id;
+        document.querySelectorAll('.docs a').forEach(link => {
+          if (link.hash === '#' + current.id) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+        });
+        sections = [...current.querySelectorAll('h2')];
+        links = sections.map(section => {
+          const link = document.createElement('a');
+          link.href = '#' + section.id;
+          link.textContent = section.textContent;
+          return link;
+        });
+        toc.style.setProperty('--rows', links.length);
+        toc.replaceChildren(...links);
+      }
+      endSection = sections.indexOf(anchor);
+      if (endSection >= 0) anchor.scrollIntoView();
+      else window.scrollTo(0, 0);
+      markSection();
+    }
+    document.addEventListener('click', event => {
+      const link = event.target.closest('a[href^="#"]');
+      if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (narrow.matches) setMenu(false);
+      if (link.hash === location.hash) {
+        event.preventDefault();
+        showDocument();
+      }
+    });
+    window.addEventListener('hashchange', showDocument);
+    window.addEventListener('scroll', markSection, { passive: true });
+    showDocument();
+  </script>
+</body>
+</html>

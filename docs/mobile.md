@@ -1,4 +1,4 @@
-# DPFE v0.1.4 移动端
+# DPFE v0.1.5 移动端
 
 Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`com.f1shyu.dpfe`**，显示名为 DPFE。这个标识不是服务器地址。Android 的文件共享授权标识由 `${applicationId}.fileprovider` 生成，即 `com.f1shyu.dpfe.fileprovider`。使用旧应用标识的测试版和本版不能互相覆盖，请先同步原账号进度，再在新版登录。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
 
@@ -63,30 +63,41 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 & "$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat" verify --verbose .\android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Debug 签名仅供测试。发布前在 Android Studio 中用 Generate Signed Bundle / APK 创建签名 AAB，安全保管上传密钥、别名和密码，递增 `versionCode`。签名不一致时不能覆盖安装，卸载会清除本机记录，请先确认同步状态。
+Debug 构建仅供开发测试，不能用于正式安装或发布。正式包必须使用 DPFE 固定发布密钥；本项目的正式密钥保存在仓库外的 `$HOME/.android/dpfe/dpfe-release.p12`，别名为 `dpfe-release`，证书 SHA-256 为 `e7b6a0bb72db40b05d5353290bf09906e978130402c38502bef98b64a47df6f6`。请将密钥文件离线加密备份，并通过密码管理器另存密钥口令。`password.dpapi` 只能在原 Windows 账户环境解密，单独复制它和密钥文件不足以在新电脑恢复。不要向他人发送这两个文件或口令。
 
 ## 覆盖更新
 
 - 发布前运行一次 `npm run version:patch` 递增补丁号和双端构建号，同步 npm、后端、Docker、iOS 扩展和文档。日常编译不要重复递增。
 - Web 和 Android 启动时、前台运行满 6 小时或恢复联网后检查版本，成功后 6 小时内不重复自动检查。设置页可手动检查。Web 读取同源 `/api/health`，提示刷新。请同步部署 Web 与后端。提示不会在答题页弹出。
 - Android 直接分发版只查询 GitHub 仓库的最新正式 Release，要求标签为 `vX.Y.Z`，附件为 `DPFE-vX.Y.Z.apk`。用户点「下载更新」后，从固定仓库下载，包名、签名证书、版本名和递增构建号全部通过检查才打开系统安装器。首次需允许此来源安装应用。发布到 Google Play 前应移除侧载更新功能和 `REQUEST_INSTALL_PACKAGES`，改用商店渠道。iOS 更新交由原分发渠道。
-- GitHub 上的 v0.1.3 测试包使用 Android Debug 证书，SHA-256 为 `9d0ed348197a10cc552af170066209f40606d5cf1198da85ea07714989980697`，构建号 5。v0.1.2 证书不同。要覆盖 v0.1.3 必须保留当时的密钥库，换机器自动生成的同名文件无效。首次升级需手动安装，旧版没有自动检查功能。不要卸载未同步的旧版。
+- GitHub 上的 v0.1.3 是调试测试包，证书与本正式密钥不同，不能覆盖安装。0.1.4 是首个正式签名 Android 包，之后所有 Android 发布都必须继续使用同一把 DPFE 密钥。签名不一致时不能覆盖安装，卸载会清除本机记录，请先确认同步状态。
 
-在原签名机器上将 Android SDK Build-Tools 加入 PATH。下面用 PowerShell 构建未签名 Release，再用**原密钥**签名。密码仅在本机提示时输入。最后一步对照已发布证书和工程版本，失败时不要发布。后续版本可给脚本追加上一个签名 APK 路径，比较实际构建号。
+将 Android SDK Build-Tools 加入 PATH。下面在签名机上用 Windows PowerShell 构建 Release，调用固定密钥签名并核对证书、调试标志和版本。请仅对已审核的代码使用正式密钥。可将上一版正式 APK 路径作为第二个位置参数，检查构建号是否递增。
 
 ```powershell
 npm run build
+if ($LASTEXITCODE) { throw "网页编译失败" }
 npx cap sync android
+if ($LASTEXITCODE) { throw "同步失败" }
 .\android\gradlew.bat -p android :app:assembleRelease
-python scripts/verify-apk.py android/app/build/outputs/apk/release/app-release-unsigned.apk --keystore "$HOME\.android\debug.keystore"
-if ($LASTEXITCODE -ne 0) { throw "不允许发布" }
+if ($LASTEXITCODE) { throw "Release 编译失败" }
+$keyDir = "$HOME\.android\dpfe"
+$secret = Get-Content "$keyDir\password.dpapi" -ErrorAction Stop | ConvertTo-SecureString -ErrorAction Stop
+try {
+    $env:DPFE_STORE_PASS = [Net.NetworkCredential]::new('', $secret).Password
+    python -I scripts/verify-apk.py android/app/build/outputs/apk/release/app-release-unsigned.apk --keystore "$keyDir\dpfe-release.p12"
+    if ($LASTEXITCODE) { throw "不允许发布" }
+} finally {
+    Remove-Item Env:\DPFE_STORE_PASS -ErrorAction SilentlyContinue
+    $secret.Dispose()
+}
 ```
 
 ## iOS：GitHub Actions 云编译
 
-[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.4-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
+[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.5-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
 
-工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.4，Android、iOS 与 npm 均为 0.1.4，构建号为 6。默认每次更新只递增补丁号。
+工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.5，Android、iOS 与 npm 均为 0.1.5，构建号为 7。默认每次更新只递增补丁号。
 
 ## iOS：借用 Mac 与 TestFlight
 
@@ -102,7 +113,7 @@ if ($LASTEXITCODE -ne 0) { throw "不允许发布" }
 - Android 按需申请相机权限。相册使用系统 Photo Picker，旧设备可回退到系统文件选择器，仅授予所选内容的访问权，不申请全库读取或写入权限。iOS 在 `Info.plist` 声明中文用途，允许选择部分照片。普通导入沿用文件选择，不需要管理全部文件权限。
 - 题库导入页先勾选「AI 识别」，选择拍照或相册。确认后图片交给当前站点及配置的视觉模型，沿用 3 MB 限制；在「导入记录」中选择「加入预览」后再核对、保存，不自动写入相册。系统回收后台 App 后返回相机可能需要重选。题库分享包含站点与分享码，不含笔记；成绩分享不含答案或分享码。
 - 「设置 → 删除账号」要求当前密码，调用 `DELETE /api/account`。删除账号及个人配置、学习记录、加入关系、用量、排名、相关邮箱记录、导入任务与预览和全部登录会话；移除本机对应的待同步数据，匿名化审计署名。最后一名可用管理员须先指定继任者。自建题库保留，解除作者关联，不增加可见性，不更改分享码或他人加入关系；如不想保留，请先单独删除题库。已有加密备份按原规则轮换，恢复旧快照可能恢复已删数据，运营者需再处理删除请求。其他设备本地副本和已发给第三方的数据不能远程保证清除。
-- `#/privacy` 包含完整的本地隐私说明。公开链接 https://agreement.f1shyu.com/ 目前仅为占位，提交前必须先上线对应正文，并由运营者复核。`ios/App/App/PrivacyInfo.xcprivacy` 声明无追踪、功能性账号与学习内容等数据，以及 Preferences 的 `CA92.1`、共享偏好的 `1C8F.1` 和 Filesystem 的 `C617.1`。发布前需对照实际站点、视觉模型、第三方 SDK 和 Xcode 隐私报告复核，同时填写商店隐私表单。
+- `#/privacy` 保留完整本地隐私政策；注册时可在弹窗内阅读，关闭不丢失表单。发送验证码和注册前需主动勾选已阅读。协议中心源码见 `agreement/index.html`，独立部署到 [隐私政策](https://dpfe-agreement.f1shyu.com/#privacy)、[服务条款草案](https://dpfe-agreement.f1shyu.com/#terms) 和 [账号删除说明](https://dpfe-agreement.f1shyu.com/#delete)。App 通过系统浏览器打开在线链接。`ios/App/App/PrivacyInfo.xcprivacy` 声明无追踪、功能性账号与学习内容等数据，以及 Preferences 的 `CA92.1`、共享偏好的 `1C8F.1` 和 Filesystem 的 `C617.1`。发布前需对照实际站点、视觉模型、第三方 SDK 和 Xcode 隐私报告复核，同时填写商店隐私表单。
 - Windows 可构建 APK、检查静态配置和同步 iOS，不能验证 Xcode 编译、签名或 TestFlight。**Java Wasm 在 iOS WKWebView 和 Android WebView 均未真机实测**；Chrome 中的 Java 测试不等同于移动 WebView。旧版 WebView 对 Worker、流式解码、动态视口和 CSS 的支持需实测。
 
 真机逐项检查：冷启动无白闪、横竖屏安全区、切换深色模式、首次登录和重启、断网换站、拍题和拒绝权限、导入文档、分享与外链、正确/错误震动、AI 与填空键盘、模考倒计时、Android 返回确认与首页两次返回退出。使用一次性测试账号验证删除后所有设备失效，不要对正式账号或生产站运行自动化测试。

@@ -1,6 +1,6 @@
-# DPFE v0.1.4 · 商店资料草案
+# DPFE v0.1.5 · 商店资料草案
 
-仅供提交前复核，未向商店提交。版本 0.1.4（6），主应用 `com.f1shyu.dpfe`。支持与隐私请求：support@f1shyu.com；滥用投诉：abuse@f1shyu.com；站点专用联系：`Connect_DPFE`。隐私网址 https://agreement.f1shyu.com/ **目前为空，仅占位**。送审前发布与 [应用内政策](../src/AccountPrivacy.tsx) 一致的公开页面，验证无需登录即可访问，并另提供 Google Play 所需的公开账号删除申请页；不要用空链接代替。
+仅供提交前复核，未向商店提交。版本 0.1.5（7），主应用 `com.f1shyu.dpfe`。支持与隐私请求：support@f1shyu.com；滥用投诉：abuse@f1shyu.com；站点专用联系：`Connect_DPFE`。[隐私政策](https://dpfe-agreement.f1shyu.com/#privacy) · [服务条款（草案）](https://dpfe-agreement.f1shyu.com/#terms) · [账号删除说明](https://dpfe-agreement.f1shyu.com/#delete)。送审前核实 HTTPS 证书、无需登录访问、[应用内政策](../src/AccountPrivacy.tsx) 与在线内容的一致性，并验证账号删除申请邮箱可用。
 
 ## 简体中文
 
@@ -64,7 +64,7 @@ Required Reason API：主程序 UserDefaults `CA92.1`、同组共享 `1C8F.1`，
 
 ### Google Play Data Safety
 
-收集或共享：是。原生客户端只接受 HTTPS 站点；发布前还要核实官方模型、邮件与托管传输链路，再确认“传输中加密”。账号可在应用内删除；站外删除页未就绪，不能勾选“已提供有效网址”。账号创建方式为用户名和密码，注册可使用邮箱验证码；无社交登录。没有独立安全审查认证的依据，不勾选。
+收集或共享：是。原生客户端只接受 HTTPS 站点；发布前还要核实官方模型、邮件与托管传输链路，再确认“传输中加密”。账号可在应用内删除；站外删除申请说明和邮件受理流程核实前，不能勾选“已提供有效网址”。账号创建方式为用户名和密码，注册可使用邮箱验证码；无社交登录。没有独立安全审查认证的依据，不勾选。
 
 | 数据类型 | 是否收集、可选性和目的 | 第三方处理 |
 | --- | --- | --- |

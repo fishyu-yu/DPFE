@@ -1,17 +1,19 @@
-"""Verify Android update compatibility with the published v0.1.3 APK."""
+"""Verify an Android release APK signed with the fixed DPFE key."""
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from zipfile import ZipFile
 
-# Measured with apksigner verify --print-certs on the official GitHub release.
-BASE_SIGNER = "9d0ed348197a10cc552af170066209f40606d5cf1198da85ea07714989980697"
-BASE_CODE = 5
+# SHA-256 fingerprint of the fixed DPFE Android release certificate.
+BASE_SIGNER = "e7b6a0bb72db40b05d5353290bf09906e978130402c38502bef98b64a47df6f6"
+BASE_CODE = 6
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -22,11 +24,32 @@ def run(tool, *args):
     return subprocess.check_output([command, *args], encoding="utf-8")
 
 
+def check_release(apk):
+    manifest = run("aapt", "dump", "xmltree", apk, "AndroidManifest.xml")
+    for flag in ("debuggable", "testOnly", "profileableByShell"):
+        for line in manifest.splitlines():
+            if f"android:{flag}(" in line and not line.strip().endswith("0x0"):
+                sys.exit(f"拒绝发布：{flag}")
+    if "E: instrumentation " in manifest or "E: profileable " in manifest:
+        sys.exit("拒绝发布：包含测试或性能分析入口")
+    with ZipFile(apk) as archive:
+        config = json.loads(archive.read("assets/capacitor.config.json"))
+        if (
+            config.get("loggingBehavior") != "none"
+            or config.get("android", {}).get("webContentsDebuggingEnabled", False)
+            or config.get("server", {}).get("url")
+            or "DebugProbesKt.bin" in archive.namelist()
+            or any(name.endswith(".map") for name in archive.namelist())
+        ):
+            sys.exit("拒绝发布：检测到调试资源、日志、WebView 调试或开发服务器")
+
+
 def check(apk):
     signed = run("apksigner", "verify", "--print-certs", apk)
     fingerprints = re.findall(r"Signer #\d+ certificate SHA-256 digest: (\w+)", signed)
     if fingerprints != [BASE_SIGNER]:
-        sys.exit("签名与 v0.1.3 不符，不能覆盖安装，请勿发布")
+        sys.exit("不是 DPFE 正式发布证书，请勿发布")
+    check_release(apk)
     info = run("aapt", "dump", "badging", apk).splitlines()[0]
     fields = dict(re.findall(r"(\w+)='([^']*)'", info))
     if fields.get("name") != "com.f1shyu.dpfe":
@@ -54,7 +77,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--keystore", type=Path, help="用原密钥签名，通过检查后才输出 APK"
     )
-    parser.add_argument("--alias", default="androiddebugkey")
+    parser.add_argument("--alias", default="dpfe-release")
     args = parser.parse_args()
     previous = check(args.previous)[0] if args.previous else BASE_CODE
     expected = json.loads((ROOT / "package.json").read_text("utf-8"))["version"]
@@ -66,7 +89,10 @@ if __name__ == "__main__":
             sys.exit(f"{output} 已存在，未覆盖")
         with tempfile.TemporaryDirectory(dir=".") as folder:
             candidate = Path(folder) / "signed.apk"
-            # Prompt in apksigner. Never read passwords into Python or command arguments.
+            check_release(args.apk)
+            password_args = []
+            if "DPFE_STORE_PASS" in os.environ:
+                password_args = ["--ks-pass", "env:DPFE_STORE_PASS"]
             subprocess.run(
                 [
                     shutil.which("apksigner")
@@ -76,6 +102,7 @@ if __name__ == "__main__":
                     str(args.keystore.resolve()),
                     "--ks-key-alias",
                     args.alias,
+                    *password_args,
                     "--out",
                     str(candidate),
                     str(args.apk.resolve()),

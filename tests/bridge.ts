@@ -16,6 +16,7 @@ export async function bridge(page: Page, pair: object | null = null) {
       DPFEUpdate: ["install"],
       Keyboard: ["addListener"],
       App: ["addListener", "getLaunchUrl"],
+      AppLauncher: ["openUrl"],
       StatusBar: ["setStyle"],
       SplashScreen: ["hide"],
       Haptics: ["impact"],
@@ -69,6 +70,7 @@ export async function bridge(page: Page, pair: object | null = null) {
         },
         async nativePromise(plugin: string, method: string, args: any = {}) {
           calls.push({ plugin, method, args });
+          if (plugin === "AppLauncher") return { completed: true };
           if (plugin === "DPFEInbox") {
             if (method === "discard") device.share = undefined;
             return device.share ?? {};
