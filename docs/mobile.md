@@ -63,23 +63,34 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 & "$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat" verify --verbose .\android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Debug 签名仅供测试。发布前在 Android Studio 中用 Generate Signed Bundle / APK 创建签名 AAB，安全保管上传密钥、别名和密码，递增 `versionCode`。签名不一致时不能覆盖安装，卸载会清除本机记录，请先确认同步状态。
+Debug 构建仅供开发测试，不能用于正式安装或发布。正式包必须使用 DPFE 固定发布密钥；本项目的正式密钥保存在仓库外的 `$HOME/.android/dpfe/dpfe-release.p12`，别名为 `dpfe-release`，证书 SHA-256 为 `e7b6a0bb72db40b05d5353290bf09906e978130402c38502bef98b64a47df6f6`。请将密钥文件离线加密备份，并通过密码管理器另存密钥口令。`password.dpapi` 只能在原 Windows 账户环境解密，单独复制它和密钥文件不足以在新电脑恢复。不要向他人发送这两个文件或口令。
 
 ## 覆盖更新
 
 - 发布前运行一次 `npm run version:patch` 递增补丁号和双端构建号，同步 npm、后端、Docker、iOS 扩展和文档。日常编译不要重复递增。
 - Web 和 Android 启动时、前台运行满 6 小时或恢复联网后检查版本，成功后 6 小时内不重复自动检查。设置页可手动检查。Web 读取同源 `/api/health`，提示刷新。请同步部署 Web 与后端。提示不会在答题页弹出。
 - Android 直接分发版只查询 GitHub 仓库的最新正式 Release，要求标签为 `vX.Y.Z`，附件为 `DPFE-vX.Y.Z.apk`。用户点「下载更新」后，从固定仓库下载，包名、签名证书、版本名和递增构建号全部通过检查才打开系统安装器。首次需允许此来源安装应用。发布到 Google Play 前应移除侧载更新功能和 `REQUEST_INSTALL_PACKAGES`，改用商店渠道。iOS 更新交由原分发渠道。
-- GitHub 上的 v0.1.3 测试包使用 Android Debug 证书，SHA-256 为 `9d0ed348197a10cc552af170066209f40606d5cf1198da85ea07714989980697`，构建号 5。v0.1.2 证书不同。要覆盖 v0.1.3 必须保留当时的密钥库，换机器自动生成的同名文件无效。首次升级需手动安装，旧版没有自动检查功能。不要卸载未同步的旧版。
+- GitHub 上的 v0.1.3 是调试测试包，证书与本正式密钥不同，不能覆盖安装。v0.1.4 是首个正式签名 Android 包，之后所有 Android 发布都必须继续使用同一把 DPFE 密钥。签名不一致时不能覆盖安装，卸载会清除本机记录，请先确认同步状态。
 
-在原签名机器上将 Android SDK Build-Tools 加入 PATH。下面用 PowerShell 构建未签名 Release，再用**原密钥**签名。密码仅在本机提示时输入。最后一步对照已发布证书和工程版本，失败时不要发布。后续版本可给脚本追加上一个签名 APK 路径，比较实际构建号。
+将 Android SDK Build-Tools 加入 PATH。下面在签名机上用 Windows PowerShell 构建 Release，调用固定密钥签名并核对证书、调试标志和版本。请仅对已审核的代码使用正式密钥。可将上一版正式 APK 路径作为第二个位置参数，检查构建号是否递增。
 
 ```powershell
 npm run build
+if ($LASTEXITCODE) { throw "网页编译失败" }
 npx cap sync android
+if ($LASTEXITCODE) { throw "同步失败" }
 .\android\gradlew.bat -p android :app:assembleRelease
-python scripts/verify-apk.py android/app/build/outputs/apk/release/app-release-unsigned.apk --keystore "$HOME\.android\debug.keystore"
-if ($LASTEXITCODE -ne 0) { throw "不允许发布" }
+if ($LASTEXITCODE) { throw "Release 编译失败" }
+$keyDir = "$HOME\.android\dpfe"
+$secret = Get-Content "$keyDir\password.dpapi" -ErrorAction Stop | ConvertTo-SecureString -ErrorAction Stop
+try {
+    $env:DPFE_STORE_PASS = [Net.NetworkCredential]::new('', $secret).Password
+    python -I scripts/verify-apk.py android/app/build/outputs/apk/release/app-release-unsigned.apk --keystore "$keyDir\dpfe-release.p12"
+    if ($LASTEXITCODE) { throw "不允许发布" }
+} finally {
+    Remove-Item Env:\DPFE_STORE_PASS -ErrorAction SilentlyContinue
+    $secret.Dispose()
+}
 ```
 
 ## iOS：GitHub Actions 云编译

@@ -7,8 +7,14 @@ const config: CapacitorConfig = {
   webDir: "dist",
   backgroundColor: "#171717",
   loggingBehavior: "none",
-  android: { allowMixedContent: false },
-  ios: { contentInset: "never" },
+  android: {
+    allowMixedContent: false,
+    webContentsDebuggingEnabled: false,
+  },
+  ios: {
+    contentInset: "never",
+    webContentsDebuggingEnabled: false,
+  },
   server: { cleartext: false },
   plugins: {
     SplashScreen: {
