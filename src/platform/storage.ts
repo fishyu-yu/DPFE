@@ -3,6 +3,8 @@ import { Preferences } from "@capacitor/preferences";
 
 export const native = Capacitor.isNativePlatform();
 
+export const ios = native && Capacitor.getPlatform() === "ios";
+
 export const storage = {
   async get(key: string) {
     return native

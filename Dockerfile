@@ -9,7 +9,7 @@ RUN npm run build
 
 FROM python:3.12-slim-bookworm AS service
 LABEL org.opencontainers.image.title="DPFE" \
-    org.opencontainers.image.version="0.1.6" \
+    org.opencontainers.image.version="0.1.7" \
     org.opencontainers.image.vendor="Whale Network Inc." \
     org.opencontainers.image.licenses="GPL-3.0-only" \
     org.opencontainers.image.source="https://github.com/fishyu-yu/DPFE"

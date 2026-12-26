@@ -8,6 +8,11 @@ final class DPFEBridgeViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(DPFEWidgetPlugin())
         bridge?.registerPluginInstance(DPFEInboxPlugin())
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            bridge?.registerPluginInstance(GlassDockPlugin())
+        }
+        #endif
     }
 }
 
