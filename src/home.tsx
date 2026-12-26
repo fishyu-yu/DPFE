@@ -1,3 +1,4 @@
+import { native } from "./platform/storage";
 import { Plan } from "./plan";
 import { lazy, Suspense, useState, useEffect } from "react";
 import {
@@ -72,7 +73,7 @@ export function PublicCourses({ home = false }: { home?: boolean }) {
         <div className="hero guestIntro">
           <div className="welcome">
             <h1>{last ? "接着上次练" : "今天练哪个题库？"}</h1>
-            <p>进度保存在本机浏览器，登录后自动同步。</p>
+            <p>进度保存在本机{!native && "浏览器"}，登录后自动同步。</p>
           </div>
           <Illustration />
           {featured && (
@@ -183,6 +184,13 @@ export function Home() {
         </Empty>
       </>
     );
+  const recent = sorted.slice(0, 3);
+  const official = courses.filter(
+    (course) =>
+      course.ownership === "official" &&
+      !course.containsAI &&
+      (!native || !recent.includes(course)),
+  );
   const tasks = [
       `完成 ${s.goal} 道练习`,
       wrong ? `复习 ${wrong} 道错题` : "回顾今天的练习",
@@ -239,18 +247,16 @@ export function Home() {
           <h2>继续练习</h2>
           <RouteButton path="courses">全部题库</RouteButton>
         </div>
-        {sorted.slice(0, 3).map((c) => (
+        {recent.map((c) => (
           <CourseRow c={c} key={c.id} home />
         ))}
       </section>
-      {courses.some((x) => x.ownership === "official" && !x.containsAI) && (
+      {official.length > 0 && (
         <section>
           <h2>官方题库</h2>
-          {courses
-            .filter((x) => x.ownership === "official" && !x.containsAI)
-            .map((x) => (
-              <CourseRow key={x.id} c={x} home />
-            ))}
+          {official.map((x) => (
+            <CourseRow key={x.id} c={x} home />
+          ))}
         </section>
       )}
       <div className="lower">

@@ -1,4 +1,4 @@
-# DPFE v0.1.5 移动端
+# DPFE v0.1.6 移动端
 
 Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`com.f1shyu.dpfe`**，显示名为 DPFE。这个标识不是服务器地址。Android 的文件共享授权标识由 `${applicationId}.fileprovider` 生成，即 `com.f1shyu.dpfe.fileprovider`。使用旧应用标识的测试版和本版不能互相覆盖，请先同步原账号进度，再在新版登录。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
 
@@ -68,7 +68,7 @@ Debug 构建仅供开发测试，不能用于正式安装或发布。正式包�
 ## 覆盖更新
 
 - 发布前运行一次 `npm run version:patch` 递增补丁号和双端构建号，同步 npm、后端、Docker、iOS 扩展和文档。日常编译不要重复递增。
-- Web 和 Android 启动时、前台运行满 6 小时或恢复联网后检查版本，成功后 6 小时内不重复自动检查。设置页可手动检查。Web 读取同源 `/api/health`，提示刷新。请同步部署 Web 与后端。提示不会在答题页弹出。
+- Web 和 Android 启动时、前台运行满 6 小时或恢复联网后检查版本，成功后 6 小时内不重复自动检查。App 在登录/注册页右上角、「我的」和站点连接失败页均可手动检查，无需登录，更新源固定为 [GitHub Releases](https://github.com/fishyu-yu/DPFE/releases/latest)。iOS 仅手动检查并引导至发布页，未签名 IPA 需自行签名安装。Web 在设置页手动检查，读取同源 `/api/health`，提示刷新。请同步部署 Web 与后端。提示不会在答题页弹出。
 - Android 直接分发版只查询 GitHub 仓库的最新正式 Release，要求标签为 `vX.Y.Z`，附件为 `DPFE-vX.Y.Z.apk`。用户点「下载更新」后，从固定仓库下载，包名、签名证书、版本名和递增构建号全部通过检查才打开系统安装器。首次需允许此来源安装应用。发布到 Google Play 前应移除侧载更新功能和 `REQUEST_INSTALL_PACKAGES`，改用商店渠道。iOS 更新交由原分发渠道。
 - GitHub 上的 v0.1.3 是调试测试包，证书与本正式密钥不同，不能覆盖安装。0.1.4 是首个正式签名 Android 包，之后所有 Android 发布都必须继续使用同一把 DPFE 密钥。签名不一致时不能覆盖安装，卸载会清除本机记录，请先确认同步状态。
 
@@ -95,9 +95,9 @@ try {
 
 ## iOS：GitHub Actions 云编译
 
-[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.5-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
+[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.6-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
 
-工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.5，Android、iOS 与 npm 均为 0.1.5，构建号为 7。默认每次更新只递增补丁号。
+工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.6，Android、iOS 与 npm 均为 0.1.6，构建号为 8。默认每次更新只递增补丁号。
 
 ## iOS：借用 Mac 与 TestFlight
 

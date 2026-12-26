@@ -1,3 +1,4 @@
+import { native } from "./platform/storage";
 import { useState } from "react";
 import { CloudCheck, CloudOff, History } from "lucide-react";
 import { Button, Popup } from "./common";
@@ -74,7 +75,10 @@ function RestoreList({
       return null;
     }
   });
-  if (!list) return <p>无法读取本机备份，请检查浏览器存储权限。</p>;
+  if (!list)
+    return (
+      <p>无法读取本机备份，请检查{native ? "本机" : "浏览器"}存储权限。</p>
+    );
   const rows = list.flatMap((backup) =>
     courses.flatMap((c) => {
       const run = backup.state.runs[c.id];
@@ -114,7 +118,9 @@ function RestoreList({
   return (
     <>
       <p className="muted">
-        只显示此浏览器中当前账号的题库备份。请在发生回退时使用的设备和浏览器上查看。
+        {native
+          ? "这里只显示当前账号在这台设备上的题库备份。"
+          : "只显示此浏览器中当前账号的题库备份。请在发生回退时使用的设备和浏览器上查看。"}
       </p>
       <div>{rows.length ? rows : "暂无可恢复的本机练习记录。"}</div>
     </>

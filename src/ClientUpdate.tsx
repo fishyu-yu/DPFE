@@ -1,8 +1,9 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { ArrowUpCircle, ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { version as current } from "../package.json";
 import { needsUpgrade } from "./apiClient";
-import { Button, Popup } from "./common";
+import { Button, LoadingLine, Popup } from "./common";
 import { native } from "./platform/storage";
 import { flushBeforeAuth, notify } from "./store";
 
@@ -10,9 +11,12 @@ const installer = registerPlugin<{
   install(options: { version: string }): Promise<void>;
 }>("DPFEUpdate");
 const android = Capacitor.getPlatform() === "android";
+const releases = "https://github.com/fishyu-yu/DPFE/releases/latest";
 const interval = 6 * 60 * 60 * 1000;
 
-async function latest() {
+type Result = "checking" | "failed" | "current" | { version: string };
+
+async function latest(): Promise<Result> {
   // Never take an executable URL from a configurable study server.
   const response = await fetch(
     native
@@ -31,25 +35,23 @@ async function latest() {
     ? /^v(\d+\.\d+\.\d+)$/.exec(data.tag_name)?.[1]
     : data.version;
   if (!version || !/^\d+\.\d+\.\d+$/.test(version)) throw Error();
-  if (!needsUpgrade(version)) return "";
+  if (native && (data.prerelease || data.draft)) throw Error();
+  if (!needsUpgrade(version)) return "current";
   if (
-    native &&
-    (data.prerelease ||
-      data.draft ||
-      !data.assets?.some(
-        (asset: { name: string }) => asset.name === "DPFE-v" + version + ".apk",
-      ))
+    android &&
+    !data.assets?.some(
+      (asset: { name: string }) => asset.name === `DPFE-v${version}.apk`,
+    )
   )
-    return "";
-  return version;
+    throw Error();
+  return { version };
 }
 
 export function useClientUpdate() {
-  const [version, setVersion] = useState("");
-  const pending = useRef(false);
+  const [result, show] = useState<Result | null>(null);
+  const pending = useRef<{ manual: boolean } | null>(null);
   const last = useRef(0);
   async function check(manual = false) {
-    if (pending.current || (native && !android)) return;
     if (
       !manual &&
       (!navigator.onLine ||
@@ -57,19 +59,25 @@ export function useClientUpdate() {
         Date.now() - last.current < interval)
     )
       return;
-    pending.current = true;
-    try {
-      const next = await latest();
-      last.current = Date.now();
-      setVersion(next);
-      if (manual && !next) notify("当前已是最新可用版本");
-    } catch {
-      if (manual) notify("无法检查更新，请稍后重试");
-    } finally {
-      pending.current = false;
+    if (manual && native) show("checking");
+    if (pending.current) {
+      if (manual) pending.current.manual = true;
+      return;
     }
+    const request = { manual };
+    pending.current = request;
+    const next = await latest().catch(() => "failed" as const);
+    if (pending.current !== request) return;
+    pending.current = null;
+    if (next !== "failed") last.current = Date.now();
+    if (typeof next === "object" || (native && request.manual)) show(next);
+    else if (request.manual)
+      notify(
+        next === "failed" ? "无法检查更新，请稍后重试" : "当前已是最新可用版本",
+      );
   }
   useEffect(() => {
+    if (native && !android) return;
     const auto = () => void check();
     auto();
     document.addEventListener("visibilitychange", auto);
@@ -81,23 +89,43 @@ export function useClientUpdate() {
       clearInterval(timer);
     };
   }, []);
+  const manual = () => void check(true);
   return {
-    manual: !native || android ? () => void check(true) : undefined,
-    dialog: version && (
-      <UpdateDialog version={version} close={() => setVersion("")} />
+    manual,
+    dialog: result && (
+      <UpdateDialog
+        result={result}
+        retry={manual}
+        close={() => {
+          pending.current = null;
+          show(null);
+        }}
+      />
     ),
   };
 }
 
+export function UpdateButton({ check }: { check: () => void }) {
+  return (
+    <button type="button" className="checkUpdate" onClick={check}>
+      <ArrowUpCircle size={17} />
+      检查更新
+    </button>
+  );
+}
+
 function UpdateDialog({
-  version,
+  result,
+  retry,
   close,
 }: {
-  version: string;
+  result: Result;
+  retry: () => void;
   close: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const version = typeof result === "object" ? result.version : "";
   async function install() {
     setBusy(true);
     setError("");
@@ -112,23 +140,52 @@ function UpdateDialog({
       setBusy(false);
     }
   }
+  const title = version
+    ? `发现新版本 v${version}`
+    : result === "checking"
+      ? "正在检查更新…"
+      : result === "current"
+        ? "当前已是最新可用版本"
+        : "无法检查更新";
   return (
-    <Popup title={"发现新版本 v" + version} close={close}>
-      <p>
-        当前版本 v{current}。
-        {native
-          ? "将从 GitHub 下载并核对安装包，安装需系统确认。"
-          : "刷新后使用新版，请先保存正在编辑的内容。"}
-      </p>
+    <Popup title={title} close={close}>
+      {!native ? (
+        <p>当前版本 v{current}。刷新后使用新版，请先保存正在编辑的内容。</p>
+      ) : (
+        <div className="updateDetails">
+          <div className="row wrap">
+            <small>当前版本 v{current}</small>
+            <a href={releases} target="_blank" rel="noreferrer">
+              GitHub Releases <ExternalLink size={14} />
+            </a>
+          </div>
+          {result === "checking" && <LoadingLine />}
+          {result === "failed" && (
+            <p role="alert">请检查网络连接，或稍后重试。</p>
+          )}
+          {version && (
+            <p>
+              {android
+                ? "从 GitHub 下载并校验安装包后，请在系统提示中确认安装。"
+                : "请前往 GitHub Releases 查看新版。未签名的 IPA 需签名后才能安装。"}
+            </p>
+          )}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
-      <div className="row wrap">
-        <Button disabled={busy} onClick={install}>
-          {busy ? "正在更新…" : native ? "下载更新" : "刷新更新"}
-        </Button>
-        <Button variant="outline" onClick={close}>
-          稍后再说
-        </Button>
-      </div>
+      {result !== "checking" && (
+        <div className={native ? "row wrap updateActions" : "row wrap"}>
+          {version && (!native || android) && (
+            <Button disabled={busy} onClick={install}>
+              {busy ? "正在更新…" : native ? "下载更新" : "刷新更新"}
+            </Button>
+          )}
+          {result === "failed" && <Button onClick={retry}>重新检查</Button>}
+          <Button variant="outline" onClick={close}>
+            {version ? "稍后再说" : "知道了"}
+          </Button>
+        </div>
+      )}
     </Popup>
   );
 }

@@ -1,4 +1,4 @@
-import { useClientUpdate } from "./ClientUpdate";
+import { UpdateButton, useClientUpdate } from "./ClientUpdate";
 import { usePullToRefresh } from "./platform/gestures";
 import { gateEnabled, watchIdle } from "./platform/biometrics";
 import { version as appVersion } from "../package.json";
@@ -314,22 +314,43 @@ function App() {
         {update.dialog}
         <ServerSettings login open={err === outdated} />
         <Button onClick={() => location.reload()}>重新连接</Button>
+        {native && <UpdateButton check={update.manual} />}
         <AgreementLinks />
       </div>
     ) : (
       <Wait />
     );
-  if (!dismissed && needsUpgrade(capabilities()?.min_client_version))
+  if (!dismissed && !quiz && needsUpgrade(capabilities()?.min_client_version))
     return (
       <Popup title="建议升级 App" close={() => dismiss(true)}>
         <p>
           当前站点建议使用 v{capabilities()?.min_client_version}{" "}
           或更新版本。你仍可使用当前版本。
         </p>
+        {native && (
+          <UpdateButton
+            check={() => {
+              dismiss(true);
+              if (
+                !["home", "settings", "login"].includes(page) &&
+                !h.login &&
+                !h.reset
+              )
+                go("settings");
+              update.manual();
+            }}
+          />
+        )}
         <Button onClick={() => dismiss(true)}>继续使用</Button>
       </Popup>
     );
-  if (h.reset) return <ResetPassword />;
+  if (h.reset)
+    return (
+      <>
+        <ResetPassword checkUpdate={update.manual} />
+        {native && update.dialog}
+      </>
+    );
   const requiresNetwork =
     h.offline &&
     [
@@ -344,6 +365,7 @@ function App() {
   if (
     h.login ||
     page === "login" ||
+    (native && page === "admin" && h.guest && !requiresNetwork) ||
     (!requiresNetwork &&
       h.local &&
       ((page === "tutor" && !h.ai.ready) ||
@@ -351,7 +373,7 @@ function App() {
   )
     return (
       <>
-        <Login closed={h.closed} guest={h.guest} />
+        <Login closed={h.closed} guest={h.guest} checkUpdate={update.manual} />
         {update.dialog}
       </>
     );
@@ -440,7 +462,7 @@ function App() {
         return h.admin ? (
           <Admin tab={id} />
         ) : h.guest ? (
-          <Login closed={h.closed} guest />
+          <Login closed={h.closed} guest checkUpdate={update.manual} />
         ) : (
           <Wait error="仅管理员可以访问" />
         );
@@ -579,7 +601,7 @@ function App() {
                   <MessageCircle />
                 </button>
               )}
-              {h.local && (
+              {h.local && (!native || page !== "settings") && (
                 <Button size="sm" onClick={() => go("login")}>
                   登录
                 </Button>
@@ -646,6 +668,7 @@ if (!native && import.meta.env.PROD && "serviceWorker" in navigator) {
     .register("/offline-worker.js")
     .catch(() => notify("当前浏览器无法离线加载页面"));
 }
+if (native) document.documentElement.setAttribute("data-native", "");
 installKeyboard();
 installExternalLinks(notify);
 createRoot(document.getElementById("root")!).render(

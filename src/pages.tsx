@@ -16,6 +16,7 @@ import {
   DeleteAccount,
   RegistrationPrivacy,
 } from "./AccountPrivacy";
+import { UpdateButton } from "./ClientUpdate";
 import { ServerSettings } from "./ServerSettings";
 import { lazy, useEffect, useState } from "react";
 import type { ThemeMode } from "./main";
@@ -483,7 +484,7 @@ export function Settings({
   checkUpdate,
 }: {
   mode: ThemeMode;
-  checkUpdate?: () => void;
+  checkUpdate: () => void;
 }) {
   const { guest, local, canDemo, name, ai, admin, state: s } = useHome(),
     [key, K] = useState(""),
@@ -524,13 +525,20 @@ export function Settings({
             {guest ? "登录 / 注册" : "退出登录"}
           </Button>
         </div>
+        {native && (
+          <div className="listRow appUpdateRow">
+            <span>应用更新</span>
+            <UpdateButton check={checkUpdate} />
+          </div>
+        )}
         {!local && <Corrections />}
         <SummaryBlock />
         {!local && <ProgressSync />}
         {native && <DeviceSettings />}
         {local && (
           <p className="muted">
-            清除浏览器数据会删除本机记录。登录或注册后，本机练习会自动合并到该账号。
+            清除{native ? "应用" : "浏览器"}
+            数据会删除本机记录。登录或注册后，本机练习会自动合并到该账号。
           </p>
         )}
         <label className="listRow">
@@ -630,7 +638,7 @@ export function Settings({
             <Compass />
             题库广场
           </RouteButton>
-          {!local && (
+          {!local && !(native && guest) && (
             <RouteButton path="login">
               <UsersRound />
               切换账号
@@ -645,7 +653,7 @@ export function Settings({
         </nav>
         {!guest && <PasswordChange />}
         <ServerSettings />
-        {checkUpdate && (
+        {!native && (
           <Button variant="outline" onClick={checkUpdate}>
             检查更新
           </Button>
@@ -782,12 +790,12 @@ export function Settings({
         )}
         <AgreementLinks />
         {!guest && <DeleteAccount />}
-        <small>DPFE v{appVersion} · Whale Network Inc.</small>
+        {!native && <small>DPFE v{appVersion} · Whale Network Inc.</small>}
       </div>
     </>
   );
 }
-export function ResetPassword() {
+export function ResetPassword({ checkUpdate }: { checkUpdate: () => void }) {
   const { name } = useHome();
   return (
     <div className="login">
@@ -800,6 +808,7 @@ export function ResetPassword() {
         退出登录
       </Button>
       <ServerSettings />
+      {native && <UpdateButton check={checkUpdate} />}
       <small>
         <AgreementLinks /> DPFE v{appVersion}
       </small>
@@ -809,7 +818,9 @@ export function ResetPassword() {
 export function Login({
   closed,
   guest,
+  checkUpdate,
 }: {
+  checkUpdate: () => void;
   closed?: boolean;
   guest?: boolean;
 }) {
@@ -849,16 +860,26 @@ export function Login({
       setSending(false);
     }
   }
+  const brand = (
+    <div className="brand">
+      <img
+        className={site.logo ? "customLogo" : ""}
+        src={site.logo || "/icon.svg"}
+        alt=""
+      />
+      <span className="truncate">{site.name}</span>
+    </div>
+  );
   return (
     <div className="login loginEntry">
-      <div className="brand">
-        <img
-          className={site.logo ? "customLogo" : ""}
-          src={site.logo || "/icon.svg"}
-          alt=""
-        />
-        <span className="truncate">{site.name}</span>
-      </div>
+      {native ? (
+        <div className="loginHead">
+          {brand}
+          <UpdateButton check={checkUpdate} />
+        </div>
+      ) : (
+        brand
+      )}
       {currentServer() !== defaultServer && (
         <p className="serverIdentity">当前服务器：{currentServer()}</p>
       )}
