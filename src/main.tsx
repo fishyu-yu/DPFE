@@ -5,7 +5,7 @@ import { version as appVersion } from "../package.json";
 import { native } from "./platform/storage";
 import { installExternalLinks } from "./platform/externalLinks";
 import { onBackButton, exitApp } from "./platform/backButton";
-import { PrivacyPolicy } from "./AccountPrivacy";
+import { AgreementLinks, PrivacyPolicy } from "./AccountPrivacy";
 import { statusBar, hideSplash } from "./platform/statusBar";
 import {
   initClient,
@@ -314,7 +314,7 @@ function App() {
         {update.dialog}
         <ServerSettings login open={err === outdated} />
         <Button onClick={() => location.reload()}>重新连接</Button>
-        <a href="#/privacy">隐私政策</a>
+        <AgreementLinks />
       </div>
     ) : (
       <Wait />

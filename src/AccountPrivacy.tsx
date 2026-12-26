@@ -100,10 +100,77 @@ export function DeleteAccount() {
   );
 }
 
-export function PrivacyPolicy() {
+const agreementSite = "https://dpfe-agreement.f1shyu.com/";
+
+export function AgreementLinks({ online = false }: { online?: boolean }) {
   return (
-    <article className="login privacy">
-      <h1>隐私政策</h1>
+    <span className="agreementLinks">
+      {online ? (
+        <a href={`${agreementSite}#privacy`} target="_blank" rel="noreferrer">
+          隐私政策网页版
+        </a>
+      ) : (
+        <a href="#/privacy">隐私政策</a>
+      )}
+      <a href={`${agreementSite}#terms`} target="_blank" rel="noreferrer">
+        服务条款（草案）
+      </a>
+      <a href={`${agreementSite}#delete`} target="_blank" rel="noreferrer">
+        账号删除说明
+      </a>
+    </span>
+  );
+}
+
+export function RegistrationPrivacy({
+  read,
+  onChange,
+}: {
+  read: boolean;
+  onChange: (read: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="row text-sm">
+        <label className="row">
+          <input
+            type="checkbox"
+            required
+            checked={read}
+            onChange={(e) => onChange(e.target.checked)}
+            aria-label="我已阅读隐私政策"
+          />
+          我已阅读
+        </label>
+        <button
+          type="button"
+          className="text-ring underline underline-offset-4"
+          onClick={() => setOpen(true)}
+        >
+          《隐私政策》
+        </button>
+      </div>
+      {open && (
+        <Popup wide title="隐私政策" close={() => setOpen(false)}>
+          <PrivacyText />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setOpen(false)}
+          >
+            返回注册
+          </Button>
+        </Popup>
+      )}
+    </>
+  );
+}
+
+function PrivacyText() {
+  return (
+    <>
+      <AgreementLinks online />
       <small>DPFE · 更新日期：2026 年 12 月 23 日</small>
       <p>
         当前连接：{currentServer()}。DPFE（Whale Network
@@ -192,16 +259,15 @@ export function PrivacyPolicy() {
         <br />
         站点专用联系：Connect_DPFE
       </p>
-      <p>
-        <a
-          href="https://agreement.f1shyu.com/"
-          target="_blank"
-          rel="noreferrer"
-        >
-          隐私政策网页版
-        </a>
-        （预留地址，内容尚未上线，以本页为准。）
-      </p>
+    </>
+  );
+}
+
+export function PrivacyPolicy() {
+  return (
+    <article className="login privacy">
+      <h1>隐私政策</h1>
+      <PrivacyText />
       <Button
         variant="outline"
         onClick={() =>

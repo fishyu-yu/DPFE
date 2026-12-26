@@ -2319,6 +2319,24 @@ main > .loadingRegion {
   }
 }
 
+.agreementLinks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  font-size: 14px;
+  color: var(--teal);
+}
+.agreementLinks a {
+  padding-block: 10px;
+  text-underline-offset: 4px;
+}
+.agreementLinks a:hover {
+  text-decoration: underline;
+}
+.loginEntry > small .agreementLinks {
+  justify-content: center;
+}
 .privacy {
   width: min(680px, 90%);
   line-height: 1.8;

@@ -254,6 +254,22 @@ test("registration requires a mailbox and a code", async ({ page: p }) => {
   await btn(p, "注册新账号").click();
   await expect(btn(p, "发送验证码")).toBeDisabled();
   await p.locator("[name=email]").fill("student@example.org");
+  const read = p.getByRole("checkbox", { name: "我已阅读隐私政策" });
+  await expect(read).not.toBeChecked();
+  await expect(btn(p, "发送验证码")).toBeDisabled();
+  await expect(btn(p, "注册并开始")).toBeDisabled();
+  await btn(p, "《隐私政策》").click();
+  const policy = p.getByRole("dialog", { name: "隐私政策" });
+  await expect(policy).toContainText("账号、设备与学习");
+  await expect(policy.getByText("隐私政策网页版")).toHaveAttribute(
+    "href",
+    "https://dpfe-agreement.f1shyu.com/#privacy",
+  );
+  await btn(p, "返回注册").click();
+  await expect(read).not.toBeChecked();
+  await expect(p.locator("[name=email]")).toHaveValue("student@example.org");
+  await read.check();
+  await expect(btn(p, "注册并开始")).toBeEnabled();
   await p.route("**/api/auth/send-code", async (route) => {
     expect(route.request().postDataJSON()).toEqual({
       email: "student@example.org",

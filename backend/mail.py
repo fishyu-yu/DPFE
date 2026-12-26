@@ -63,16 +63,65 @@ def config(c, cipher):
     raise HTTPException(503, "尚未配置发信邮箱，请联系管理员")
 
 
-def send(smtp, recipient, code=None):
+def make_message(sender, recipient, code=None):
+    if code is not None:
+        if not re.fullmatch(r"[0-9]{6}", code):
+            raise ValueError("需要 6 位数字验证码")
+        subject = "DPFE 注册验证码"
+        title = "验证你的邮箱"
+        intro = "欢迎使用 DPFE！请在注册页面输入下方验证码，完成账号创建。"
+        highlight = code
+        caption = "10 分钟内有效，重新获取后旧码失效。"
+        notice = "请勿向任何人透露验证码，包括站点管理员。如果不是你本人申请注册，请忽略这封邮件。"
+    else:
+        subject = "DPFE 发信测试"
+        title = "发信测试成功"
+        intro = "你收到了来自 DPFE 管理后台的测试邮件。此邮箱已能通过当前配置发送邮件。"
+        highlight = "投递成功"
+        caption = "这是一封测试邮件，不含注册验证码。"
+        notice = "如果不是你发起的测试，请联系站点管理员核实发信设置。"
+
     message = EmailMessage()
-    message["From"] = smtp.sender
+    message["From"] = sender
     message["To"] = recipient
-    message["Subject"] = "DPFE 注册验证码" if code else "DPFE 发信测试"
+    message["Subject"] = subject
     message.set_content(
-        f"你的注册验证码为 {code}，10 分钟内有效。请勿转发。若非本人操作，请忽略本邮件。"
-        if code
-        else "发信测试成功，可以使用此邮箱发送注册验证码。"
+        f"DPFE · {title}\n\n{intro}\n\n{highlight}\n{caption}\n\n{notice}\n\n此邮件由 DPFE 自动发送，无需回复。"
     )
+    message.add_alternative(
+        f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{subject}</title></head>
+<body style="margin:0;background:#f7f7f5;color:#171717">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f7f7f5">
+<tr><td align="center" style="padding:32px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff"
+ style="max-width:520px;border:1px solid #e6e6e1;border-radius:16px;text-align:left">
+<tr><td style="padding:28px 6% 0">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+<tr><td width="34" height="34" align="center" bgcolor="#171717"
+ style="border-radius:9px;color:#ffffff;font:bold italic 23px/34px Arial,sans-serif;letter-spacing:1px">//</td>
+<td style="padding-left:10px;font-size:20px;letter-spacing:-0.5px"><strong>DPFE</strong></td>
+<td align="right" style="font-size:13px;color:#6b6b66">期末刷题</td></tr></table>
+<h1 style="margin:32px 0 10px;font-size:24px;line-height:34px;color:#171717">{title}</h1>
+<p style="margin:0 0 22px;font-size:15px;line-height:26px;color:#41413d">{intro}</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+<tr><td align="center" bgcolor="#e5f0ed" style="padding:20px 4px;border-radius:10px;color:#0f766e">
+<strong style="font-size:34px;line-height:46px;letter-spacing:5px;font-variant-numeric:tabular-nums;white-space:nowrap">{highlight}</strong>
+<p style="margin:6px 0 0;font-size:13px;line-height:21px">{caption}</p>
+</td></tr></table>
+<p style="margin:22px 0 26px;font-size:14px;line-height:24px;color:#41413d">{notice}</p>
+</td></tr>
+<tr><td style="padding:0 6% 22px"><p style="margin:0;border-top:1px solid #e6e6e1;padding-top:18px;font-size:13px;line-height:20px;color:#6b6b66">此邮件由 DPFE 自动发送，无需回复。</p></td></tr>
+</table></td></tr></table></body></html>""",
+        subtype="html",
+    )
+    return message
+
+
+def send(smtp, recipient, code=None):
+    message = make_message(smtp.sender, recipient, code)
     context = ssl.create_default_context()
     try:
         if smtp.security == "ssl":

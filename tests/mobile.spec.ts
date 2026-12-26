@@ -110,6 +110,36 @@ test("server health, isolated bearer session, reload, refresh and expiry", async
   ).toEqual([]);
 });
 
+test("App opens agreement pages externally without leaving local privacy", async ({
+  page,
+  request,
+}) => {
+  await defaultSite(page, request);
+  await page.goto("/#/login");
+  await page.getByRole("link", { name: "隐私政策", exact: true }).click();
+  for (const [name, hash] of [
+    ["隐私政策网页版", "privacy"],
+    ["服务条款（草案）", "terms"],
+    ["账号删除说明", "delete"],
+  ]) {
+    await page.getByRole("link", { name }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as any).device.calls
+              .filter(
+                (c: any) =>
+                  c.plugin === "AppLauncher" && c.method === "openUrl",
+              )
+              .at(-1)?.args.url,
+        ),
+      )
+      .toBe(`https://dpfe-agreement.f1shyu.com/#${hash}`);
+    await expect(page).toHaveURL(/#\/privacy$/);
+  }
+});
+
 test("privacy and account deletion require the current password", async ({
   page,
   request,
@@ -161,7 +191,7 @@ test("privacy and account deletion require the current password", async ({
   await expect(page.getByText(/Connect_DPFE/)).toBeVisible();
   await expect(
     page.getByRole("link", { name: "隐私政策网页版" }),
-  ).toHaveAttribute("href", "https://agreement.f1shyu.com/");
+  ).toHaveAttribute("href", "https://dpfe-agreement.f1shyu.com/#privacy");
   await page.getByRole("button", { name: "返回", exact: true }).click();
   await page.getByRole("button", { name: "删除账号" }).click();
   const dialog = page.getByRole("dialog");
