@@ -2,7 +2,14 @@ import { Corrections } from "./corrections";
 import { TopicAdmin } from "./topics";
 import { exportFile } from "./platform/share";
 import { useState, useEffect, lazy } from "react";
-import { Button, Tabs, Wait, Empty, LoadingRegion } from "./common";
+import {
+  Button,
+  Tabs,
+  Wait,
+  Empty,
+  LoadingRegion,
+  PreferenceInput,
+} from "./common";
 import { api, refresh, notify, go, type Full } from "./store";
 import { MailSettings, UpdateSettings } from "./maintenance";
 import { FileDown, Plus, Trash2 } from "lucide-react";
@@ -235,20 +242,15 @@ function Policy({
     >
       <h2>访问与用量</h2>
       <label className="row">
-        <input
+        <PreferenceInput
           name="registration"
-          type="checkbox"
           defaultChecked={data.registration}
         />
         允许新用户注册
       </label>
       <small>注册需验证邮箱。请在下方配置发信邮箱。</small>
       <label className="row">
-        <input
-          name="shared_ai"
-          type="checkbox"
-          defaultChecked={data.shared_ai}
-        />
+        <PreferenceInput name="shared_ai" defaultChecked={data.shared_ai} />
         允许成员使用站点 AI
       </label>
       <label>
@@ -264,7 +266,7 @@ function Policy({
         <small>包括个人接口，填 0 暂停调用。额度按北京时间 0 点更新。</small>
       </label>
       <label className="row">
-        <input name="guest_ai" type="checkbox" defaultChecked={data.guest_ai} />
+        <PreferenceInput name="guest_ai" defaultChecked={data.guest_ai} />
         允许访客使用站点 AI
       </label>
       <small>

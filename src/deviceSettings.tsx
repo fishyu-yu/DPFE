@@ -15,7 +15,7 @@ import {
 } from "./platform/push";
 import { useEffect, useState } from "react";
 import { currentServer, capabilities, offlineUser } from "./apiClient";
-import { Button, Popup } from "./common";
+import { Button, Popup, SettingSwitch } from "./common";
 import {
   api,
   useHome,
@@ -241,16 +241,12 @@ export function DeviceSettings() {
         <div>
           学习提醒<small>仅本机定时，无需服务器推送</small>
         </div>
-        <Button
-          role="switch"
-          aria-label="学习提醒"
-          aria-checked={reminders}
+        <SettingSwitch
+          label="学习提醒"
+          checked={reminders}
           disabled={busy}
-          variant="outline"
-          onClick={() => update({ reminders: !reminders })}
-        >
-          {reminders ? "已开启" : "已关闭"}
-        </Button>
+          onToggle={() => update({ reminders: !reminders })}
+        />
       </div>
       {error && (
         <p className="no" role="alert">
@@ -322,16 +318,12 @@ export function DeviceSettings() {
           </small>
         </div>
         {supported && (
-          <Button
-            variant="outline"
-            role="switch"
-            aria-label="服务器通知"
-            aria-checked={!!prefs.push}
+          <SettingSwitch
+            label="服务器通知"
+            checked={!!prefs.push}
             disabled={busy || h.offline}
-            onClick={() => update({ push: !prefs.push })}
-          >
-            {prefs.push ? "已开启" : "已关闭"}
-          </Button>
+            onToggle={() => update({ push: !prefs.push })}
+          />
         )}
       </div>
       {!h.guest && (
@@ -339,32 +331,24 @@ export function DeviceSettings() {
           <div>
             待复习角标<small>显示错题数，需系统和启动器支持</small>
           </div>
-          <Button
-            variant="outline"
-            role="switch"
-            aria-label="待复习角标"
+          <SettingSwitch
+            label="待复习角标"
             disabled={busy}
-            aria-checked={prefs.badge !== false}
-            onClick={() => update({ badge: prefs.badge === false })}
-          >
-            {prefs.badge === false ? "已关闭" : "已开启"}
-          </Button>
+            checked={prefs.badge !== false}
+            onToggle={() => update({ badge: prefs.badge === false })}
+          />
         </div>
       )}
       <div className="listRow">
         <div>
           答题震动<small>答对轻震，答错重震</small>
         </div>
-        <Button
-          role="switch"
-          variant="outline"
-          aria-label="答题震动"
-          aria-checked={prefs.haptics !== false}
+        <SettingSwitch
+          label="答题震动"
+          checked={prefs.haptics !== false}
           disabled={busy}
-          onClick={() => update({ haptics: prefs.haptics === false })}
-        >
-          {prefs.haptics === false ? "已关闭" : "已开启"}
-        </Button>
+          onToggle={() => update({ haptics: prefs.haptics === false })}
+        />
       </div>
       {!h.guest && (
         <div className="listRow">
@@ -374,16 +358,12 @@ export function DeviceSettings() {
               冷启动或后台超过 5 分钟后验证，失败可用原账号密码联网解锁。
             </small>
           </div>
-          <Button
-            role="switch"
-            variant="outline"
-            aria-label="生物识别解锁"
-            aria-checked={protectedApp}
+          <SettingSwitch
+            label="生物识别解锁"
+            checked={protectedApp}
             disabled={busy}
-            onClick={changeGate}
-          >
-            {protectedApp ? "已开启" : "已关闭"}
-          </Button>
+            onToggle={changeGate}
+          />
         </div>
       )}
     </section>

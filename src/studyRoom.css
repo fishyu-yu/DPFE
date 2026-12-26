@@ -24,7 +24,7 @@
   background: var(--teal);
 }
 .studyCount[data-state="open"],
-.settingsBlock [role="switch"][aria-checked="true"] {
+.settingsBlock button[role="switch"][aria-checked="true"] {
   background: var(--active);
   color: var(--teal);
   border-color: var(--teal);

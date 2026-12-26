@@ -1,6 +1,6 @@
 {
   "name": "dpfe",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "DPFE · 支持 Web、Android 和 iOS 的自托管期末复习平台",
   "directories": {
     "test": "tests"
@@ -50,6 +50,7 @@
     "@tanstack/react-table": "^8.21.3",
     "@tiptap/react": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
+    "@zakisheriff/liquid-glass": "4.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "codemirror": "^6.0.2",

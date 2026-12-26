@@ -1,5 +1,5 @@
 import type { Run } from "./store";
-import { native } from "./platform/storage";
+import { ios, native } from "./platform/storage";
 import { shareText } from "./platform/share";
 import { currentServer } from "./apiClient";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
@@ -20,6 +20,61 @@ import {
 import { BookOpen, ChevronRight, Share2, Copy, Check } from "lucide-react";
 import { Subject } from "./art";
 export { Button };
+
+export function PreferenceInput(props: React.ComponentProps<"input">) {
+  if (!ios) return <input type="checkbox" {...props} />;
+  return (
+    <input
+      type="checkbox"
+      {...{ switch: "" }}
+      role="switch"
+      className={
+        "switch" in HTMLInputElement.prototype
+          ? "iosSwitch"
+          : "iosSwitch legacySwitch"
+      }
+      {...props}
+    />
+  );
+}
+
+export function SettingSwitch({
+  label,
+  checked,
+  disabled,
+  onToggle,
+  description,
+  icon,
+}: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+  description?: string;
+  icon?: ReactNode;
+}) {
+  const attrs = {
+    "aria-label": label,
+    "aria-describedby": description,
+    disabled,
+  };
+  return ios ? (
+    <label className="row switchTarget">
+      <PreferenceInput {...attrs} checked={checked} onChange={onToggle} />
+    </label>
+  ) : (
+    <Button
+      {...attrs}
+      variant="outline"
+      role="switch"
+      aria-checked={checked}
+      onClick={onToggle}
+    >
+      {icon}
+      {checked ? "已开启" : "已关闭"}
+    </Button>
+  );
+}
 export function Popup({
   title,
   close,

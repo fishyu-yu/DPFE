@@ -62,7 +62,16 @@ import {
   flushBeforeAuth,
   type Course,
 } from "./store";
-import { Button, Tabs, Empty, Line, Share, RouteButton } from "./common";
+import {
+  Button,
+  Tabs,
+  Empty,
+  Line,
+  Share,
+  RouteButton,
+  SettingSwitch,
+  PreferenceInput,
+} from "./common";
 import { TrendBlock } from "./home";
 import { Subject } from "./art";
 import { BlockList, chatRules, defaultOpacity } from "./studyRoom";
@@ -561,20 +570,16 @@ export function Settings({
                 消息全站可见，模考期间暂停。{chatRules}
               </p>
             </div>
-            <Button
-              variant="outline"
-              role="switch"
-              aria-label="聊天弹幕"
-              aria-describedby="danmakuInfo"
-              aria-checked={!!s.danmaku}
-              onClick={() => {
+            <SettingSwitch
+              label="聊天弹幕"
+              description="danmakuInfo"
+              checked={!!s.danmaku}
+              onToggle={() => {
                 change({ danmaku: !s.danmaku });
                 void flush().catch(notify);
               }}
-            >
-              <MessageCircle />
-              {s.danmaku ? "已开启" : "已关闭"}
-            </Button>
+              icon={<MessageCircle />}
+            />
           </div>
         )}
         {!guest && <BlockList />}
@@ -712,8 +717,7 @@ export function Settings({
               · 今日已调用 {ai.used} / {ai.limit} 次
             </p>
             <label className="row my-4">
-              <input
-                type="checkbox"
+              <PreferenceInput
                 checked={!!s.autoFill}
                 onChange={(e) => change({ autoFill: e.target.checked })}
               />

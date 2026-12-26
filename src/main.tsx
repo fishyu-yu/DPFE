@@ -3,7 +3,6 @@ import { usePullToRefresh } from "./platform/gestures";
 import { gateEnabled, watchIdle } from "./platform/biometrics";
 import { version as appVersion } from "../package.json";
 import { ios, native } from "./platform/storage";
-import { attachGlassDock } from "./platform/glassDock";
 import { installExternalLinks } from "./platform/externalLinks";
 import { onBackButton, exitApp } from "./platform/backButton";
 import { AgreementLinks, PrivacyPolicy } from "./AccountPrivacy";
@@ -59,6 +58,7 @@ import {
   SidebarGroupLabel,
   SidebarContent,
 } from "./components/ui/sidebar";
+const IOSDock = lazy(() => import("./platform/IOSDock"));
 const Unlock = lazy(() => import("./unlock"));
 const NativeRuntime = lazy(() =>
   import("./deviceSettings").then((m) => ({ default: m.NativeRuntime })),
@@ -412,6 +412,9 @@ function App() {
     : ["import", "setup", "manage"].includes(page)
       ? "courses"
       : page;
+  const mobileActive = ["favorites", "notes", "stats"].includes(page)
+    ? "review"
+    : active;
   function navigate(p: string) {
     S(false);
     Q("");
@@ -428,13 +431,7 @@ function App() {
     <button
       key={p}
       className={
-        "navlink " +
-        (p === active ||
-        (bar &&
-          p === "review" &&
-          ["favorites", "notes", "stats"].includes(page))
-          ? "active"
-          : "")
+        "navlink " + (p === (bar ? mobileActive : active) ? "active" : "")
       }
       onClick={(event) => {
         if (native && bar && event.detail) {
@@ -647,8 +644,23 @@ function App() {
         )}
       </div>
       {!quiz && page !== "exam" && (
-        <nav className="bottomNav" ref={ios ? attachGlassDock : undefined}>
-          {mobile.map((n) => link(n, true))}
+        <nav
+          className={ios ? "bottomNav iosDock" : "bottomNav"}
+          aria-label="底部导航"
+        >
+          {ios ? (
+            <Suspense fallback={null}>
+              <IOSDock
+                tabs={mobile}
+                active={mobileActive}
+                page={page}
+                dark={dark}
+                navigate={navigate}
+              />
+            </Suspense>
+          ) : (
+            mobile.map((n) => link(n, true))
+          )}
         </nav>
       )}
       {search && (

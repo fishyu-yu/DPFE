@@ -28,7 +28,15 @@ import {
   TableCell,
   type ColumnDef,
 } from "./components/ui/data-table";
-import { Button, Popup, Empty, Wait, LoadingLine, useFull } from "./common";
+import {
+  Button,
+  Popup,
+  Empty,
+  Wait,
+  LoadingLine,
+  useFull,
+  PreferenceInput,
+} from "./common";
 import {
   ImportHistory,
   type ImportJob,
@@ -847,8 +855,7 @@ function Workspace({
           </label>
           {adminMode && officialMode && !c && (
             <label className="row">
-              <input
-                type="checkbox"
+              <PreferenceInput
                 checked={official}
                 onChange={(e) => Official(e.target.checked)}
               />
@@ -857,8 +864,7 @@ function Workspace({
           )}
           {!official && !guest && (adminMode || !c?.builtIn) && (
             <label className="row">
-              <input
-                type="checkbox"
+              <PreferenceInput
                 checked={pub}
                 onChange={(e) => Pub(e.target.checked)}
               />
