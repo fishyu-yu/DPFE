@@ -352,6 +352,15 @@ button[data-variant="default"] {
   width: 36px;
   height: 36px;
 }
+:root[data-native] #root::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--safe-top);
+  background: var(--paper);
+  z-index: 30;
+  pointer-events: none;
+}
 .canvas {
   margin-left: var(--side);
   padding-top: var(--safe-top);
@@ -1006,13 +1015,52 @@ main > .loadingRegion {
 .login .brand {
   margin-bottom: 20px;
 }
+.loginEntry > .brand {
+  margin-bottom: 8px;
+}
+.loginHead .brand {
+  margin-bottom: 0;
+}
 .loginEntry {
   margin-block: max(5dvh, calc(var(--safe-top) + 20px))
     calc(var(--safe-bottom) + 28px);
   gap: 14px;
 }
-.loginEntry .brand {
+.loginHead,
+.updateDetails .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.loginHead {
   margin-bottom: 8px;
+}
+.checkUpdate,
+.updateDetails a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--teal);
+  font-weight: 500;
+}
+.appUpdateRow {
+  padding-block: 0 12px;
+}
+.updateDetails {
+  display: grid;
+  gap: 14px;
+}
+.updateDetails .row {
+  margin-block: -8px;
+}
+.updateActions button {
+  flex: 1;
+  min-height: 44px;
 }
 .loginEntry form {
   gap: 16px;
@@ -1705,6 +1753,30 @@ main > .loadingRegion {
     width: 28px;
     height: 28px;
   }
+  main[data-native-nav="home"]:has(.studyPlan:first-child) {
+    padding-top: 14px;
+  }
+  main[data-native-nav="home"] .studyPlan:first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  :root[data-native]:not([data-keyboard-open]) .shell:has(> .bottomNav)::after {
+    content: "";
+    position: fixed;
+    inset: auto 0 0;
+    height: calc(var(--tab-height) + var(--tab-bottom) + 30px);
+    z-index: 7;
+    pointer-events: none;
+    background: linear-gradient(
+      transparent,
+      color-mix(in srgb, var(--paper) 85%, transparent)
+    );
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    -webkit-mask-image: linear-gradient(transparent, black 68%);
+    mask-image: linear-gradient(transparent, black 68%);
+  }
   .bottomNav {
     position: fixed;
     bottom: var(--tab-bottom);
@@ -1938,6 +2010,34 @@ main > .loadingRegion {
     font-weight: 600;
     box-shadow: 0 3px 12px #0002;
   }
+  :root[data-native] .quizBar .quizAsk:not(.inBar)[data-slot="button"] {
+    right: auto;
+    bottom: auto;
+    --ask-size: 56px;
+    --ask-default: calc(clamp(140px, 25dvh, 240px) + var(--safe-bottom));
+    left: clamp(
+      calc(10px + var(--safe-left)),
+      var(--ask-x, calc(100% - var(--ask-size) - 14px - var(--safe-right))),
+      calc(100% - var(--ask-size) - 10px - var(--safe-right))
+    );
+    top: clamp(
+      calc(68px + var(--safe-top)),
+      var(
+        --ask-y,
+        calc(100% - var(--ask-size) - var(--ask-bottom, var(--ask-default)))
+      ),
+      calc(
+        100% - var(--ask-size) -
+          var(--ask-clearance, calc(80px + var(--safe-bottom)))
+      )
+    );
+    touch-action: none;
+    cursor: grab;
+    transform: none;
+  }
+  :root[data-native] .quizBar .quizAsk:not(.inBar)[data-slot="button"]:active {
+    cursor: grabbing;
+  }
   .quizAsk svg {
     width: 19px;
     height: 19px;
@@ -1965,6 +2065,7 @@ main > .loadingRegion {
   .quizMain:has(> .fillAnswer) {
     --action-height: calc(69px + var(--safe-bottom));
     --dock-bottom: var(--keyboard-inset);
+    --ask-clearance: calc(var(--action-height) + 82px);
     --ask-bottom: calc(var(--action-height) + 88px);
     padding-bottom: var(--dock-bottom);
   }

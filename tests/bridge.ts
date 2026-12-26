@@ -22,6 +22,7 @@ export async function bridge(page: Page, pair: object | null = null) {
       Haptics: ["impact"],
       LocalNotifications: [
         "getPending",
+        "removeListener",
         "schedule",
         "cancel",
         "addListener",

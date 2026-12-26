@@ -1,6 +1,6 @@
-# DPFE v0.1.5 · 商店资料草案
+# DPFE v0.1.6 · 商店资料草案
 
-仅供提交前复核，未向商店提交。版本 0.1.5（7），主应用 `com.f1shyu.dpfe`。支持与隐私请求：support@f1shyu.com；滥用投诉：abuse@f1shyu.com；站点专用联系：`Connect_DPFE`。[隐私政策](https://dpfe-agreement.f1shyu.com/#privacy) · [服务条款（草案）](https://dpfe-agreement.f1shyu.com/#terms) · [账号删除说明](https://dpfe-agreement.f1shyu.com/#delete)。送审前核实 HTTPS 证书、无需登录访问、[应用内政策](../src/AccountPrivacy.tsx) 与在线内容的一致性，并验证账号删除申请邮箱可用。
+仅供提交前复核，未向商店提交。版本 0.1.6（8），主应用 `com.f1shyu.dpfe`。支持与隐私请求：support@f1shyu.com；滥用投诉：abuse@f1shyu.com；站点专用联系：`Connect_DPFE`。[隐私政策](https://dpfe-agreement.f1shyu.com/#privacy) · [服务条款（草案）](https://dpfe-agreement.f1shyu.com/#terms) · [账号删除说明](https://dpfe-agreement.f1shyu.com/#delete)。送审前核实 HTTPS 证书、无需登录访问、[应用内政策](../src/AccountPrivacy.tsx) 与在线内容的一致性，并验证账号删除申请邮箱可用。
 
 ## 简体中文
 

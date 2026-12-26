@@ -3,6 +3,7 @@ import { Correction } from "./corrections";
 import { questionPages } from "./reading";
 import { questionParts } from "./questionParts";
 import { ExamMaterial } from "./english";
+import { native } from "./platform/storage";
 import { useQuestionSwipe } from "./platform/gestures";
 import { answerHaptic } from "./platform/haptics";
 import { Fragment, lazy, useEffect, useMemo, useRef, useState } from "react";
@@ -134,6 +135,80 @@ export default function Quiz({ id }: { id: string }) {
     );
   return <Player c={c} r={r} key={r.time} />;
 }
+function useQuizAsk(toggle: () => void) {
+  const [position, setPosition] = useState<React.CSSProperties>();
+  const drag = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+    moved: boolean;
+  } | null>(null);
+  if (!native) return { onClick: toggle };
+  return {
+    style: position,
+    ref(button: HTMLButtonElement | null) {
+      if (!button) return;
+      // WebViews may omit click after a drag, or dispatch it to the newly opened sheet.
+      function finishTouch(event: TouchEvent) {
+        if (!drag.current || event.touches.length) return;
+        event.preventDefault();
+        if (!drag.current.moved) toggle();
+        drag.current = null;
+      }
+      button.addEventListener("touchend", finishTouch, { passive: false });
+      return () => button.removeEventListener("touchend", finishTouch);
+    },
+    onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
+      if (!event.isPrimary || event.button !== 0) return;
+      const button = event.currentTarget;
+      drag.current = null;
+      if (getComputedStyle(button).position !== "fixed") return;
+      const { left, top } = button.getBoundingClientRect();
+      button.setPointerCapture(event.pointerId);
+      drag.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        left,
+        top,
+        moved: false,
+      };
+    },
+    onPointerMove(event: React.PointerEvent<HTMLButtonElement>) {
+      const start = drag.current;
+      const button = event.currentTarget;
+      if (
+        !start ||
+        start.id !== event.pointerId ||
+        !button.hasPointerCapture(start.id)
+      )
+        return;
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      if (!start.moved && Math.hypot(dx, dy) < 6) return;
+      start.moved = true;
+      button.style.setProperty("--ask-x", start.left + dx + "px");
+      button.style.setProperty("--ask-y", start.top + dy + "px");
+    },
+    onPointerUp(event: React.PointerEvent<HTMLButtonElement>) {
+      if (drag.current?.id !== event.pointerId || !drag.current.moved) return;
+      const { left, top } = event.currentTarget.getBoundingClientRect();
+      setPosition({
+        "--ask-x": left + "px",
+        "--ask-y": top + "px",
+      } as React.CSSProperties);
+    },
+    onPointerCancel() {
+      drag.current = null;
+    },
+    onClick(event: React.MouseEvent<HTMLButtonElement>) {
+      if (!event.detail || !drag.current?.moved) toggle();
+      drag.current = null;
+    },
+  };
+}
 function Player({ c, r }: { c: Full; r: Run }) {
   const {
       state: s,
@@ -151,6 +226,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     [chat, C] = useState(false),
     [view, V] = useState(false),
     [busy, B] = useState(false);
+  const ask = useQuizAsk(() => C((open) => !open));
   usePracticeClock(offline || guest || r.finished ? undefined : user, c.id);
   const single = c.ownership === "official" && (!r.end || r.finished);
   const current = r.ids[r.pos];
@@ -878,7 +954,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
                 variant="outline"
                 size="sm"
                 aria-expanded={chat}
-                onClick={() => C(!chat)}
+                {...ask}
               >
                 <MessageCircle />问 AI
               </Button>
