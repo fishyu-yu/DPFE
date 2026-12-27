@@ -248,16 +248,11 @@ export function SystemShare({
   text: string;
   label: string;
 }) {
+  if (!native) return null;
   return (
     <Button
       variant="outline"
-      onClick={() =>
-        void shareText(title, text)
-          .then((message) => {
-            if (message) notify(message);
-          })
-          .catch(notify)
-      }
+      onClick={() => void shareText(title, text).catch(notify)}
     >
       <Share2 />
       {label}

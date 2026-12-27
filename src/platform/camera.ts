@@ -2,20 +2,8 @@ import { Capacitor } from "@capacitor/core";
 import { Camera, MediaTypeSelection } from "@capacitor/camera";
 import { native } from "./storage";
 
-function webPhoto(camera: boolean) {
-  return new Promise<File | undefined>((resolve) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/jpeg,image/png";
-    if (camera) input.capture = "environment";
-    input.onchange = () => resolve(input.files?.[0]);
-    input.oncancel = () => resolve(undefined);
-    input.click();
-  });
-}
-
 export async function pickPhoto(camera: boolean) {
-  if (!native) return webPhoto(camera);
+  if (!native) return;
   if (
     camera &&
     (await Camera.requestPermissions({ permissions: ["camera"] })).camera !==

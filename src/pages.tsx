@@ -322,10 +322,9 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
 export function Review({ page }: { page: string }) {
   const stats = useStats(),
     wrong = new Set(stats?.wrong);
-  const { courses, state: s } = useHome(),
-    [tab, T] = useState(
-      page === "favorites" ? "收藏" : page === "notes" ? "笔记" : "错题本",
-    );
+  const { courses, state: s } = useHome();
+  const tab =
+    page === "favorites" ? "收藏" : page === "notes" ? "笔记" : "错题本";
   const list = courses
     .map((c) => ({
       c,
@@ -349,7 +348,21 @@ export function Review({ page }: { page: string }) {
   return (
     <>
       <h1>我的复习</h1>
-      <Tabs items={["错题本", "收藏", "笔记"]} value={tab} onChange={T} />
+      <div className="withoutSidebar">
+        <Tabs
+          items={["错题本", "收藏", "笔记"]}
+          value={tab}
+          onChange={(next) =>
+            go(
+              next === "收藏"
+                ? "favorites"
+                : next === "笔记"
+                  ? "notes"
+                  : "review",
+            )
+          }
+        />
+      </div>
       {list.map(({ c, entries }) => (
         <section key={c.id} className="review">
           <div className="listRow">
@@ -428,10 +441,12 @@ export function Stats() {
     <>
       <div className="sectionHead">
         <h1>学习统计</h1>
-        <RouteButton path="leaderboard">
-          <Trophy />
-          排行榜
-        </RouteButton>
+        <div className="withoutSidebar">
+          <RouteButton path="leaderboard">
+            <Trophy />
+            排行榜
+          </RouteButton>
+        </div>
       </div>
       <section className="spaced">
         <h2>近 7 天刷题数</h2>
@@ -527,12 +542,19 @@ export function Settings({
           <strong>
             {name} {local ? "· 本机保存" : guest ? "· 体验账号" : ""}
           </strong>
-          <Button
-            variant="outline"
-            onClick={() => (guest ? go("login") : void logout())}
-          >
-            {guest ? "登录 / 注册" : "退出登录"}
-          </Button>
+          <div className="row wrap">
+            {!guest && (
+              <Button variant="ghost" onClick={() => go("login")}>
+                切换账号
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              onClick={() => (guest ? go("login") : void logout())}
+            >
+              {guest ? "登录 / 注册" : "退出登录"}
+            </Button>
+          </div>
         </div>
         {native && (
           <div className="listRow appUpdateRow">
@@ -625,7 +647,7 @@ export function Settings({
             }}
           />
         </label>
-        <nav className="settingsLinks" aria-label="快捷入口">
+        <nav className="settingsLinks withoutSidebar" aria-label="快捷入口">
           <RouteButton path="stats">
             <ChartNoAxesCombined />
             学习统计
@@ -639,14 +661,10 @@ export function Settings({
               <MessageCircle />问 AI
             </RouteButton>
           )}
-          <RouteButton path="square">
-            <Compass />
-            题库广场
-          </RouteButton>
-          {!local && !(native && guest) && (
-            <RouteButton path="login">
-              <UsersRound />
-              切换账号
+          {!local && (
+            <RouteButton path="square">
+              <Compass />
+              题库广场
             </RouteButton>
           )}
           {admin && (
@@ -658,11 +676,6 @@ export function Settings({
         </nav>
         {!guest && <PasswordChange />}
         <ServerSettings />
-        {!native && (
-          <Button variant="outline" onClick={checkUpdate}>
-            检查更新
-          </Button>
-        )}
         {canDemo && (
           <div className="listRow wrap">
             <small>
@@ -794,7 +807,6 @@ export function Settings({
         )}
         <AgreementLinks />
         {!guest && <DeleteAccount />}
-        {!native && <small>DPFE v{appVersion} · Whale Network Inc.</small>}
       </div>
     </>
   );
@@ -884,7 +896,7 @@ export function Login({
       ) : (
         brand
       )}
-      {currentServer() !== defaultServer && (
+      {native && currentServer() !== defaultServer && (
         <p className="serverIdentity">当前服务器：{currentServer()}</p>
       )}
       {site.description && <p className="muted">{site.description}</p>}
@@ -1036,20 +1048,22 @@ export function Login({
           {reg ? "已有账号，登录" : "注册新账号"}
         </Button>
       )}
-      <div className="loginOptions">
-        {guest && (
-          <button
-            type="button"
-            className="guestEntry"
-            disabled={busy || sending}
-            onClick={() => (local ? chooseGuest() : go("home"))}
-          >
-            <UsersRound size={17} />
-            {local ? "以游客身份使用" : "返回体验"}
-          </button>
-        )}
-        <ServerSettings login />
-      </div>
+      {(guest || native) && (
+        <div className="loginOptions">
+          {guest && (
+            <button
+              type="button"
+              className="guestEntry"
+              disabled={busy || sending}
+              onClick={() => (local ? chooseGuest() : go("home"))}
+            >
+              <UsersRound size={17} />
+              {local ? "以游客身份使用" : "返回体验"}
+            </button>
+          )}
+          <ServerSettings login />
+        </div>
+      )}
       <small>
         <AgreementLinks online={reg} /> DPFE v{appVersion}
       </small>

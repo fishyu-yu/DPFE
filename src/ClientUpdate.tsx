@@ -5,12 +5,12 @@ import { version as current } from "../package.json";
 import { needsUpgrade } from "./apiClient";
 import { Button, LoadingLine, Popup } from "./common";
 import { native } from "./platform/storage";
-import { flushBeforeAuth, notify } from "./store";
+import { flushBeforeAuth } from "./store";
 
 const installer = registerPlugin<{
   install(options: { version: string }): Promise<void>;
 }>("DPFEUpdate");
-const android = Capacitor.getPlatform() === "android";
+const android = native && Capacitor.getPlatform() === "android";
 const releases = "https://github.com/fishyu-yu/DPFE/releases/latest";
 const interval = 6 * 60 * 60 * 1000;
 
@@ -19,9 +19,7 @@ type Result = "checking" | "failed" | "current" | { version: string };
 async function latest(): Promise<Result> {
   // Never take an executable URL from a configurable study server.
   const response = await fetch(
-    native
-      ? "https://api.github.com/repos/fishyu-yu/DPFE/releases/latest"
-      : "/api/health",
+    "https://api.github.com/repos/fishyu-yu/DPFE/releases/latest",
     {
       credentials: "omit",
       cache: "no-store",
@@ -31,11 +29,8 @@ async function latest(): Promise<Result> {
   );
   if (!response.ok) throw Error();
   const data = await response.json();
-  const version = native
-    ? /^v(\d+\.\d+\.\d+)$/.exec(data.tag_name)?.[1]
-    : data.version;
-  if (!version || !/^\d+\.\d+\.\d+$/.test(version)) throw Error();
-  if (native && (data.prerelease || data.draft)) throw Error();
+  const version = /^v(\d+\.\d+\.\d+)$/.exec(data.tag_name)?.[1];
+  if (!version || data.prerelease || data.draft) throw Error();
   if (!needsUpgrade(version)) return "current";
   if (
     android &&
@@ -52,6 +47,7 @@ export function useClientUpdate() {
   const pending = useRef<{ manual: boolean } | null>(null);
   const last = useRef(0);
   async function check(manual = false) {
+    if (!native) return;
     if (
       !manual &&
       (!navigator.onLine ||
@@ -59,7 +55,7 @@ export function useClientUpdate() {
         Date.now() - last.current < interval)
     )
       return;
-    if (manual && native) show("checking");
+    if (manual) show("checking");
     if (pending.current) {
       if (manual) pending.current.manual = true;
       return;
@@ -70,14 +66,10 @@ export function useClientUpdate() {
     if (pending.current !== request) return;
     pending.current = null;
     if (next !== "failed") last.current = Date.now();
-    if (typeof next === "object" || (native && request.manual)) show(next);
-    else if (request.manual)
-      notify(
-        next === "failed" ? "无法检查更新，请稍后重试" : "当前已是最新可用版本",
-      );
+    if (typeof next === "object" || request.manual) show(next);
   }
   useEffect(() => {
-    if (native && !android) return;
+    if (!android) return;
     const auto = () => void check();
     auto();
     document.addEventListener("visibilitychange", auto);
@@ -92,7 +84,7 @@ export function useClientUpdate() {
   const manual = () => void check(true);
   return {
     manual,
-    dialog: result && (
+    dialog: native && result && (
       <UpdateDialog
         result={result}
         retry={manual}
@@ -106,6 +98,7 @@ export function useClientUpdate() {
 }
 
 export function UpdateButton({ check }: { check: () => void }) {
+  if (!native) return null;
   return (
     <button type="button" className="checkUpdate" onClick={check}>
       <ArrowUpCircle size={17} />
@@ -131,7 +124,6 @@ function UpdateDialog({
     setError("");
     try {
       await flushBeforeAuth();
-      if (!native) return location.reload();
       await installer.install({ version });
       close();
     } catch (e) {
@@ -149,35 +141,31 @@ function UpdateDialog({
         : "无法检查更新";
   return (
     <Popup title={title} close={close}>
-      {!native ? (
-        <p>当前版本 v{current}。刷新后使用新版，请先保存正在编辑的内容。</p>
-      ) : (
-        <div className="updateDetails">
-          <div className="row wrap">
-            <small>当前版本 v{current}</small>
-            <a href={releases} target="_blank" rel="noreferrer">
-              GitHub Releases <ExternalLink size={14} />
-            </a>
-          </div>
-          {result === "checking" && <LoadingLine />}
-          {result === "failed" && (
-            <p role="alert">请检查网络连接，或稍后重试。</p>
-          )}
-          {version && (
-            <p>
-              {android
-                ? "从 GitHub 下载并校验安装包后，请在系统提示中确认安装。"
-                : "请前往 GitHub Releases 查看新版。未签名的 IPA 需签名后才能安装。"}
-            </p>
-          )}
+      <div className="updateDetails">
+        <div className="row wrap">
+          <small>当前版本 v{current}</small>
+          <a href={releases} target="_blank" rel="noreferrer">
+            GitHub Releases <ExternalLink size={14} />
+          </a>
         </div>
-      )}
+        {result === "checking" && <LoadingLine />}
+        {result === "failed" && (
+          <p role="alert">请检查网络连接，或稍后重试。</p>
+        )}
+        {version && (
+          <p>
+            {android
+              ? "从 GitHub 下载并校验安装包后，请在系统提示中确认安装。"
+              : "请前往 GitHub Releases 查看新版。未签名的 IPA 需签名后才能安装。"}
+          </p>
+        )}
+      </div>
       {error && <p role="alert">{error}</p>}
       {result !== "checking" && (
-        <div className={native ? "row wrap updateActions" : "row wrap"}>
-          {version && (!native || android) && (
+        <div className="row wrap updateActions">
+          {version && android && (
             <Button disabled={busy} onClick={install}>
-              {busy ? "正在更新…" : native ? "下载更新" : "刷新更新"}
+              {busy ? "正在更新…" : "下载更新"}
             </Button>
           )}
           {result === "failed" && <Button onClick={retry}>重新检查</Button>}

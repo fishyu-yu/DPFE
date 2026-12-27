@@ -9,7 +9,7 @@ import {
   type SharedItem,
 } from "./platform/inbox";
 import { currentServer } from "./apiClient";
-import { pickPhoto } from "./platform/camera";
+import { native } from "./platform/storage";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   FileUp,
@@ -341,7 +341,7 @@ function Workspace({
     [err, E] = useState("");
   const [shared, setShared] = useState<SharedItem>();
   useEffect(() => {
-    if (!adminMode && !c) return observeShares(setShared);
+    if (native && !adminMode && !c) return observeShares(setShared);
   }, [c, adminMode]);
   async function consumeShared(use: boolean) {
     if (!shared) return;
@@ -350,12 +350,6 @@ function Workspace({
         T([text, shared.text].filter(Boolean).join("\n"));
         U(true);
       } else if (use && shared.image) {
-        if (
-          !confirm(
-            "整张图片将上传到当前站点并发给配置的 AI 服务进行识别，是否继续？",
-          )
-        )
-          return;
         if (!(await read(sharedImage(shared), true))) return;
       }
       await discardShared(shared.id);
@@ -375,21 +369,34 @@ function Workspace({
   }
   async function photo(camera: boolean) {
     try {
+      const { pickPhoto } = await import("./platform/camera");
       const file = await pickPhoto(camera);
-      if (!file) return;
-      if (file.size > 3_000_000) throw Error("图片须在 3 MB 以内，请先裁剪");
-      if (
-        confirm(
-          "将把整张图片发给当前站点和配置的 AI 服务识别，请确认不含敏感信息。",
-        )
-      )
-        await read(file);
+      if (file) await read(file);
     } catch (error) {
       fail(error);
     }
   }
   async function read(f?: File, useAI = aiRead) {
     E("");
+    if (
+      f &&
+      (/^image\/(jpeg|png)$/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name))
+    ) {
+      if (!useAI || !ai.ready || (guest && ai.shared)) {
+        E("图片导入需要配置视觉模型并勾选 AI 识别。");
+        return false;
+      }
+      if (f.size > 3_000_000) {
+        E("图片须在 3 MB 以内，请先裁剪");
+        return false;
+      }
+      if (
+        !confirm(
+          "将把整张图片发给当前站点和配置的 AI 服务识别，请确认不含敏感信息。",
+        )
+      )
+        return false;
+    }
     B("正在上传，请先不要关闭页面…");
     try {
       const form = new FormData();
@@ -700,9 +707,10 @@ function Workspace({
               <b>点按选择文件，或拖到这里</b>
               <small>
                 DOC、DOCX、文字 PDF、XLSX、TXT、MD、JSON · 最大 8 MB
+                {aiRead && "；JPG、PNG · 最大 3 MB"}
               </small>
             </Dropzone>
-            {aiRead && ai.ready && !(guest && ai.shared) && (
+            {native && aiRead && ai.ready && !(guest && ai.shared) && (
               <div className="row wrap">
                 <Button
                   variant="outline"
@@ -740,8 +748,8 @@ function Workspace({
             <small>
               每次最多 500 题，JSON 最多 20000
               题。表格首行用「题目、题型、A、B、答案、解析、章节」。
-              拍照题请先勾选 AI 识别并使用视觉模型（JPG / PNG ≤ 3 MB）。AI
-              补全的选项会标记为「AI 生成」，请核对后保存。
+              图片导入请先勾选 AI 识别并使用视觉模型。AI 补全的选项会标记为「AI
+              生成」，请核对后保存。
             </small>
           </>
         )}

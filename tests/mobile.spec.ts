@@ -205,7 +205,7 @@ test("privacy and account deletion require the current password", async ({
   expect((await login(password)).status()).toBe(400);
 });
 
-test("photo goes through import and the AI preview, sharing excludes answers", async ({
+test("Web imports images as files and shares by code without device actions", async ({
   page,
 }) => {
   expect(
@@ -277,12 +277,10 @@ test("photo goes through import and the AI preview, sharing excludes answers", a
   });
   await page.goto("/#/import");
   await page.getByLabel(/AI 识别/).check();
-  page.on("dialog", (dialog) => dialog.accept());
-  const picker = page.waitForEvent("filechooser");
-  await page.getByText("从相册选择").click();
-  await (
-    await picker
-  ).setFiles({
+  await expect(page.getByText(/拍照识题|从相册选择/)).toHaveCount(0);
+  await expect(page.locator("input[capture]")).toHaveCount(0);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".drop input[type=file]").setInputFiles({
     name: "测试照片.png",
     mimeType: "image/png",
     buffer: Buffer.from(
@@ -294,17 +292,20 @@ test("photo goes through import and the AI preview, sharing excludes answers", a
   await expect(page.locator(".bankstem")).toContainText("图片中的问题");
   await page.getByRole("button", { name: "保存题库" }).click();
   await page.getByTitle("分享").click();
-  await page.getByRole("button", { name: "分享题库" }).click();
-  const shared = () => page.evaluate(() => sessionStorage.getItem("shared"));
-  expect(await shared()).toMatch(/分享码：[a-f0-9]{16}/);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "复制" })).toBeVisible();
+  await expect(dialog.locator("input[readonly]")).toHaveValue(/^[a-f0-9]{16}$/);
+  await expect(dialog.getByRole("button", { name: "分享题库" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /开始练习/ }).click();
   await expect(page.locator(".bottomNav")).toHaveCount(0);
   await page.locator(".options button").first().click();
   await page.getByRole("button", { name: "完成本轮" }).click();
-  await page.getByText("分享成绩").click();
-  expect(await shared()).toContain("100%");
-  expect(await shared()).not.toMatch(/分享码|图片中的问题/);
+  await expect(page.locator(".results")).toContainText("100%");
+  await expect(page.getByText("分享成绩")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("shared")),
+  ).toBeNull();
 });
 
 test("simulated Android bridge: launch, system bars, haptics and back actions", async ({
@@ -464,14 +465,19 @@ test("Web ignores saved app sites, including during connection errors", async ({
   await expect(page.locator("input[name=password]")).toBeVisible();
   await expect(page.locator(".serverSettings,.serverIdentity")).toHaveCount(0);
   await page.goto("/#/settings");
-  await expect(page.getByText("检查更新")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "设置", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("检查更新")).toHaveCount(0);
   await expect(page.locator(".serverSettings")).toHaveCount(0);
   await page.route("**/api/home", (r) =>
     r.fulfill({ status: 403, json: { detail: "访问受限" } }),
   );
   await page.reload();
   await expect(page.getByText("重新连接")).toBeVisible();
-  await expect(page.locator(".serverSettings")).toHaveCount(0);
+  await expect(
+    page.locator(".serverSettings,.checkUpdate,.updateDetails"),
+  ).toHaveCount(0);
   expect(leaks).toBe(0);
 });
 
@@ -516,21 +522,77 @@ test("Android discovers a stable APK and hands only the version to the installer
     });
 });
 
-test("Web checks only its own version and lets the user defer a refresh", async ({
-  page,
-}) => {
-  let checks = 0;
-  await page.route("**/api/health", (route) => {
-    checks++;
-    return route.fulfill({
-      json: { ok: true, version: checks <= 2 ? "9.0.0" : "0.1.0" },
+for (const width of [375, 1280]) {
+  test(`Web at ${width}px: no client update checks or duplicate settings actions`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    const probes: string[] = [];
+    await page.route(/\/api\/health$|\/releases\/latest$/, (route) => {
+      probes.push(route.request().url());
+      return route.fulfill({
+        json: {
+          ok: true,
+          version: "9.0.0",
+          tag_name: "v9.0.0",
+          min_client_version: "9.0.0",
+        },
+      });
     });
+    const appOnly = page.locator(
+      ".checkUpdate,.appUpdateRow,.updateDetails,.serverSettings,.serverIdentity,.deviceSettings,.packRow,.iosDock,.launchCover",
+    );
+    await page.goto("/#/login");
+    await expect(page.locator(".loginEntry")).toBeVisible();
+    await expect(appOnly).toHaveCount(0);
+    await page.getByRole("button", { name: "注册新账号" }).click();
+    await expect(page.getByRole("heading", { name: "创建账号" })).toBeVisible();
+    await expect(appOnly).toHaveCount(0);
+    await page.goto("/#/courses");
+    await expect(page.locator(".courseRow").first()).toBeVisible();
+    await expect(appOnly).toHaveCount(0);
+    await page.goto("/#/settings");
+    await expect(
+      page.getByRole("heading", { name: "设置", exact: true }),
+    ).toBeVisible();
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("online"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(
+      page.getByRole("button", { name: /登录|切换账号/ }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: "排行榜", exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: "学习统计", exact: true }),
+    ).toHaveCount(1);
+    await expect(
+      page.getByText(/检查更新|刷新更新|建议升级 App|发现新版本|下载更新/),
+    ).toHaveCount(0);
+    await expect(appOnly).toHaveCount(0);
+    expect(
+      (await page.locator("body").innerText()).match(/Whale Network Inc\./g),
+    ).toHaveLength(1);
+    await page.getByRole("button", { name: "学习统计", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "学习统计" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "排行榜", exact: true }),
+    ).toHaveCount(1);
+    await page.goto("/#/review");
+    await expect(page.getByRole("heading", { name: "我的复习" })).toBeVisible();
+    const notes = page.getByRole("button", { name: "笔记", exact: true });
+    await expect(notes).toHaveCount(1);
+    if (width === 1280) await page.getByTitle("切换侧边栏").click();
+    await notes.click();
+    await expect(page).toHaveURL(/#\/notes$/);
+    await expect(notes).toHaveAttribute("aria-pressed", "true");
+    if (width === 1280) {
+      await page.getByTitle("切换侧边栏").click();
+      await expect(notes).toHaveCount(1);
+      await expect(notes).toHaveClass(/active/);
+    }
+    expect(probes).toEqual([]);
   });
-  await page.goto("/#/settings");
-  await page.getByText("稍后再说").click();
-  await page.getByText("检查更新").click();
-  await page.getByText("刷新更新").click();
-  await expect.poll(() => checks).toBe(3);
-  await expect(page.getByText("检查更新")).toBeVisible();
-  await expect(page.getByText("刷新更新")).toHaveCount(0);
-});
+}

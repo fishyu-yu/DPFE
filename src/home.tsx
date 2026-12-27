@@ -116,10 +116,7 @@ export function PublicCourses({ home = false }: { home?: boolean }) {
           <CourseRow key={c.id} c={c} />
         ))}
         {!courses.length ? (
-          <Empty>
-            暂时没有公开题库。登录后可以创建题库或用分享码加入。
-            <Button onClick={() => go("login")}>登录</Button>
-          </Empty>
+          <Empty>暂时没有公开题库。登录后可以创建题库或用分享码加入。</Empty>
         ) : (
           !filtered.length && (
             <Empty>
@@ -189,11 +186,11 @@ export function Home() {
     (course) =>
       course.ownership === "official" &&
       !course.containsAI &&
-      (!native || !recent.includes(course)),
+      !recent.includes(course),
   );
   const tasks = [
       `完成 ${s.goal} 道练习`,
-      wrong ? `复习 ${wrong} 道错题` : "回顾今天的练习",
+      wrong ? "复习错题" : "回顾今天的练习",
       `巩固${sorted[1]?.name || c.name}`,
     ],
     done = s.tasks[d] || [];
@@ -207,9 +204,8 @@ export function Home() {
           </h1>
           <p>
             {near
-              ? `距离${near.name}期末还有 ${days} 天`
-              : "今天从 " + c.name + " 开始"}
-            {wrong ? `，先清掉 ${wrong} 道错题。` : "，按自己的节奏来。"}
+              ? `距离${near.name}期末还有 ${days} 天。`
+              : `今天从 ${c.name} 开始。`}
           </p>
         </div>
         <Illustration />
@@ -231,9 +227,9 @@ export function Home() {
             <span>
               掌握率 <b>{pct(right, num)}</b>
             </span>
-            <button onClick={() => go("review")}>
-              待复习 <b>{wrong} 题</b>
-            </button>
+            <span>
+              累计 <b>{num} 题</b>
+            </span>
           </div>
           <Button className="primaryCta" onClick={() => start(c)}>
             {s.last ? "继续刷题" : "开始刷题"}

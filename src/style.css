@@ -712,8 +712,13 @@ fieldset {
   align-items: center;
   flex: none;
 }
-.settingsLinks {
+.withoutSidebar {
+  display: none;
+}
+.fold .withoutSidebar {
   display: grid;
+}
+.settingsLinks {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
@@ -1663,8 +1668,7 @@ main > .loadingRegion {
     background: var(--line);
   }
   .courseTitle:hover strong,
-  .questionTools button:hover,
-  .inlineStats button:hover {
+  .questionTools button:hover {
     color: var(--teal);
   }
   button[data-variant="default"]:hover {
@@ -1804,6 +1808,9 @@ main > .loadingRegion {
   .mobileOnly {
     display: flex;
   }
+  .withoutSidebar {
+    display: grid;
+  }
   .headerIdentity {
     gap: 6px;
   }
@@ -1833,21 +1840,38 @@ main > .loadingRegion {
     padding-top: 0;
     border-top: 0;
   }
-  :root[data-native]:not([data-keyboard-open]) .shell:has(> .bottomNav)::after {
-    content: "";
-    position: fixed;
-    inset: auto 0 0;
-    height: calc(var(--tab-height) + var(--tab-bottom) + 30px);
-    z-index: 7;
-    pointer-events: none;
-    background: linear-gradient(
-      transparent,
-      color-mix(in srgb, var(--paper) 85%, transparent)
-    );
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-    -webkit-mask-image: linear-gradient(transparent, black 68%);
-    mask-image: linear-gradient(transparent, black 68%);
+  :root[data-native]:not([data-keyboard-open]) .shell:has(> .bottomNav) {
+    &::before,
+    &::after {
+      content: "";
+      position: fixed;
+      inset: auto 0 0;
+      height: calc(var(--tab-height) + var(--tab-bottom) + 36px);
+      z-index: 7;
+      pointer-events: none;
+      -webkit-backdrop-filter: blur(var(--edge-blur));
+      backdrop-filter: blur(var(--edge-blur));
+      -webkit-mask-image: var(--edge-mask);
+      mask-image: var(--edge-mask);
+    }
+    &::before {
+      --edge-blur: 2px;
+      --edge-mask: linear-gradient(transparent, black 34%);
+    }
+    &::after {
+      --edge-blur: 10px;
+      --edge-mask: linear-gradient(transparent 22%, black 76%);
+      background: linear-gradient(
+        transparent,
+        color-mix(in srgb, var(--paper) var(--edge-tint, 85%), transparent)
+      );
+    }
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+      &::before,
+      &::after {
+        content: none;
+      }
+    }
   }
   .bottomNav {
     position: fixed;
@@ -1877,14 +1901,8 @@ main > .loadingRegion {
       transform: scale(0.88);
     }
   }
-  :root[data-native="ios"]:not([data-keyboard-open])
-    .shell:has(> .bottomNav)::after {
-    background: linear-gradient(
-      transparent,
-      color-mix(in srgb, var(--paper) 48%, transparent)
-    );
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  :root[data-native="ios"] {
+    --edge-tint: 48%;
   }
   .bottomNav.iosDock {
     display: block;
