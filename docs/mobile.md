@@ -1,4 +1,4 @@
-# DPFE v0.1.8 移动端
+# DPFE v0.1.9 移动端
 
 Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`com.f1shyu.dpfe`**，显示名为 DPFE。这个标识不是服务器地址。Android 的文件共享授权标识由 `${applicationId}.fileprovider` 生成，即 `com.f1shyu.dpfe.fileprovider`。使用旧应用标识的测试版和本版不能互相覆盖，请先同步原账号进度，再在新版登录。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
 
@@ -70,7 +70,7 @@ Debug 构建仅供开发测试，不能用于正式安装或发布。正式包�
 ## 覆盖更新
 
 - 发布前运行一次 `npm run version:patch` 递增补丁号和双端构建号，同步 npm、后端、Docker、iOS 扩展和文档。日常编译不要重复递增。
-- Web 和 Android 启动时、前台运行满 6 小时或恢复联网后检查版本，成功后 6 小时内不重复自动检查。App 在登录/注册页右上角、「我的」和站点连接失败页均可手动检查，无需登录，更新源固定为 [GitHub Releases](https://github.com/fishyu-yu/DPFE/releases/latest)。iOS 仅手动检查并引导至发布页，未签名 IPA 需自行签名安装。Web 在设置页手动检查，读取同源 `/api/health`，提示刷新。请同步部署 Web 与后端。提示不会在答题页弹出。
+- 仅 Android 在启动、返回前台、恢复联网或前台运行满 6 小时时自动检查版本，成功后 6 小时内不重复自动检查。App 在登录/注册页右上角、「我的」和站点连接失败页均可手动检查，无需登录，更新源固定为 [GitHub Releases](https://github.com/fishyu-yu/DPFE/releases/latest)。iOS 仅手动检查并引导至发布页，未签名 IPA 需自行签名安装。答题页不弹更新提示。桌面和手机网页均不检查客户端版本，也不显示更新入口或升级弹窗；Web 随后端同步部署，管理员的站点更新功能独立。
 - Android 直接分发版只查询 GitHub 仓库的最新正式 Release，要求标签为 `vX.Y.Z`，附件为 `DPFE-vX.Y.Z.apk`。用户点「下载更新」后，从固定仓库下载，包名、签名证书、版本名和递增构建号全部通过检查才打开系统安装器。首次需允许此来源安装应用。发布到 Google Play 前应移除侧载更新功能和 `REQUEST_INSTALL_PACKAGES`，改用商店渠道。iOS 更新交由原分发渠道。
 - GitHub 上的 v0.1.3 是调试测试包，证书与本正式密钥不同，不能覆盖安装。0.1.4 是首个正式签名 Android 包，之后所有 Android 发布都必须继续使用同一把 DPFE 密钥。签名不一致时不能覆盖安装，卸载会清除本机记录，请先确认同步状态。
 
@@ -97,13 +97,13 @@ try {
 
 ## iOS：GitHub Actions 云编译
 
-[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 在 macOS 26 上编译真机 Release。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.8-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
+[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 使用 [GitHub `xcode-27` 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)编译真机 Release，打包前核验主程序、Widget 和分享扩展的实际 SDK。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.9-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
 
-工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.8，Android、iOS 与 npm 均为 0.1.8，构建号为 10。默认每次更新只递增补丁号。
+工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.9，Android、iOS 与 npm 均为 0.1.9，构建号为 11。默认每次更新只递增补丁号。
 
 ## iOS：借用 Mac 与 TestFlight
 
-1. 在可信 Mac 上安装 Node.js 24 和 Xcode 26 或兼容的新版本，打开一次 Xcode 完成组件安装。检出同一版本，运行通用构建命令。工程最低 iOS 15，插件由 Swift Package Manager 管理，不需要 CocoaPods。
+1. 在可信 Mac 上安装 Node.js 24 和 Xcode 27 或更高版本，打开一次 Xcode 完成组件安装。确认 Xcode 中选择的是真机 iOS 27 或更高 SDK；命令行可用 `xcrun --sdk iphoneos --show-sdk-version` 核对。自 2027 年 4 月起，App Store Connect 要求使用该 SDK 或更新版本（ITMS-90725）。真机 Release 会拦截旧 SDK，旧包仅重新签名无效，需重新归档。检出同一版本，运行通用构建命令。工程最低 iOS 15，插件由 Swift Package Manager 管理，不需要 CocoaPods。
 2. `npx cap open ios` 或在 Xcode 打开 `ios/App/App.xcodeproj`。等待依赖解析完成，选 App target，核对 Signing & Capabilities 中的 Team、自动签名和 `com.f1shyu.dpfe`。同时检查 DPFEWidget 和 DPFEShare 的 Team、版本与签名，归档后确认 PlugIns 中含两个扩展。先在模拟器编译，再连接信任此 Mac 的真机运行，验证权限和系统交互。
 3. TestFlight 需要加入 Apple Developer Program 和拥有 App Store Connect 权限。在开发者后台登记显式 Bundle ID，创建对应 App 记录，填写版本、隐私政策和数据收集说明。递增 Build，选通用 iOS 设备，Product → Archive；在 Organizer 中 Validate App，再 Distribute App → App Store Connect → Upload。
 4. 等构建处理完成，按实际情况回答出口合规问题，配置内部测试组。邀请外部测试者前填写 Beta 审核资料并等待审核。借用设备优先使用受限团队权限，完成后按组织流程移除临时凭据和本地副本。
@@ -113,7 +113,7 @@ try {
 ## 权限、数据与真机验收
 
 - Android 按需申请相机权限。相册使用系统 Photo Picker，旧设备可回退到系统文件选择器，仅授予所选内容的访问权，不申请全库读取或写入权限。iOS 在 `Info.plist` 声明中文用途，允许选择部分照片。普通导入沿用文件选择，不需要管理全部文件权限。
-- 题库导入页先勾选「AI 识别」，选择拍照或相册。确认后图片交给当前站点及配置的视觉模型，沿用 3 MB 限制；在「导入记录」中选择「加入预览」后再核对、保存，不自动写入相册。系统回收后台 App 后返回相机可能需要重选。题库分享包含站点与分享码，不含笔记；成绩分享不含答案或分享码。
+- 题库导入页先勾选「AI 识别」。App 可选择拍照或相册，网页通过文件选择或拖放上传图片。系统分享题库和成绩的按钮仅在 App 显示，网页可复制题库分享码。确认后图片交给当前站点及配置的视觉模型，沿用 3 MB 限制；在「导入记录」中选择「加入预览」后再核对、保存，不自动写入相册。系统回收后台 App 后返回相机可能需要重选。题库分享包含站点与分享码，不含笔记；成绩分享不含答案或分享码。
 - 「设置 → 删除账号」要求当前密码，调用 `DELETE /api/account`。删除账号及个人配置、学习记录、加入关系、用量、排名、相关邮箱记录、导入任务与预览和全部登录会话；移除本机对应的待同步数据，匿名化审计署名。最后一名可用管理员须先指定继任者。自建题库保留，解除作者关联，不增加可见性，不更改分享码或他人加入关系；如不想保留，请先单独删除题库。已有加密备份按原规则轮换，恢复旧快照可能恢复已删数据，运营者需再处理删除请求。其他设备本地副本和已发给第三方的数据不能远程保证清除。
 - `#/privacy` 保留完整本地隐私政策；注册时可在弹窗内阅读，关闭不丢失表单。发送验证码和注册前需主动勾选已阅读。协议中心源码见 `agreement/index.html`，独立部署到 [隐私政策](https://dpfe-agreement.f1shyu.com/#privacy)、[服务条款草案](https://dpfe-agreement.f1shyu.com/#terms) 和 [账号删除说明](https://dpfe-agreement.f1shyu.com/#delete)。App 通过系统浏览器打开在线链接。`ios/App/App/PrivacyInfo.xcprivacy` 声明无追踪、功能性账号与学习内容等数据，以及 Preferences 的 `CA92.1`、共享偏好的 `1C8F.1` 和 Filesystem 的 `C617.1`。发布前需对照实际站点、视觉模型、第三方 SDK 和 Xcode 隐私报告复核，同时填写商店隐私表单。
 - Windows 可构建 APK、检查静态配置和同步 iOS，不能验证 Xcode 编译、签名或 TestFlight。**Java Wasm 在 iOS WKWebView 和 Android WebView 均未真机实测**；Chrome 中的 Java 测试不等同于移动 WebView。旧版 WebView 对 Worker、流式解码、动态视口和 CSS 的支持需实测。

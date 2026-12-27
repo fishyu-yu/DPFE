@@ -4,11 +4,6 @@ import { native } from "./storage";
 export async function shareText(title: string, text: string) {
   try {
     if (native) await Share.share({ title, text, dialogTitle: title });
-    else if (navigator.share) await navigator.share({ title, text });
-    else {
-      await navigator.clipboard.writeText(text);
-      return "已复制分享内容";
-    }
   } catch (e) {
     if ((e as Error).name !== "AbortError" && !/cancel/i.test(String(e)))
       throw Error("无法分享，请稍后重试");

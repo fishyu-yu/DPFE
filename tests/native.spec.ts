@@ -258,6 +258,23 @@ test("external text is staged, then previewed and saved only after explicit conf
   expect(uploads).toBe(1);
   await page.getByRole("button", { name: "保存题库" }).click();
   await expect(page).toHaveURL(/#\/setup\//);
+  const sharedText = () =>
+    page.evaluate(
+      () =>
+        Reflect.get(window, "device")
+          .calls.filter((call: any) => call.plugin === "Share")
+          .at(-1)?.args.text,
+    );
+  await page.getByTitle("分享").click();
+  await page.getByRole("button", { name: "分享题库" }).click();
+  await expect.poll(sharedText).toMatch(/分享码：[a-f0-9]{16}/);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /开始练习/ }).click();
+  await page.locator(".options button").first().click();
+  await page.getByRole("button", { name: "完成本轮" }).click();
+  await page.getByRole("button", { name: "分享成绩" }).click();
+  await expect.poll(sharedText).toContain("正确率");
+  expect(await sharedText()).not.toMatch(/分享码|分享导入题目/);
 });
 
 test("widget receives only a summary; native pull, badge, deep links and disabled haptics", async ({

@@ -14,6 +14,7 @@ export async function bridge(page: Page, pair: object | null = null) {
         "internalRemoveItem",
       ],
       DPFEUpdate: ["install"],
+      Share: ["share"],
       Keyboard: ["addListener"],
       App: ["addListener", "getLaunchUrl"],
       AppLauncher: ["openUrl"],

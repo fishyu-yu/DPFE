@@ -34,9 +34,11 @@ test("loading status settles into visible settings shortcuts, including reduced 
   gate.resolve();
   await expect(indicator).toBeHidden();
   const shortcuts = p.getByRole("navigation", { name: "快捷入口" });
-  for (const name of ["学习统计", "问 AI", "题库广场", "切换账号"]) {
+  for (const name of ["学习统计", "问 AI", "题库广场", "排行榜"]) {
     await expect(shortcuts.getByRole("button", { name })).toBeVisible();
   }
+  await expect(btn(p, "登录 / 注册")).toBeVisible();
+  await expect(btn(p, "切换账号")).toHaveCount(0);
   await shortcuts.getByRole("button", { name: "题库广场" }).click();
   await expect(p).toHaveURL(/#\/square$/);
   await fits(p);

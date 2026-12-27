@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     defaults:
       run:
@@ -42,6 +42,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           echo "APP_VERSION=$(node -p 'require("./package.json").version')" >> "$GITHUB_ENV"
           xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! [[ "$sdk" =~ ^[0-9]+(\.[0-9]+)*$ && "${sdk%%.*}" -ge 27 ]]; then
+            echo "::error::ITMS-90725: Xcode 27+ with iOS SDK 27+ is required."
+            exit 1
+          fi
           npm ci --no-audit --no-fund
           npm run build
           npx cap sync ios
@@ -67,6 +73,12 @@ jobs:
           share="$app/PlugIns/DPFEShare.appex"
           test "$(plutil -extract CFBundleIdentifier raw "$share/Info.plist")" = com.f1shyu.dpfe.share
           plutil -lint "$share/PrivacyInfo.xcprivacy"
+          expected_sdk="iphoneos$(xcrun --sdk iphoneos --show-sdk-version)"
+          for bundle in "$app" "$widget" "$share"; do
+            actual_sdk=$(plutil -extract DTSDKName raw "$bundle/Info.plist")
+            echo "${bundle##*/}: $actual_sdk" | tee -a "$GITHUB_STEP_SUMMARY"
+            test "$actual_sdk" = "$expected_sdk"
+          done
           test -s "$app/public/index.html"
           test -s "$app/capacitor.config.json"
           mkdir "$RUNNER_TEMP/Payload"

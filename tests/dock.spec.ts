@@ -3,6 +3,39 @@ import { defaultSite } from "./bridge";
 
 test.use({ hasTouch: true, isMobile: true });
 
+async function expectDockBlur(page: Page, visible: boolean) {
+  const layers = await page.locator(".shell").evaluate((shell) =>
+    ["::before", "::after"].map((pseudo) => {
+      const style = getComputedStyle(shell, pseudo);
+      if (style.content === "none") return null;
+      return {
+        blur: style.backdropFilter,
+        mask: style.maskImage,
+        events: style.pointerEvents,
+        position: style.position,
+        bottom: style.bottom,
+      };
+    }),
+  );
+  if (!visible) {
+    expect(layers).toEqual([null, null]);
+    return;
+  }
+  expect(layers.map((layer) => layer?.blur)).toEqual([
+    "blur(2px)",
+    "blur(10px)",
+  ]);
+  for (const layer of layers) {
+    expect(layer).toMatchObject({
+      mask: expect.stringContaining("linear-gradient"),
+      events: "none",
+      position: "fixed",
+      bottom: "0px",
+    });
+  }
+  expect(layers[0]?.mask).not.toBe(layers[1]?.mask);
+}
+
 async function simulateIOS(page: Page) {
   await page.addInitScript(() => {
     Object.assign(window, {
@@ -69,6 +102,7 @@ test("iOS: the lens previews crossed tabs, commits on release and cancels safely
     document.documentElement.setAttribute("data-keyboard-open", ""),
   );
   await expect(nav).toBeHidden();
+  await expectDockBlur(page, false);
   await page.evaluate(() =>
     document.documentElement.removeAttribute("data-keyboard-open"),
   );
@@ -77,6 +111,7 @@ test("iOS: the lens previews crossed tabs, commits on release and cancels safely
   await tabs.nth(2).tap();
   await expect(page.locator(".quizBar")).toBeVisible();
   await expect(nav).toHaveCount(0);
+  await expectDockBlur(page, false);
 });
 
 test("iOS: system switches keep permissions, persistence and parent navigation", async ({
@@ -157,6 +192,7 @@ for (const platform of ["ios", "android", "web"]) {
     const nav = page.locator(".bottomNav");
     await expect(nav).toBeVisible();
     await expect(cover).toHaveCount(0);
+    await expectDockBlur(page, app);
     await expect(nav.getByRole("tablist")).toHaveCount(
       platform === "ios" ? 1 : 0,
     );
@@ -178,6 +214,7 @@ for (const platform of ["ios", "android", "web"]) {
     expect(await motions()).toEqual(expected);
     await page.emulateMedia({ reducedMotion: "reduce", contrast: "more" });
     await expect(nav).toHaveCSS("backdrop-filter", "none");
+    await expectDockBlur(page, false);
     await nav.getByRole("button", { name: "我的", exact: true }).tap();
     await expect(page).toHaveURL(/#\/settings$/);
     expect(await motions()).toEqual(expected);

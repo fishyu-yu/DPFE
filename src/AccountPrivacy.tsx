@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, Popup } from "./common";
 import { api, discardAccountData, useHome, notify } from "./store";
 import { clearSession, currentServer } from "./apiClient";
+import { native } from "./platform/storage";
 
 export function DeleteAccount() {
   const { user, name } = useHome();
@@ -51,12 +52,14 @@ export function DeleteAccount() {
               }
               try {
                 discardAccountData(user);
-                const { practiceScope } = await import("./offline");
-                await import("./platform/packs")
-                  .then((m) =>
-                    m.clearPacks(practiceScope(currentServer(), user)),
-                  )
-                  .catch(() => notify("请手动清理本机题包"));
+                if (native) {
+                  const { practiceScope } = await import("./offline");
+                  await import("./platform/packs")
+                    .then((m) =>
+                      m.clearPacks(practiceScope(currentServer(), user)),
+                    )
+                    .catch(() => notify("请手动清理本机题包"));
+                }
                 await clearSession();
               } finally {
                 history.replaceState(null, "", "/#/login");

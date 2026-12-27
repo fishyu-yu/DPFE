@@ -98,6 +98,28 @@ test("iOS registration offers release information without Android installation",
   ).toHaveAttribute("href", releases);
 });
 
+test("App import keeps the camera and album next to file upload", async ({
+  page,
+  request,
+}) => {
+  await request.post("/api/demo", { headers: { "x-study": "1" } });
+  const home = await (await request.get("/api/home")).json();
+  await defaultSite(page, request);
+  await page.route("https://exam.f1shyu.com/api/home", (r) =>
+    r.fulfill({
+      headers,
+      json: { ...home, ai: { ...home.ai, ready: true, shared: false } },
+    }),
+  );
+  await page.goto("/#/import");
+  const toggle = page.getByLabel(/AI 识别/);
+  await expect(toggle).toBeVisible();
+  await expect(page.getByText(/拍照识题|从相册选择/)).toHaveCount(0);
+  await toggle.check();
+  await expect(page.getByRole("button", { name: "拍照识题" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "从相册选择" })).toBeVisible();
+});
+
 for (const app of [true, false])
   test(`${app ? "App" : "Mobile Web"}: platform-specific layout, footer and quiz gestures`, async ({
     page,
@@ -116,12 +138,19 @@ for (const app of [true, false])
     await expect(page.locator(".loginEntry")).toBeVisible();
     await expect(page.locator(".checkUpdate")).toHaveCount(app ? 1 : 0);
     await page.goto("/#/settings");
-    await expect(page.getByText("检查更新")).toHaveCount(1);
-
-    if (app)
-      expect(
-        (await page.locator("body").innerText()).match(/Whale Network Inc\./g),
-      ).toHaveLength(1);
+    await expect(
+      page.getByRole("heading", { name: "设置", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("检查更新")).toHaveCount(app ? 1 : 0);
+    await expect(page.locator(".serverSettings")).toHaveCount(app ? 1 : 0);
+    await expect(page.locator(".deviceSettings")).toHaveCount(app ? 1 : 0);
+    await expect(page.getByRole("button", { name: "问 AI" })).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: /登录|切换账号/ }),
+    ).toHaveCount(1);
+    expect(
+      (await page.locator("body").innerText()).match(/Whale Network Inc\./g),
+    ).toHaveLength(1);
     await page.goto("/#/home");
     await expect(page.locator(".studyPlan")).toBeVisible();
     await expect

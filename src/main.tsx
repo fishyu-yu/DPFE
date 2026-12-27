@@ -329,7 +329,7 @@ function App() {
   if (!h)
     return err ? (
       <div className="login">
-        <h1>{err === outdated ? "选择服务器" : "无法连接服务器"}</h1>
+        <h1>{native && err === outdated ? "选择服务器" : "无法连接服务器"}</h1>
         <p role="alert">{err}</p>
         {update.dialog}
         <ServerSettings login open={err === outdated} />
@@ -340,27 +340,30 @@ function App() {
     ) : (
       <Wait />
     );
-  if (!dismissed && !quiz && needsUpgrade(capabilities()?.min_client_version))
+  if (
+    native &&
+    !dismissed &&
+    !quiz &&
+    needsUpgrade(capabilities()?.min_client_version)
+  )
     return (
       <Popup title="建议升级 App" close={() => dismiss(true)}>
         <p>
           当前站点建议使用 v{capabilities()?.min_client_version}{" "}
           或更新版本。你仍可使用当前版本。
         </p>
-        {native && (
-          <UpdateButton
-            check={() => {
-              dismiss(true);
-              if (
-                !["home", "settings", "login"].includes(page) &&
-                !h.login &&
-                !h.reset
-              )
-                go("settings");
-              update.manual();
-            }}
-          />
-        )}
+        <UpdateButton
+          check={() => {
+            dismiss(true);
+            if (
+              !["home", "settings", "login"].includes(page) &&
+              !h.login &&
+              !h.reset
+            )
+              go("settings");
+            update.manual();
+          }}
+        />
         <Button onClick={() => dismiss(true)}>继续使用</Button>
       </Popup>
     );
@@ -385,11 +388,11 @@ function App() {
   if (
     h.login ||
     page === "login" ||
-    (native && page === "admin" && h.guest && !requiresNetwork) ||
+    (page === "admin" && h.guest && !requiresNetwork) ||
     (!requiresNetwork &&
       h.local &&
       ((page === "tutor" && !h.ai.ready) ||
-        ["admin", "import", "manage", "catalog"].includes(page)))
+        ["import", "manage", "catalog"].includes(page)))
   )
     return (
       <>
@@ -447,7 +450,7 @@ function App() {
   );
   const content = () => {
     if (requiresNetwork)
-      return <Wait error={`${title}需要联网，已下载的题库仍可继续练习。`} />;
+      return <Wait error={`${title}需要联网，已缓存的题库仍可继续练习。`} />;
     switch (page) {
       case "courses":
       case "square":
@@ -481,13 +484,7 @@ function App() {
           <Wait error="仅管理员可以访问" />
         );
       case "admin":
-        return h.admin ? (
-          <Admin tab={id} />
-        ) : h.guest ? (
-          <Login closed={h.closed} guest checkUpdate={update.manual} />
-        ) : (
-          <Wait error="仅管理员可以访问" />
-        );
+        return h.admin ? <Admin tab={id} /> : <Wait error="仅管理员可以访问" />;
       case "settings":
         return <Settings mode={mode} checkUpdate={update.manual} />;
       default:
@@ -614,16 +611,18 @@ function App() {
               >
                 {dark ? <Sun /> : <Moon />}
               </button>
-              {(!h.local || h.ai.ready) && (
-                <button
-                  className="icon mobileOnly"
-                  title="问 AI"
-                  onClick={() => go("tutor")}
-                >
-                  <MessageCircle />
-                </button>
-              )}
-              {h.local && (!native || page !== "settings") && (
+              {page !== "settings" &&
+                page !== "tutor" &&
+                (!h.local || h.ai.ready) && (
+                  <button
+                    className="icon mobileOnly"
+                    title="问 AI"
+                    onClick={() => go("tutor")}
+                  >
+                    <MessageCircle />
+                  </button>
+                )}
+              {h.local && page !== "settings" && (
                 <Button size="sm" onClick={() => go("login")}>
                   登录
                 </Button>
