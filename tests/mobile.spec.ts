@@ -110,36 +110,66 @@ test("server health, isolated bearer session, reload, refresh and expiry", async
   ).toEqual([]);
 });
 
-test("App opens agreement pages externally without leaving local privacy", async ({
+test("App keeps the three agreements local until the online original is requested", async ({
   page,
   request,
 }) => {
   await defaultSite(page, request);
   await page.goto("/#/login");
   await page.getByRole("link", { name: "隐私政策", exact: true }).click();
-  for (const [name, hash] of [
-    ["隐私政策网页版", "privacy"],
-    ["服务条款（草案）", "terms"],
-    ["账号删除说明", "delete"],
-  ]) {
-    await page.getByRole("link", { name }).click();
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () =>
-            (window as any).device.calls
-              .filter(
-                (c: any) =>
-                  c.plugin === "AppLauncher" && c.method === "openUrl",
-              )
-              .at(-1)?.args.url,
-        ),
-      )
-      .toBe(`https://dpfe-agreement.f1shyu.com/#${hash}`);
-    await expect(page).toHaveURL(/#\/privacy$/);
-  }
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("2026 年 12 月 27 日");
+  await expect(dialog.locator("script,iframe")).toHaveCount(0);
+  await dialog.getByText("查看年龄和监护规则").click();
+  await expect(dialog.locator("#terms-age")).toBeInViewport();
+  await expect(dialog).toContainText("阅读与确认");
+  await dialog
+    .locator(".agreementTabs")
+    .getByRole("link", { name: "账号删除说明", exact: true })
+    .click();
+  await expect(dialog).toContainText("无法登录时如何申请");
+  await expect(page).toHaveURL(/#\/login$/);
+  const launched = () =>
+    page.evaluate(() =>
+      (window as any).device.calls
+        .filter(
+          (c: any) => c.plugin === "AppLauncher" && c.method === "openUrl",
+        )
+        .map((c: any) => c.args.url),
+    );
+  expect(await launched()).toEqual([]);
+  await dialog.getByRole("link", { name: "账号删除说明网页版" }).click();
+  await expect
+    .poll(launched)
+    .toEqual(["https://dpfe-agreement.f1shyu.com/#delete"]);
+  await dialog.getByRole("button", { name: "完成" }).click();
+  await expect(dialog).toHaveCount(0);
 });
 
+test("Web agreements use local routes, native history and offline content", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/#/login");
+  await expect(page.locator(".lg-switch")).toHaveCount(0);
+  await page.getByRole("link", { name: "服务条款", exact: true }).click();
+  await expect(page).toHaveURL(/#\/terms$/);
+  await expect(page.locator("#terms-changes")).toBeVisible();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator("#terms-contact")).toBeVisible();
+  await page.locator(".agreementTabs").getByText("隐私政策").click();
+  await expect(page.locator("#privacy-rights")).toBeVisible();
+  await expect(page.locator(".agreementTable")).toHaveCount(2);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/terms$/);
+});
 test("privacy and account deletion require the current password", async ({
   page,
   request,
@@ -183,11 +213,12 @@ test("privacy and account deletion require the current password", async ({
   expect((await login(password)).ok()).toBeTruthy();
   await page.goto("/#/settings");
   await page.getByRole("link", { name: "隐私政策" }).click();
-  await expect(page.getByText("support@f1shyu.com")).toHaveAttribute(
-    "href",
-    "mailto:support@f1shyu.com",
-  );
-  await expect(page.getByText("abuse@f1shyu.com")).toBeVisible();
+  await expect(
+    page.getByText("support@f1shyu.com", { exact: true }).first(),
+  ).toHaveAttribute("href", "mailto:support@f1shyu.com");
+  await expect(
+    page.getByText("abuse@f1shyu.com", { exact: true }).first(),
+  ).toBeVisible();
   await expect(page.getByText(/Connect_DPFE/)).toBeVisible();
   await expect(
     page.getByRole("link", { name: "隐私政策网页版" }),

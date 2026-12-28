@@ -1,4 +1,5 @@
 import type { Run } from "./store";
+import { useSimpleGlass } from "./platform/useSimpleGlass";
 import { ios, native } from "./platform/storage";
 import { shareText } from "./platform/share";
 import { currentServer } from "./apiClient";
@@ -38,6 +39,8 @@ export function PreferenceInput(props: React.ComponentProps<"input">) {
   );
 }
 
+const IOSSwitch = lazy(() => import("./platform/IOSSwitch"));
+
 export function SettingSwitch({
   label,
   checked,
@@ -58,11 +61,21 @@ export function SettingSwitch({
     "aria-describedby": description,
     disabled,
   };
-  return ios ? (
+  const simple = useSimpleGlass();
+  const system = (
     <label className="row switchTarget">
       <PreferenceInput {...attrs} checked={checked} onChange={onToggle} />
     </label>
-  ) : (
+  );
+  if (ios)
+    return simple ? (
+      system
+    ) : (
+      <Suspense fallback={system}>
+        <IOSSwitch {...attrs} checked={checked} onChange={onToggle} />
+      </Suspense>
+    );
+  return (
     <Button
       {...attrs}
       variant="outline"

@@ -267,6 +267,8 @@ test("registration requires a mailbox and a code", async ({ page: p }) => {
     "href",
     "https://dpfe-agreement.f1shyu.com/#privacy",
   );
+  await policy.getByRole("link", { name: "服务条款", exact: true }).click();
+  await expect(p.getByRole("dialog")).toContainText("阅读与确认");
   await btn(p, "返回注册").click();
   await expect(read).not.toBeChecked();
   await expect(p.locator("[name=email]")).toHaveValue("student@example.org");

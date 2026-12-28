@@ -1,7 +1,7 @@
 import { GlassNav } from "@zakisheriff/liquid-glass";
 import "@zakisheriff/liquid-glass/styles.css";
 import type { LucideIcon } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useSimpleGlass } from "./useSimpleGlass";
 
 // Cutouts keep the details legible when the lens magnifies the solid glyphs.
 const filled: Record<string, string> = {
@@ -16,14 +16,6 @@ const filled: Record<string, string> = {
     "M6.5 7.2a5.5 5.5 0 1 1 11 0a5.5 5.5 0 1 1-11 0M2.8 21Q2.8 14 12 14Q21.2 14 21.2 21Q21.2 22 20 22H4Q2.8 22 2.8 21Z",
 };
 
-const simplify = matchMedia(
-  "(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more)",
-);
-function subscribe(listener: () => void) {
-  simplify.addEventListener("change", listener);
-  return () => simplify.removeEventListener("change", listener);
-}
-
 export default function IOSDock({
   tabs,
   active,
@@ -37,7 +29,7 @@ export default function IOSDock({
   dark: boolean;
   navigate: (path: string) => void;
 }) {
-  const simple = useSyncExternalStore(subscribe, () => simplify.matches);
+  const simple = useSimpleGlass();
   const section = ["square", "catalog"].includes(active)
     ? "courses"
     : ["admin", "leaderboard", "tutor"].includes(active)

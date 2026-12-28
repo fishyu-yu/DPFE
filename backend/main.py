@@ -47,6 +47,7 @@ from .questions import (
     Question,
     extract,
     from_items,
+    fence_import_code,
     parse,
     uid,
 )
@@ -68,7 +69,7 @@ cipher = Fernet((DATA / "key").read_bytes())
 imports = import_jobs.Queue(lambda: DATA / "imports.db")
 app = FastAPI(
     title="DPFE",
-    version="0.1.9",
+    version="0.1.11",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -1010,6 +1011,7 @@ def upload(file: UploadFile, raw_text: bool = False, u=Depends(auth)):
             )
             check(0 < len(qs) <= max_questions, f"每次导入 1–{max_questions} 题")
             for q in qs:
+                q["stem"] = fence_import_code(q["stem"])
                 q["id"] = uid()
             return qs
         except HTTPException:

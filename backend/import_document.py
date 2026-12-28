@@ -22,6 +22,7 @@ from .questions import (
     answer_key,
     extract,
     group_readings,
+    fence_import_code,
     MATERIAL_LABEL,
     READING_HEADING,
     normalize_kind,
@@ -249,6 +250,7 @@ class Document:
 
     def add(self, rows):
         for row in group_readings(rows):
+            row["stem"] = fence_import_code(row["stem"])
             row["id"] = uid()
             self.characters += (
                 len(json.dumps(row, ensure_ascii=False, separators=(",", ":"))) + 1

@@ -3,7 +3,7 @@ import { Corrections } from "./corrections";
 import { Catalog } from "./catalog";
 import { SummaryBlock, useStats } from "./stats";
 import { useTopics } from "./topics";
-import { native } from "./platform/storage";
+import { ios, native } from "./platform/storage";
 import { version as appVersion } from "../package.json";
 import {
   chooseGuest,
@@ -729,13 +729,24 @@ export function Settings({
                 : "未连接"}{" "}
               · 今日已调用 {ai.used} / {ai.limit} 次
             </p>
-            <label className="row my-4">
-              <PreferenceInput
-                checked={!!s.autoFill}
-                onChange={(e) => change({ autoFill: e.target.checked })}
-              />
-              练习时遇到无答案题，自动请求 AI 补全
-            </label>
+            {ios ? (
+              <div className="listRow">
+                练习时遇到无答案题，自动请求 AI 补全
+                <SettingSwitch
+                  label="自动请求 AI 补全"
+                  checked={!!s.autoFill}
+                  onToggle={() => change({ autoFill: !s.autoFill })}
+                />
+              </div>
+            ) : (
+              <label className="row my-4">
+                <PreferenceInput
+                  checked={!!s.autoFill}
+                  onChange={(e) => change({ autoFill: e.target.checked })}
+                />
+                练习时遇到无答案题，自动请求 AI 补全
+              </label>
+            )}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -805,8 +816,8 @@ export function Settings({
             </form>
           </section>
         )}
-        <AgreementLinks />
         {!guest && <DeleteAccount />}
+        <AgreementLinks settings />
       </div>
     </>
   );
@@ -1065,7 +1076,7 @@ export function Login({
         </div>
       )}
       <small>
-        <AgreementLinks online={reg} /> DPFE v{appVersion}
+        <AgreementLinks inline={reg} /> DPFE v{appVersion}
       </small>
     </div>
   );

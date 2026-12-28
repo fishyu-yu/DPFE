@@ -65,6 +65,7 @@ const blank = (): Q => ({
   explanation: "",
   pitfall: "",
 });
+const previewFence = /^```(?:java|jsp)?\n([\s\S]+?)\n```$/m;
 function Editor({
   item,
   shared,
@@ -192,10 +193,20 @@ function Editor({
           题干
           <textarea
             required
+            rows={previewFence.test(q.stem) ? 8 : undefined}
             value={q.stem}
             onChange={(e) => update({ stem: e.target.value })}
           />
         </label>
+        {previewFence.test(q.stem) && (
+          <button
+            type="button"
+            className="text-sm"
+            onClick={() => update({ stem: q.stem.replace(previewFence, "$1") })}
+          >
+            移除代码围栏
+          </button>
+        )}
         <label>
           作答说明（可选）
           <textarea
@@ -542,6 +553,7 @@ function Workspace({
         cell: ({ row: { original: q } }) => (
           <button className="bankstem" onClick={() => I(q)}>
             <small>
+              {previewFence.test(q.stem) && "代码围栏 · "}
               {q.kind} · {q.chapter} ·{" "}
               {q.source === "AI 生成" || q.ai_explanation
                 ? "AI 生成，仅供参考"

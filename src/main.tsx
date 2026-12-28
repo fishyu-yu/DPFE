@@ -5,7 +5,12 @@ import { version as appVersion } from "../package.json";
 import { ios, native } from "./platform/storage";
 import { installExternalLinks } from "./platform/externalLinks";
 import { onBackButton, exitApp } from "./platform/backButton";
-import { AgreementLinks, PrivacyPolicy } from "./AccountPrivacy";
+import {
+  AgreementLinks,
+  AgreementPage,
+  agreementNames,
+  isAgreement,
+} from "./AccountPrivacy";
 import { statusBar } from "./platform/statusBar";
 import { LaunchCover } from "./platform/LaunchCover";
 import {
@@ -139,7 +144,7 @@ const mobile: Nav[] = [
 ];
 const titles: Record<string, string> = {
   ...Object.fromEntries(groups.flatMap((g) => g[1].map(([p, t]) => [p, t]))),
-  privacy: "隐私政策",
+  ...agreementNames,
   admin: "管理后台",
   quiz: "刷题",
   setup: "题库练习",
@@ -325,7 +330,7 @@ function App() {
         }}
       />
     );
-  if (page === "privacy") return <PrivacyPolicy />;
+  if (isAgreement(page)) return <AgreementPage page={page} section={id} />;
   if (!h)
     return err ? (
       <div className="login">

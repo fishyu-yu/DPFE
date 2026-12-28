@@ -1,10 +1,5 @@
-import { useEffect, useRef, useState, memo } from "react";
-import Markdown from "react-markdown";
-import gfm from "remark-gfm";
-import math from "remark-math";
-import katex from "rehype-katex";
-import highlight from "rehype-highlight";
-import "katex/dist/katex.min.css";
+import { useEffect, useRef, useState } from "react";
+import { Rich } from "./Rich";
 import { Message, MessageContent } from "./components/ui/message";
 import { Suggestion } from "./components/ui/suggestion";
 import {
@@ -26,28 +21,6 @@ import {
   type Msg,
 } from "./store";
 import { Button, LoadingLine } from "./common";
-export const Rich = memo(function Rich({ text }: { text: string }) {
-  return (
-    <div className="rich">
-      <Markdown
-        remarkPlugins={[gfm, math]}
-        rehypePlugins={[
-          [katex, { trust: false, maxExpand: 600, throwOnError: false }],
-          highlight,
-        ]}
-        components={{
-          img: () => null,
-          a: ({ children }) => <span>{children}</span>,
-        }}
-      >
-        {text
-          .replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => `\n$$\n${t}\n$$\n`)
-          .replace(/\\\((.*?)\\\)/g, (_, t) => `$${t}$`)
-          .replace(/\$\$([^$\n]+)\$\$/g, (_, t) => `\n\n$$\n${t}\n$$\n`)}
-      </Markdown>
-    </div>
-  );
-});
 const prompts = [
   "给我提示",
   "这题怎么做",
@@ -203,7 +176,7 @@ export function Chat({
                   正在思考…
                 </span>
               ) : (
-                <Rich text={m.content} />
+                <Rich images={false} text={m.content} />
               )}
             </MessageContent>
           </Message>

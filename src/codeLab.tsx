@@ -110,9 +110,6 @@ export default function CodeLab({
           },
           indentWithTab,
         ]),
-        ...(window.matchMedia("(max-width: 520px)").matches
-          ? [EditorView.lineWrapping]
-          : []),
         basicSetup,
         oneDark,
         indentUnit.of("    "),

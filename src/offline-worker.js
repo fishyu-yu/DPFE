@@ -4,7 +4,13 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(SHELL_CACHE);
-      const paths = [...files];
+      // Cache optional math and syntax assets on first use instead of every install.
+      const paths = [...files].filter(
+        (path) =>
+          !/^\/assets\/(?:formula|katex|code|rehype-highlight|mathPlugins|KaTeX_.*)-/.test(
+            path,
+          ),
+      );
       // The self-hosted API shares a small connection pool with static files.
       for (let i = 0; i < paths.length; i += 4) {
         await cache.addAll(paths.slice(i, i + 4));
@@ -33,7 +39,12 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       const cache = await caches.open(SHELL_CACHE);
       const saved = await cache.match(path);
-      if (!saved) return fetch(request);
+      if (!saved) {
+        const response = await fetch(request);
+        if (response.ok)
+          await cache.put(path, response.clone()).catch(() => {});
+        return response;
+      }
       if (path.startsWith("/assets/")) return saved;
       try {
         const response = await fetch(request);

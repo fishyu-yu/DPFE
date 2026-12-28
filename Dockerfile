@@ -4,12 +4,13 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-fund --no-audit
 COPY index.html tsconfig.json vite.config.ts ./
 COPY src ./src
+COPY agreement/index.html ./agreement/index.html
 COPY public ./public
 RUN npm run build
 
 FROM python:3.12-slim-bookworm AS service
 LABEL org.opencontainers.image.title="DPFE" \
-    org.opencontainers.image.version="0.1.9" \
+    org.opencontainers.image.version="0.1.11" \
     org.opencontainers.image.vendor="Whale Network Inc." \
     org.opencontainers.image.licenses="GPL-3.0-only" \
     org.opencontainers.image.source="https://github.com/fishyu-yu/DPFE"
