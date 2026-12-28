@@ -114,7 +114,7 @@ test("iOS: the lens previews crossed tabs, commits on release and cancels safely
   await expectDockBlur(page, false);
 });
 
-test("iOS: system switches keep permissions, persistence and parent navigation", async ({
+test("iOS: liquid switches keep permissions, persistence and parent navigation", async ({
   page,
   request,
 }) => {
@@ -122,7 +122,7 @@ test("iOS: system switches keep permissions, persistence and parent navigation",
   await simulateIOS(page);
   await page.goto("/#/settings");
   const reminders = page.getByRole("switch", { name: "学习提醒" });
-  await expect(reminders).toHaveAttribute("switch", "");
+  await expect(reminders).toHaveClass(/lg-switch/);
   await reminders.tap();
   await expect(page.getByText(/通知权限未开启/)).toBeVisible();
   await expect(reminders).not.toBeChecked();
@@ -133,6 +133,17 @@ test("iOS: system switches keep permissions, persistence and parent navigation",
   await page.reload();
   await expect(haptics).toBeVisible();
   await expect(haptics).not.toBeChecked();
+  const box = (await haptics.boundingBox())!;
+  await page.mouse.move(box.x + 12, box.y + 14);
+  await page.mouse.down();
+  await expect(haptics).toHaveAttribute("data-lifted", "");
+  await page.mouse.move(box.x + 48, box.y + 14, { steps: 6 });
+  await page.mouse.up();
+  await expect(haptics).toBeChecked();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(haptics).toHaveAttribute("switch", "");
+  await expect(haptics).toBeChecked();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/#/favorites");
   const review = page.getByRole("tab", { name: "复习", exact: true });
   await expect(review).toHaveAttribute("aria-selected", "true");

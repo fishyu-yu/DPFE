@@ -2708,32 +2708,122 @@ main > .loadingRegion {
   }
 }
 
-.agreementLinks {
+.agreementLinks,
+.agreementTabs {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0 14px;
-  font-size: 14px;
-  color: var(--teal);
+  gap: 0 16px;
+  color: var(--sub);
+  font-size: 13px;
 }
-.agreementLinks a {
-  padding-block: 10px;
+.agreementLinks a,
+.agreementTabs a,
+.agreementOriginal {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   text-underline-offset: 4px;
 }
-.agreementLinks a:hover {
+.agreementLinks a:hover,
+.agreementTabs a:hover {
+  color: var(--teal);
   text-decoration: underline;
 }
 .loginEntry > small .agreementLinks {
   justify-content: center;
 }
-.privacy {
-  width: min(680px, 90%);
+.agreementEntry {
+  width: 100%;
+  text-align: left;
+  min-height: 48px;
+}
+.agreementEntry svg,
+.agreementPage > button {
+  color: var(--sub);
+}
+.agreementPage {
+  width: min(680px, calc(100% - 40px));
+  margin: calc(var(--safe-top) + 24px) auto calc(var(--safe-bottom) + 48px);
+}
+.agreementPage > button {
+  min-height: 44px;
+}
+.agreementPage h1 {
+  margin: 16px 0;
+}
+.agreementTabs {
+  border-bottom: 1px solid var(--line);
+  gap: 0 12px;
+}
+.agreementTabs a[aria-current] {
+  color: var(--teal);
+  box-shadow: inset 0 -2px var(--teal);
+  font-weight: 500;
+}
+.agreementText {
   line-height: 1.8;
   overflow-wrap: anywhere;
+  min-width: 0;
   user-select: text;
   -webkit-user-select: text;
 }
-
+.agreementText small {
+  display: block;
+  margin: 16px 0;
+  color: var(--sub);
+}
+.agreementText h2 {
+  font-size: 17px;
+  margin: 24px 0 8px;
+  scroll-margin-top: 12px;
+}
+.agreementText p,
+.agreementText ol {
+  margin: 12px 0;
+}
+.agreementText ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.agreementText a {
+  color: var(--teal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.agreementTable {
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+}
+.agreementTable table {
+  font-size: 14px;
+  width: 100%;
+}
+.agreementTable :is(th, td) {
+  min-width: 9em;
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.agreementTable th {
+  background: var(--surface);
+}
+.popup[data-slot="dialog-content"]:has(.agreementText) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 20px;
+}
+.popup .agreementText {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+.switchTarget .lg-switch:active {
+  transform: none;
+}
 .deviceSettings {
   display: grid;
   gap: 12px;
@@ -2746,7 +2836,7 @@ main > .loadingRegion {
   display: block;
   line-height: 1.6;
 }
-.deviceSettings button[role="switch"][aria-checked="true"] {
+.deviceSettings button[role="switch"]:not(.lg-switch)[aria-checked="true"] {
   border-color: var(--teal);
   color: var(--teal);
 }

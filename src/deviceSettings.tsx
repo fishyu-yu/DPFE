@@ -1,3 +1,4 @@
+import { ios } from "./platform/storage";
 import {
   observeShares,
   discardShared,
@@ -189,6 +190,8 @@ export function DeviceSettings() {
   const prefs = usePreferences(h.user);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // GlassSwitch animates optimistically. Reset its lens on rejected permissions.
+  const [resetSwitches, reset] = useState(0);
   const [protectedApp, protect] = useState(false);
   const scope = JSON.stringify([currentServer(), h.user]);
   useEffect(() => {
@@ -204,6 +207,7 @@ export function DeviceSettings() {
       await setGate(scope, !protectedApp);
       protect(!protectedApp);
     } catch (e) {
+      if (ios) reset((n) => n + 1);
       setError((e as Error).message);
     } finally {
       setBusy(false);
@@ -230,6 +234,7 @@ export function DeviceSettings() {
       if (patch.reminders === false) await replaceReminders([]);
       await savePreferences(prefKey(h.user), { ...prefs, ...patch });
     } catch (e) {
+      if (ios) reset((n) => n + 1);
       setError(e instanceof Error ? e.message : permissionHint);
     } finally {
       setBusy(false);
@@ -242,6 +247,7 @@ export function DeviceSettings() {
           学习提醒<small>仅本机定时，无需服务器推送</small>
         </div>
         <SettingSwitch
+          key={resetSwitches}
           label="学习提醒"
           checked={reminders}
           disabled={busy}
@@ -319,6 +325,7 @@ export function DeviceSettings() {
         </div>
         {supported && (
           <SettingSwitch
+            key={resetSwitches}
             label="服务器通知"
             checked={!!prefs.push}
             disabled={busy || h.offline}
@@ -332,6 +339,7 @@ export function DeviceSettings() {
             待复习角标<small>显示错题数，需系统和启动器支持</small>
           </div>
           <SettingSwitch
+            key={resetSwitches}
             label="待复习角标"
             disabled={busy}
             checked={prefs.badge !== false}
@@ -344,6 +352,7 @@ export function DeviceSettings() {
           答题震动<small>答对轻震，答错重震</small>
         </div>
         <SettingSwitch
+          key={resetSwitches}
           label="答题震动"
           checked={prefs.haptics !== false}
           disabled={busy}
@@ -359,6 +368,7 @@ export function DeviceSettings() {
             </small>
           </div>
           <SettingSwitch
+            key={resetSwitches}
             label="生物识别解锁"
             checked={protectedApp}
             disabled={busy}
