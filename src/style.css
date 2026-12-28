@@ -2332,6 +2332,12 @@ main > .loadingRegion {
   .quizMain:has(.quizAsk:not(.inBar)) .options {
     margin-right: 68px;
   }
+  .quizMain:has(.quizAsk:not(.inBar)) .studyChat {
+    padding-right: 68px;
+  }
+  .quizMain:has(.quizAsk[data-left]) .studyChat {
+    padding-inline: 68px 0;
+  }
   .quizMain:has(.quizAsk[data-left]) .options {
     margin: 0 0 0 68px;
   }
