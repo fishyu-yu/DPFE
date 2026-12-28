@@ -15,9 +15,14 @@ const [major, minor, patch] = old.split(".");
 const version = major + "." + minor + "." + (Number(patch) + 1);
 const android = "android/app/build.gradle";
 const ios = "ios/App/App.xcodeproj/project.pbxproj";
+// A Web/iOS-only release can leave Android on its previous version.
+const gradle = readFileSync(android, "utf8");
+const androidVersion = gradle.match(/versionName "(\d+\.\d+\.\d+)"/)[1];
+const androidCode = Number(gradle.match(/versionCode (\d+)/)[1]);
 const code = Number(
-  readFileSync(android, "utf8").match(/versionCode (\d+)/)[1],
+  readFileSync(ios, "utf8").match(/CURRENT_PROJECT_VERSION = (\d+);/)[1],
 );
+const nextCode = Math.max(code, androidCode) + 1;
 replace(
   "package.json",
   '"version": "' + old + '"',
@@ -29,8 +34,12 @@ if (lock.version !== old || lock.packages[""].version !== old)
   throw Error("package-lock.json 与 package.json 版本不一致");
 lock.version = lock.packages[""].version = version;
 files.set("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
-replace(android, 'versionName "' + old + '"', 'versionName "' + version + '"');
-replace(android, "versionCode " + code, "versionCode " + (code + 1));
+replace(
+  android,
+  'versionName "' + androidVersion + '"',
+  'versionName "' + version + '"',
+);
+replace(android, "versionCode " + androidCode, "versionCode " + nextCode);
 replace(
   ios,
   "MARKETING_VERSION = " + old + ";",
@@ -40,7 +49,7 @@ replace(
 replace(
   ios,
   "CURRENT_PROJECT_VERSION = " + code + ";",
-  "CURRENT_PROJECT_VERSION = " + (code + 1) + ";",
+  "CURRENT_PROJECT_VERSION = " + nextCode + ";",
   6,
 );
 replace(
@@ -57,14 +66,14 @@ replace("README.md", "**v" + old + "**", "**v" + version + "**");
 replace("docs/mobile.md", "v" + old, "v" + version, 3);
 replace(
   "docs/mobile.md",
-  "均为 " + old + "，构建号为 " + code + "。",
-  "均为 " + version + "，构建号为 " + (code + 1) + "。",
+  `均为 ${old}，iOS 构建号为 ${code}。Android 版本为 ${androidVersion}（${androidCode}）。`,
+  `均为 ${version}，iOS 构建号为 ${nextCode}。Android 版本为 ${version}（${nextCode}）。`,
 );
 replace("docs/store-listing.md", "DPFE v" + old, "DPFE v" + version);
 replace(
   "docs/store-listing.md",
   "版本 " + old + "（" + code + "）",
-  "版本 " + version + "（" + (code + 1) + "）",
+  "版本 " + version + "（" + nextCode + "）",
 );
 for (const [file, contents] of files) writeFileSync(file, contents);
-console.log("DPFE v" + version + " (" + (code + 1) + ")");
+console.log("DPFE v" + version + " (" + nextCode + ")");

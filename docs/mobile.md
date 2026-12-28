@@ -69,7 +69,7 @@ Debug 构建仅供开发测试，不能用于正式安装或发布。正式包�
 
 ## 覆盖更新
 
-- 双端版本重新对齐后，发布前运行一次 `npm run version:patch` 递增补丁号和双端构建号，同步 npm、后端、Docker、iOS 扩展和文档。日常编译不要重复递增。
+- 同时发布双端时，运行一次 `npm run version:patch` 递增补丁号和双端构建号，同步 npm、后端、Docker、iOS 扩展和文档。日常编译不要重复递增。
 - 仅 Android 在启动、返回前台、恢复联网或前台运行满 6 小时时自动检查版本，成功后 6 小时内不重复自动检查。App 在登录/注册页右上角、「我的」和站点连接失败页均可手动检查，无需登录，更新源固定为 [GitHub Releases](https://github.com/fishyu-yu/DPFE/releases/latest)。iOS 仅手动检查并引导至发布页，未签名 IPA 需自行签名安装。答题页不弹更新提示。桌面和手机网页均不检查客户端版本，也不显示更新入口或升级弹窗；Web 随后端同步部署，管理员的站点更新功能独立。
 - Android 直接分发版只查询 GitHub 仓库的最新正式 Release，要求标签为 `vX.Y.Z`，附件为 `DPFE-vX.Y.Z.apk`。用户点「下载更新」后，从固定仓库下载，包名、签名证书、版本名和递增构建号全部通过检查才打开系统安装器。首次需允许此来源安装应用。发布到 Google Play 前应移除侧载更新功能和 `REQUEST_INSTALL_PACKAGES`，改用商店渠道。iOS 更新交由原分发渠道。
 - GitHub 上的 v0.1.3 是调试测试包，证书与本正式密钥不同，不能覆盖安装。0.1.4 是首个正式签名 Android 包，之后所有 Android 发布都必须继续使用同一把 DPFE 密钥。签名不一致时不能覆盖安装，卸载会清除本机记录，请先确认同步状态。
@@ -99,7 +99,7 @@ try {
 
 [DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 使用 [GitHub `xcode-27` 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)编译真机 Release，打包前核验主程序、Widget 和分享扩展的实际 SDK。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.11-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
 
-工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.11，Web、iOS 与 npm 均为 0.1.11，iOS 构建号为 13。本版不构建 Android，Android 仍为 0.1.9（11）。
+工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.11，Web、iOS 与 npm 均为 0.1.11，iOS 构建号为 13。Android 版本为 0.1.9（11）。
 
 ## iOS：借用 Mac 与 TestFlight
 
