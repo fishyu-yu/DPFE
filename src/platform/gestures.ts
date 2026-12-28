@@ -4,7 +4,7 @@ import { native } from "./storage";
 function excluded(target: Element, root: HTMLElement, horizontal: boolean) {
   if (
     target.closest(
-      "input,textarea,select,a,button,[role=dialog],[contenteditable],.studyChat,.codeLab,.chat,pre,.katex-display,.quizBar,.quizActions,.tabs",
+      "input,textarea,select,a,button,[role=dialog],[contenteditable],.studyChat,.codeLab,.chat,pre,.tableScroll,.katex,.katex-display,.quizBar,.quizActions,.tabs",
     )
   )
     return true;

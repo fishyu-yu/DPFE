@@ -1,7 +1,8 @@
 .codeLab {
   min-width: 0;
   overflow: hidden;
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   background: #282c34;
   color: #e1e6ed;
   font-size: 14px;
@@ -46,12 +47,14 @@
 .codeLab .cm-scroller,
 .labConsole pre,
 .codeLab textarea {
-  font-family: Consolas, "Cascadia Code", monospace;
+  font-family: var(--mono);
 }
 .codeLab .cm-scroller {
   min-height: 218px;
   max-height: 56vh;
-  line-height: 1.65;
+  font-size: 13.5px;
+  line-height: 1.6;
+  overscroll-behavior-x: contain;
   overflow-wrap: normal;
 }
 .codeLab .cm-content {
@@ -115,7 +118,6 @@
     display: none;
   }
   .codeLab .cm-scroller {
-    font-size: 16px;
     min-height: 176px;
   }
   .labBar button {

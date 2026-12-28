@@ -733,7 +733,7 @@ def parse(text, on_invalid=None):
                 match = None
         if match:
             if not headed and not chapter and preamble:
-                chapter = preamble[-1][:80]
+                chapter = preamble[-1].strip()[:80]
             if (
                 current
                 and not current["delimiter"]
@@ -788,7 +788,7 @@ def parse(text, on_invalid=None):
                         current["next_point"] = "1"
             current["lines"].append(line)
         else:
-            preamble.append(stripped)
+            preamble.append(line)
     close()
     if not blocks and preamble:
         blocks.append({"n": "1", "lines": preamble, "chapter": chapter, "kind": kind})
@@ -860,6 +860,67 @@ def parse(text, on_invalid=None):
             **fields,
         )
     return group_readings(result)
+
+
+# Only normalize import previews. Validation also runs on saves and restores,
+# where adding fences would undo the user's edits.
+_CODE_START = re.compile(
+    r"^(?:import java[.\w*]+;|<%!?\s*|"
+    r"(?:(?:public|protected|private|abstract|final|static)\s+)*"
+    r"(?:class\s+\w+|void\s+(?:main|doGet|doPost)\s*\())"
+)
+_JAVA = re.compile(
+    r"\b(?:System\.out\.|import java\.|public\s+(?:static\s+)?(?:void|class)\b"
+    r"|HttpServlet\w*|void\s+do(?:Get|Post)\b)"
+)
+
+
+def fence_import_code(stem: str) -> str:
+    if "\n" not in stem or "```" in stem or "~~~" in stem:
+        return stem
+    lines = stem.split("\n")
+    start = next(
+        (i for i, line in enumerate(lines) if _CODE_START.match(line.lstrip())), None
+    )
+    if start is None:
+        return stem
+    jsp = lines[start].lstrip().startswith("<%")
+    depth = 0
+    opened = False
+    end = None
+    for i in range(start, len(lines)):
+        line = lines[i].strip()
+        depth += line.count("{") - line.count("}")
+        opened |= "{" in line
+        if depth < 0:
+            return stem
+        if jsp:
+            if line.endswith("%>"):
+                end = i + 1
+                break
+        elif opened and depth == 0 and line.endswith(("}", "};")):
+            end = i + 1
+            if end == len(lines) or not _CODE_START.match(lines[end].lstrip()):
+                break
+    if not end or depth or (not jsp and not opened):
+        return stem
+    block = [line for line in lines[start:end] if line.strip()]
+    statements = sum(line.rstrip().endswith(";") for line in block)
+    if (
+        len(block) < 3
+        or not any(line.startswith((" ", "\t")) for line in block[1:])
+        or statements * 5 < len(block)
+    ):
+        return stem
+    code = "\n".join(lines[start:end])
+    language = "jsp" if jsp else "java" if _JAVA.search(code) else ""
+    parts = [
+        "\n".join(lines[:start]),
+        f"```{language}\n{code}\n```",
+        "\n".join(lines[end:]),
+    ]
+    result = "\n".join(part for part in parts if part)
+    return result if len(result) <= 12000 else stem
 
 
 def from_items(items):

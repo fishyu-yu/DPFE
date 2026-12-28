@@ -38,7 +38,8 @@ import {
   type Q,
   type Result,
 } from "./store";
-import { Chat, Rich } from "./tutor";
+import { Chat } from "./tutor";
+import { Rich, compactStem } from "./Rich";
 import { usePracticeClock } from "./practiceClock";
 import { StudyChat } from "./studyRoom";
 import {
@@ -136,7 +137,7 @@ export default function Quiz({ id }: { id: string }) {
   return <Player c={c} r={r} key={r.time} />;
 }
 function useQuizAsk(toggle: () => void) {
-  const [position, setPosition] = useState<React.CSSProperties>();
+  const [position, setPosition] = useState<{ x: string; y: string }>();
   const drag = useRef<{
     id: number;
     x: number;
@@ -147,7 +148,10 @@ function useQuizAsk(toggle: () => void) {
   } | null>(null);
   if (!native) return { onClick: toggle };
   return {
-    style: position,
+    style:
+      position &&
+      ({ "--ask-x": position.x, "--ask-y": position.y } as React.CSSProperties),
+    "data-left": position?.x === "10px" ? "" : undefined,
     ref(button: HTMLButtonElement | null) {
       if (!button) return;
       // WebViews may omit click after a drag, or dispatch it to the newly opened sheet.
@@ -195,10 +199,10 @@ function useQuizAsk(toggle: () => void) {
     onPointerUp(event: React.PointerEvent<HTMLButtonElement>) {
       if (drag.current?.id !== event.pointerId || !drag.current.moved) return;
       const { left, top } = event.currentTarget.getBoundingClientRect();
-      setPosition({
-        "--ask-x": left + "px",
-        "--ask-y": top + "px",
-      } as React.CSSProperties);
+      const x = left + 28 < innerWidth / 2 ? "10px" : "100%";
+      // Pointer moves write directly to the node. Snap even on the same edge.
+      event.currentTarget.style.setProperty("--ask-x", x);
+      setPosition({ x, y: top + "px" });
     },
     onPointerCancel() {
       drag.current = null;
@@ -472,12 +476,12 @@ function Player({ c, r }: { c: Full; r: Run }) {
         e.metaKey ||
         e.ctrlKey ||
         (e.target as HTMLElement).closest?.(
-          '.codeLab, .studyChat, [contenteditable], [role="dialog"]',
+          '.codeLab, .studyChat, pre, .tableScroll, .katex, .katex-display, [contenteditable], [role="dialog"]',
         ) ||
         ["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName)
       )
         return;
-      if (e.key === "ArrowRight") next();
+      if (e.key === "ArrowRight") jump(pageIndex + 1);
       if (e.key === "ArrowLeft") jump(pageIndex - 1);
       if (/^[1-8]$/.test(e.key)) {
         const item = (e.target as HTMLElement).closest<HTMLElement>(
@@ -605,12 +609,12 @@ function Player({ c, r }: { c: Full; r: Run }) {
         open={q.kind === "论述题"}
       >
         <summary>作答说明</summary>
-        <div>
-          {q.directions.replace(
+        <Rich
+          text={q.directions.replace(
             /^(?:directions?|instructions?|答题要求|作答说明|答题说明)\s*[:：]\s*/i,
             "",
           )}
-        </div>
+        />
       </details>
     );
   }
@@ -647,24 +651,19 @@ function Player({ c, r }: { c: Full; r: Run }) {
       auto = mode && target(q);
     const content = (
       <>
-        <div className="stem" aria-label="题干">
-          {(q.material || q.directions) && (
-            <div className="stemLabel">
-              {grouped
-                ? `第 ${index + 1} 小题 · ${q.kind} · ${q.level}`
-                : "题目"}
-            </div>
-          )}
-          {q.chapter.startsWith("英语") ||
-          q.kind === "编程题" ||
-          /<[%!?/A-Za-z][^>]*>/.test(q.stem) ? (
-            <div className="literalStem">{q.stem}</div>
-          ) : (
-            <Rich text={q.stem} />
-          )}
-        </div>
         {(!grouped || !sharedGuide) && guide(q)}
         {!grouped && <ExamMaterial q={q} />}
+        <div
+          className={compactStem(q.stem) ? "stem compact" : "stem"}
+          aria-label="题干"
+        >
+          {grouped && (
+            <div className="stemLabel">
+              第 {index + 1} 小题 · {q.kind} · {q.level}
+            </div>
+          )}
+          <Rich text={q.stem} />
+        </div>
         {q.options.length ? (
           <div className="options">
             {q.options.map((o, i) => {
@@ -683,7 +682,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
                   onClick={() => choose(i)}
                 >
                   <span>{v}</span>
-                  {/<[^>]+>|\$\{/.test(o) ? <div>{o}</div> : <Rich text={o} />}
+                  <Rich option text={o} />
                   {right ? <Check /> : wrong ? <X /> : null}
                 </button>
               );
