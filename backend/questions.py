@@ -1,4 +1,3 @@
-from typing import Literal
 import csv
 import json
 import re
@@ -8,10 +7,12 @@ import tempfile
 from io import BytesIO, StringIO
 from itertools import groupby
 from pathlib import Path
+from typing import Literal
 from zipfile import ZipFile
 
-from .english import READING_GUIDE, parse_english
 from pydantic import BaseModel, Field, ValidationError, model_validator
+
+from .english import READING_GUIDE, parse_english
 
 KINDS = [
     "单选题",

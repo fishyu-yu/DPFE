@@ -198,10 +198,14 @@ def pdf(body):
 
     writer = PdfWriter()
     resources = read_object(
-        BytesIO(b"""<< /Font << /F1 << /Type /Font /Subtype /Type0 /BaseFont /STSong-Light
-        /Encoding /UniGB-UTF16-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType0
-        /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1)
-        /Supplement 5 >> /DW 1000 >>] >> >> >>"""),
+        BytesIO(
+            b"<< /Font << /F1 << /Type /Font /Subtype /Type0 /BaseFont /STSong-Light\n"
+            b"        /Encoding /UniGB-UTF16-H /DescendantFonts [<< /Type /Font "
+            b"/Subtype /CIDFontType0\n"
+            b"        /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) "
+            b"/Ordering (GB1)\n"
+            b"        /Supplement 5 >> /DW 1000 >>] >> >> >>"
+        ),
         None,
     )
 
@@ -299,7 +303,7 @@ def routes(db, viewer, accessible):
             data,
             media_type=TYPES.get(extension, "application/octet-stream"),
             headers={
-                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
             },
         )
 

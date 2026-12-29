@@ -239,9 +239,7 @@ class ImportJobs(unittest.TestCase):
             allowed(guest, 401)
             allowed(peer, 200)
         with main.db() as connection:
-            connection.execute(
-                "UPDATE courses SET owner='official' WHERE id=?", (cid,)
-            )
+            connection.execute("UPDATE courses SET owner='official' WHERE id=?", (cid,))
         with patch.object(main, "OFFICIAL", False):
             allowed(peer, 404)
         with patch.object(main, "OFFICIAL", True):

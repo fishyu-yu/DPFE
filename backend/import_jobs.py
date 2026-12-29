@@ -304,7 +304,10 @@ class Queue:
                 return [
                     summary(row)
                     for row in c.execute(
-                        "SELECT id,filename,created,status,report,raw IS NOT NULL AND json_extract(report,'$.format')!='answers' AS has_original FROM jobs WHERE owner=? AND created>=? ORDER BY created DESC,rowid DESC LIMIT 10",
+                        "SELECT id,filename,created,status,report,"
+                        "raw IS NOT NULL AND json_extract(report,'$.format')!='answers' "
+                        "AS has_original FROM jobs WHERE owner=? AND created>=? "
+                        "ORDER BY created DESC,rowid DESC LIMIT 10",
                         (u["id"], time.time() - RETENTION),
                     )
                 ]
@@ -313,7 +316,9 @@ class Queue:
         def result(job_id: str, u=Depends(auth)):
             with self.db() as c:
                 row = c.execute(
-                    "SELECT id,filename,created,status,report,result,raw,raw IS NOT NULL AND json_extract(report,'$.format')!='answers' AS has_original FROM jobs WHERE id=? AND owner=? AND created>=?",
+                    "SELECT id,filename,created,status,report,result,raw,"
+                    "raw IS NOT NULL AND json_extract(report,'$.format')!='answers' "
+                    "AS has_original FROM jobs WHERE id=? AND owner=? AND created>=?",
                     (job_id, u["id"], time.time() - RETENTION),
                 ).fetchone()
                 if not row:
