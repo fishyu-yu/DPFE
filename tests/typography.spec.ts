@@ -1,3 +1,4 @@
+import { displayStem } from "../src/javaStem";
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 const sample = readFileSync("tests/fixtures/java-stem.txt", "utf8").trim();
@@ -198,4 +199,108 @@ test("填空聚焦后模拟键盘缩小可视区", async ({ page: p }) => {
   expect(stem.y).toBeGreaterThanOrEqual(0);
   expect(heavy).toEqual([]);
   expect(stem.y + stem.height).toBeLessThan(input.y);
+});
+
+const faceStem = readFileSync(
+  "tests/fixtures/java-interface.txt",
+  "utf8",
+).trim();
+const program = faceStem.split("\n").slice(1, -1).join("\n");
+const [face, implementation] = program.split("\n\n");
+const javaBlock = (s: string) => "```java\n" + s + "\n```";
+const legacyStem = faceStem.replace(implementation, javaBlock(implementation));
+
+test("旧题库仅实现类有围栏，离线重开后接口与类仍在同一代码块", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.request.post("/api/demo", { headers: { "x-study": "1" } });
+  await page.route("**/api/course/math", async (route) => {
+    const bank = await (await route.fetch()).json();
+    bank.questions[5].stem = legacyStem;
+    await route.fulfill({ json: bank });
+  });
+  await page.goto("/#/quiz/math");
+  const check = async () => {
+    const pre = page.locator(".stem pre");
+    await expect(pre).toHaveCount(1);
+    expect(await pre.textContent()).toBe(program + "\n");
+    await expect(page.locator(".stem p")).toHaveText([
+      "阅读下面代码：",
+      "Test.java 的编译运行结果是（）。",
+    ]);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  };
+  await check();
+  await layout(page);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText(/离线练习/)).toBeVisible();
+  await check();
+});
+
+test("新导入的接口与实现类从预览到刷题都是一个代码块", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.request.post("/api/demo", { headers: { "x-study": "1" } });
+  await page.goto("/#/import");
+  await page.locator(".drop input[type=file]").setInputFiles({
+    name: "Java接口.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify([
+        {
+          ...questions[0],
+          stem: faceStem,
+          options: ["40", "41", "0", "1"],
+          answer: "D",
+        },
+      ]),
+    ),
+  });
+  await page.locator(".bankstem").first().click();
+  await expect(
+    page.getByRole("textbox", { name: "题干", exact: true }),
+  ).toHaveValue(faceStem.replace(program, javaBlock(program)));
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "保存题库" }).click();
+  await page.getByRole("button", { name: /开始练习/ }).click();
+  await expect(page.locator(".stem pre")).toHaveCount(1);
+  expect(await page.locator(".stem pre").textContent()).toBe(program + "\n");
+  await page.keyboard.press("4");
+  await expect(page.locator(".feedback")).toContainText("答对了");
+});
+
+test("显示修复兼容无围栏、两侧局部围栏、双围栏和注释，不吞掉提问或其他语言", () => {
+  const expected = faceStem.replace(program, javaBlock(program));
+  for (const stem of [
+    faceStem,
+    legacyStem,
+    legacyStem.replaceAll("```", "~~~"),
+    legacyStem.replaceAll("\n", "\r\n"),
+    faceStem.replace(face, javaBlock(face)),
+    legacyStem.replace(face, javaBlock(face)),
+    expected,
+  ]) {
+    expect(displayStem(stem)).toBe(expected);
+  }
+  const comment = "\n// }\n/* { */\n";
+  expect(displayStem(legacyStem.replace("\n\n", comment))).toBe(
+    expected.replace("\n\n", comment),
+  );
+  const split = legacyStem.replace("\n\n", "\n下面是第二个示例：\n");
+  expect(displayStem(split)).toBe(split.replace(face, javaBlock(face)));
+  for (const text of [
+    javaBlock(program).replace("java", "python"),
+    "公共接口 interface\n应满足以下条件：\n1. ...",
+    "public interface Face{\nint value;\n",
+    "```\n" + program,
+  ]) {
+    expect(displayStem(text)).toBe(text);
+  }
 });

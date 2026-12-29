@@ -75,7 +75,7 @@ jobs:
           PY
           mkdir -p bundle/backend
           cp -r docs public dist Dockerfile compose.yaml requirements.lock LICENSE NOTICE.md README.md bundle/
-          cp backend/*.py bundle/backend/
+          cp backend/*.py backend/java.json bundle/backend/
           mkdir bundle/deploy
           cp deploy/*.py deploy/*.service deploy/*.yaml bundle/deploy/
           cp .dockerignore bundle/

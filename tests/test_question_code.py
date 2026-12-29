@@ -13,6 +13,48 @@ class ImportCodeTests(unittest.TestCase):
         .strip()
     )
 
+    face = (
+        Path(__file__)
+        .with_name("fixtures")
+        .joinpath("java-interface.txt")
+        .read_text()
+        .strip()
+    )
+
+    def test_interface_and_implementation_are_one_program(self):
+        for stem in (
+            self.face,
+            self.face.replace("\n\n", "\n"),
+            self.face.replace("    ", ""),
+            self.face.replace("\n", "\r\n"),
+            self.face.replace("\n\n", "\n// }\n\n/* {\n} */\n"),
+            self.face.replace("40;", "40; // }").replace("++counter", '"}"+ ++counter'),
+            self.face.replace(
+                "public interface",
+                "package demo;\nimport java.util.*;\n\npublic interface",
+            ),
+            self.face.replace("public interface Face{", "interface Face\n{"),
+        ):
+            with self.subTest(stem=stem):
+                lines = stem.split("\n")
+                expected = "\n".join(
+                    [lines[0], "```java", *lines[1:-1], "```", lines[-1]]
+                )
+                self.assertEqual(fence_import_code(stem), expected)
+                self.assertEqual(fence_import_code(expected), expected)
+
+    def test_prose_between_declarations_is_a_boundary(self):
+        stem = self.face.replace("\n\n", "\n以下是另一段代码：\n")
+        result = fence_import_code(stem)
+        self.assertEqual(result.count("```java"), 2)
+        self.assertIn("}\n```\n以下是另一段代码：\n```java\npublic class", result)
+        for stem in [
+            "public interface Face{\n    int counter = 40;\n",
+            "The interface is ready.\nSelect A;\nSelect B.",
+            "class begins at nine.\n    x = {1, 2};\nFin.",
+        ]:
+            self.assertEqual(fence_import_code(stem), stem)
+
     def test_java(self):
         for sample in (self.sample, self.sample.replace("    ", "\t")):
             result = fence_import_code(sample)
@@ -63,13 +105,18 @@ class ImportCodeTests(unittest.TestCase):
         self.assertEqual(from_items([q])[0]["stem"], self.sample)
 
     def test_word_text_and_json_preview(self):
+        for stem in (self.sample, self.face):
+            with self.subTest(stem=stem):
+                self.check_document(stem)
+
+    def check_document(self, stem):
         from io import BytesIO
         from json import dumps
         from threading import Lock
         from zipfile import ZipFile
         from backend.import_document import Document
 
-        text = "单选题\n1. " + self.sample + "\nA. 对\nB. 错\n答案：B"
+        text = "单选题\n1. " + stem + "\nA. 对\nB. 错\n答案：B"
         doc = BytesIO()
         with ZipFile(doc, "w") as archive:
             xml = "".join(f"<p><t>{line}</t></p>" for line in text.splitlines())
@@ -83,5 +130,5 @@ class ImportCodeTests(unittest.TestCase):
         ]:
             preview = Document("test." + ext, None)
             preview.read(raw, Lock())
-            self.assertEqual(preview.rows[0]["stem"], fence_import_code(self.sample))
+            self.assertEqual(preview.rows[0]["stem"], fence_import_code(stem))
             self.assertEqual(preview.rows[0]["answer"], "B")
