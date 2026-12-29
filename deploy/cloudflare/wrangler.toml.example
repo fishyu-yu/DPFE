@@ -1,0 +1,5 @@
+name = "dpfe"
+pages_build_output_dir = "./site"
+compatibility_date = "2025-10-01"
+# Configure PUBLIC_HOST, API_ORIGIN and secret ORIGIN_SECRET separately
+# in the Pages dashboard for each environment.

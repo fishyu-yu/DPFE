@@ -15,16 +15,18 @@ self.addEventListener("install", (event) => {
       for (let i = 0; i < paths.length; i += 4) {
         await cache.addAll(paths.slice(i, i + 4));
       }
+      // Only switch after every essential asset and the matching HTML are ready.
+      await self.skipWaiting();
     })(),
   );
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      for (const name of await caches.keys()) {
-        if (name.startsWith("dpfe-shell-") && name !== SHELL_CACHE)
-          await caches.delete(name);
-      }
+      const previous = (await caches.keys()).filter(
+        (name) => name.startsWith("dpfe-shell-") && name !== SHELL_CACHE,
+      );
+      for (const name of previous.slice(0, -1)) await caches.delete(name);
       await self.clients.claim();
     })(),
   );
@@ -34,7 +36,22 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   const path = url.pathname;
-  if (!files.has(path)) return;
+  if (!files.has(path)) {
+    // An already open tab may still request a previous build's hashed chunk.
+    if (path.startsWith("/assets/"))
+      event.respondWith(
+        (async () => {
+          for (const name of await caches.keys()) {
+            if (!name.startsWith("dpfe-shell-") || name === SHELL_CACHE)
+              continue;
+            const saved = await caches.match(path, { cacheName: name });
+            if (saved) return saved;
+          }
+          return fetch(request);
+        })(),
+      );
+    return;
+  }
   event.respondWith(
     (async () => {
       const cache = await caches.open(SHELL_CACHE);

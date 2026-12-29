@@ -62,3 +62,4 @@ GoogleService-Info.plist
 *service-account*.json
 firebase-adminsdk*.json
 *.p8.txt
+/.wrangler/

@@ -21,14 +21,26 @@ DPFE 是一个开源的期末复习平台。把老师发的试卷、讲义或表
 
 [手机刷题预览（浏览器模拟）](docs/mobile.png) · [桌面答题卡](docs/practice.png) · [CI 运行记录](https://github.com/fishyu-yu/DPFE/actions/workflows/ci.yml) · [第三方授权](NOTICE.md)
 
+## 部署模式
+
+|适用场景|启动与文档|
+|---|---|
+|一台服务器托管全部内容|默认 `docker compose up -d --build --wait`，沿用现有卷和命令|
+|同源静态加速|VPS 的 .env 设置 `BUILD_TARGET=service`，按上面命令启动。[Cloudflare Pages](docs/cloudflare.md) 使用 Worker，[EdgeOne Pages](docs/edgeone.md) 需可靠分源入口|
+|纯静态托管 + 独立 API|同一 VPS 设置 `WEB_ALLOWED_ORIGINS=https://exam.example.org`，前端运行 `npm ci && VITE_API_BASE_URL=https://api.example.org npm run build`。使用同站 HTTPS 子域|
+
+[部署与回滚](docs/deployment.md) · [403、411、413、502、资源 404 与 App 探测](docs/deployment.md#故障索引) · [验收矩阵](docs/deployment.md#验收矩阵)
+
+Actions 的 **dpfe-pages** 提供前端、后端、CF、EO、lite 包及 SHA256SUMS。默认前端走同源 /api。EO 和 CF 线上绑定、证书、流与配额需站长在隔离环境验证，勿直接切换官方 App 入口。
+
 ## 快速部署
 
 需要 Docker Engine 和 Docker Compose v2（支持 BuildKit 和 `--wait`）。本机试用无需密钥；准备让同学访问时，请先按[管理后台](#管理后台)设置管理员和发信邮箱。
 
 **方式一：预构建包（推荐小服务器使用）**
 
-1. 在 [GitHub Actions](https://github.com/fishyu-yu/DPFE/actions/workflows/ci.yml) 打开一次成功的 `main` 分支运行，从 **Artifacts** 下载 `dpfe-lite`。构建产物保留 14 天；若已过期，可用下方源码方式部署。
-2. 解压外层 ZIP，再将 `dpfe-lite.tar.gz` 解到空目录。包内 `.env` 已设置 `BUILD_TARGET=prebuilt`，服务器无需编译前端。更新已有实例时请[保留原配置](#更新与备份)。
+1. 在 [GitHub Actions](https://github.com/fishyu-yu/DPFE/actions/workflows/ci.yml) 打开一次成功的 `main` 分支运行，从 **Artifacts** 下载 `dpfe-lite`。构建产物保留 7 天；若已过期，可用下方源码方式部署。
+2. 解压外层 ZIP，再将 `dpfe-lite.tar.gz` 解到空目录。包内 Compose 默认和 `.env.example` 已设置 `BUILD_TARGET=prebuilt`，服务器无需编译前端。更新已有实例时请[保留原配置](#更新与备份)。
 3. 在包含 `compose.yaml` 的目录启动：
 
 ```sh

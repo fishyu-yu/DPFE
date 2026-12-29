@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import worker from "../deploy/cloudflare/_worker.js";
+import { webOrigin } from "../src/webOrigin.mjs";
+
+test("public API root validation before normalization", () => {
+  for (const value of [
+    "http://example.org",
+    "https://a@host",
+    "https://a:b@host",
+    "https://host?",
+    "https://host#",
+    "https://host/api/api",
+    "https://host/a/..",
+    "https://host//",
+    "https://x:65536",
+    "https://x\\a",
+    "//x",
+  ])
+    assert.throws(() => webOrigin(value));
+  assert.equal(webOrigin(), "");
+  assert.equal(webOrigin("https://EXAMPLE.org/"), "https://example.org");
+  assert.equal(webOrigin("http://127.0.0.1:8010"), "http://127.0.0.1:8010");
+});
+const env = {
+  API_ORIGIN: "https://origin.example.org",
+  PUBLIC_HOST: "web.example.org",
+  ORIGIN_SECRET: "injected",
+};
+const api = "https://web.example.org/api";
+test("fail closed on preview, invalid targets and loops", async (t) => {
+  const spy = t.mock.method(globalThis, "fetch", () => {
+    throw Error();
+  });
+  for (const value of [
+    "",
+    api.slice(0, -4),
+    "http://a",
+    "https://host/path",
+    "https://user@host",
+    "https://host#test",
+    "https://host?q=1",
+  ])
+    assert.equal(
+      (await worker.fetch(new Request(api), { ...env, API_ORIGIN: value }))
+        .status,
+      502,
+    );
+  assert.equal(
+    (await worker.fetch(new Request("https://preview.pages.dev/api"), env))
+      .status,
+    502,
+  );
+  assert.equal(spy.mock.callCount(), 0);
+});
+test("streaming upload, duplicate queries, secrets and response headers", async (t) => {
+  const suffix = "/upload?a=1&a=%2B%20";
+  const bytes = new Uint8Array([0, 1, 255, 4]);
+  const request = new Request(api + suffix, {
+    method: "POST",
+    headers: {
+      "X-Origin-Secret": "external",
+      "X-Forwarded-Host": "evil",
+      "X-Study": "1",
+      "X-Study-Client": "token",
+      Authorization: "Bearer test",
+      Cookie: "sid=test",
+      Origin: "https://web.example.org",
+      Accept: "*/*",
+      "Content-Type": "application/octet-stream",
+    },
+    body: bytes,
+  });
+  let options, url;
+  t.mock.method(globalThis, "fetch", async (u, init) => {
+    options = init;
+    url = u;
+    return new Response(bytes, {
+      status: 422,
+      headers: [
+        ["Set-Cookie", "a=1"],
+        ["Set-Cookie", "b=2"],
+        ["Content-Disposition", "attachment; filename=test.bin"],
+      ],
+    });
+  });
+  const r = await worker.fetch(request, env);
+  assert.equal(url, env.API_ORIGIN + "/api" + suffix);
+  assert.equal(options.body, request.body);
+  assert.equal(options.method, "POST");
+  assert.equal(options.redirect, "manual");
+  assert.equal(options.headers.get("X-Origin-Secret"), "injected");
+  assert.equal(options.headers.has("X-Forwarded-Host"), false);
+  for (const key of [
+    "origin",
+    "authorization",
+    "cookie",
+    "x-study",
+    "x-study-client",
+    "accept",
+    "content-type",
+  ])
+    assert.equal(options.headers.get(key), request.headers.get(key));
+  assert.equal(r.status, 422);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.deepEqual(r.headers.getSetCookie(), ["a=1", "b=2"]);
+  assert.match(r.headers.get("content-disposition"), /test.bin/);
+  assert.deepEqual(new Uint8Array(await r.arrayBuffer()), bytes);
+});
+test("redirect confinement and timeout", async (t) => {
+  let target = env.API_ORIGIN + "/api/home";
+  t.mock.method(globalThis, "fetch", async () => {
+    if (!target) throw new DOMException("private diagnostics", "TimeoutError");
+    return Response.redirect(target, 307);
+  });
+  assert.equal(
+    (await worker.fetch(new Request(api), env)).headers.get("location"),
+    api + "/home",
+  );
+  target = "https://evil.example/";
+  assert.equal((await worker.fetch(new Request(api), env)).status, 502);
+  target = "";
+  const response = await worker.fetch(new Request(api), env);
+  assert.equal(response.status, 504);
+  assert.doesNotMatch(await response.text(), /private/);
+});

@@ -1,0 +1,22 @@
+# Pick one server. Replace names, certificate paths and the fixed Host together.
+server {
+    listen 443 ssl;
+    server_name origin-exam.f1shyu.com;
+    ssl_certificate /etc/ssl/dpfe/fullchain.pem;
+    ssl_certificate_key /etc/ssl/dpfe/privkey.pem;
+    # Root-only file containing: set $expected_secret "a-random-64-hex-string";
+    include /etc/nginx/dpfe-secret.inc;
+    if ($http_x_origin_secret = "") { return 403; }
+    if ($http_x_origin_secret != $expected_secret) { return 403; }
+    set $public_host exam.f1shyu.com;
+    include /etc/nginx/dpfe-api.inc;
+}
+# Independent API, protected by application Origin checks and X-Study.
+server {
+    listen 443 ssl;
+    server_name api.exam.f1shyu.com;
+    ssl_certificate /etc/ssl/dpfe-api/fullchain.pem;
+    ssl_certificate_key /etc/ssl/dpfe-api/privkey.pem;
+    set $public_host api.exam.f1shyu.com;
+    include /etc/nginx/dpfe-api.inc;
+}

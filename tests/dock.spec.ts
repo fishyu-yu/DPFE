@@ -89,6 +89,14 @@ test("iOS: the lens previews crossed tabs, commits on release and cancels safely
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("tablist")).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Let the focusout keyboard update finish before simulating an open keyboard.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      ),
+  );
   await page.evaluate(() =>
     document.documentElement.setAttribute("data-keyboard-open", ""),
   );
@@ -123,6 +131,8 @@ test("iOS: liquid switches keep permissions, persistence and parent navigation",
   await expect(haptics).not.toBeChecked();
   await page.reload();
   await expect(haptics).toBeVisible();
+  await expect(haptics).toHaveClass(/lg-switch/);
+  await haptics.scrollIntoViewIfNeeded();
   await expect(haptics).not.toBeChecked();
   const box = (await haptics.boundingBox())!;
   await page.mouse.move(box.x + 12, box.y + 14);

@@ -5,13 +5,13 @@ import { secureStorage } from "./platform/secureStorage";
 
 export const defaultServer = native
   ? "https://exam.f1shyu.com"
-  : location.origin;
+  : __WEB_API_ORIGIN__ || location.origin;
 const serverKey = "dppffe-server";
 let server = defaultServer;
 export const apiBase = (origin = server) => origin + "/api/";
 export const usesTokens = () => native;
 export const siteKey = (key: string) =>
-  usesTokens() ? `${server}|${key}` : key;
+  usesTokens() || server !== location.origin ? `${server}|${key}` : key;
 export const currentServer = () => server;
 
 function originFor(input: string) {
@@ -46,7 +46,7 @@ let refreshing: Promise<void> | undefined;
 const tokenKey = () => siteKey("session");
 
 // A cookie is HttpOnly. Bind its offline snapshot to the tab that saw the account.
-const cookieOwner = "dpfe-tab-user";
+const cookieOwner = siteKey("dpfe-tab-user");
 export function offlineUser() {
   if (usesTokens()) return tokens?.user ?? "";
   try {
@@ -227,7 +227,11 @@ function send(path: string, init: RequestInit, session: Tokens | null) {
     ...init,
     headers,
     redirect: "error",
-    credentials: usesTokens() ? "omit" : "same-origin",
+    credentials: usesTokens()
+      ? "omit"
+      : server === location.origin
+        ? "same-origin"
+        : "include",
   });
 }
 
