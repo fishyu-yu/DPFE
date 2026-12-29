@@ -86,7 +86,7 @@ jobs:
         with:
           name: dpfe-lite
           path: dpfe-lite.tar.gz
-          retention-days: 14
+          retention-days: 7
       - name: Export the tested amd64 image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
