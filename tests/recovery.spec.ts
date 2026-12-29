@@ -42,14 +42,14 @@ for (const reload of [true, false])
       { times: 1 },
     );
     await page.locator(".options button").first().click();
-    await expect(page.locator(".syncAlert")).toContainText("暂存本机");
+    await expect(page.locator(".quizSaveNotice")).toContainText("暂存本机");
     await button(page, "下一题").click();
     if (reload) await page.reload();
     await expect
       .poll(async () => (await home(page)).state.runs.math.pos)
       .toBe(6);
     await expect(page.locator(".quizMeta")).toContainText("7 / 12");
-    await expect(page.locator(".syncAlert")).toHaveCount(0);
+    await expect(page.locator(".quizSaveNotice, .syncAlert")).toHaveCount(0);
     const after = await home(page);
     expect(after.state.marks["math-5"].tries).toBe(1);
     expect(count(after.state.days)).toBe(count(initial.state.days) + 1);

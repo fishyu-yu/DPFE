@@ -28,6 +28,31 @@ async function openMath(page: Page) {
   await expect(page.locator(".quizMeta")).toBeVisible();
 }
 
+test("offline capsule leaves the quiz in place and stays quiet on re-entry", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await openMath(page);
+  await waitForShell(page);
+  const top = () =>
+    page.locator(".quizMeta").evaluate((el) => el.getBoundingClientRect().top);
+  const before = await top();
+  const capsule = page.locator(".quizSaveNotice");
+  await context.setOffline(true);
+  await expect(capsule).toContainText("进度保存在本机");
+  await expect(capsule).toHaveCSS("pointer-events", "none");
+  expect(await top()).toBe(before);
+  await page.locator(".options button").first().click();
+  await page.getByRole("button", { name: "下一题" }).click();
+  await expect(page.locator(".quizMeta")).toContainText("2 / 12");
+  await expect(capsule).toHaveCount(0);
+  await page.locator(".quizBar > button").click();
+  await openMath(page);
+  await expect(page.locator(".quizMeta")).toContainText("2 / 12");
+  await expect(capsule).toHaveCount(0);
+});
+
 test("guest can reopen a cached bank after full disconnect and page reload", async ({
   page,
   context,

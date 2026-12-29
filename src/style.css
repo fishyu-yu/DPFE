@@ -958,6 +958,7 @@ main > .loadingRegion {
   position: absolute;
   inset-inline: 0;
   top: calc(var(--wait-size) / 2);
+  gap: 4px;
   translate: 0 -50%;
   pointer-events: none;
   opacity: 0;
@@ -989,21 +990,40 @@ main > .loadingRegion {
   border-radius: inherit;
   animation: loadingSweep 1s linear infinite;
 }
-.loadingIndicator .loadingLine {
-  width: 120px;
-}
-.loadingIndicator .loadingLine::before {
-  animation-play-state: paused;
-}
-.regionContent:has(> .wait) + .loadingIndicator .loadingLine::before {
-  animation-play-state: running;
-}
 @keyframes loadingSweep {
   from {
     transform: translateX(-100%);
   }
   to {
     transform: translateX(250%);
+  }
+}
+.loadingMark {
+  width: 56px;
+  height: 56px;
+  fill: var(--ink);
+}
+.loadingMark path + path {
+  fill: var(--teal);
+}
+.regionContent:has(> .wait) + .loadingIndicator,
+main[data-pull="refreshing"] > .pullIndicator {
+  .loadingMark path {
+    animation: markLift 1.12s ease-in-out infinite;
+  }
+  .loadingMark path + path {
+    animation-delay: 140ms;
+  }
+}
+@keyframes markLift {
+  0%,
+  65%,
+  100% {
+    transform: translate(0, 0);
+  }
+  32% {
+    transform: translate(1.87px, -4px);
+    fill: var(--teal);
   }
 }
 .trendWait {
@@ -1284,8 +1304,49 @@ main > .loadingRegion {
   --action-height: calc(77px + var(--safe-bottom));
 }
 .quizBar {
+  position: relative;
   min-height: 76px;
   border-bottom: 1px solid var(--line);
+}
+/* Float across the divider without moving the question or catching taps. */
+.quizSaveNotice {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  bottom: 0;
+  translate: 0 50%;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 3px 12px #0000000a;
+  font-size: 13px;
+  line-height: 20px;
+  pointer-events: none;
+  user-select: none;
+  animation: saveNotice 2600ms var(--ease-out) both;
+}
+.quizSaveNotice svg {
+  color: var(--teal);
+}
+@keyframes saveNotice {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.9);
+  }
+  10%,
+  92% {
+    opacity: 1;
+    transform: none;
+  }
 }
 .quizMeta {
   margin: 24px 0 12px;
@@ -2862,13 +2923,73 @@ main > .loadingRegion {
 .appPrivate body {
   visibility: hidden;
 }
-main[data-pull]::before {
-  content: attr(data-pull);
+main:has(> .pullIndicator) {
+  position: relative;
+  transition: transform 220ms var(--ease-out);
+}
+.pullIndicator {
   position: absolute;
-  inset: -34px 0 auto;
-  text-align: center;
-  color: var(--teal);
+  inset: 7px 0 auto;
+  display: grid;
+  grid-template-columns: 30px 4em;
+  place-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--sub);
   font-size: 13px;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition:
+    transform 220ms var(--ease-out),
+    opacity 140ms var(--ease-out),
+    visibility 0s 140ms;
+}
+.pullIndicator .loadingMark {
+  width: 30px;
+  height: 30px;
+}
+.pullIndicator span {
+  grid-area: 1 / 2;
+  visibility: hidden;
+}
+main:not([data-pull]) > .pullIndicator span {
+  transition: visibility 0s 140ms;
+}
+main[data-pull="pulling"] .pullHint,
+main[data-pull="ready"] .pullReady,
+main[data-pull="refreshing"] .pullBusy,
+main[data-pull="done"] .pullDone {
+  visibility: visible;
+}
+main[data-pull] {
+  --pull-progress: 1;
+  --pull-y: min(65px, calc(var(--pull-progress) * 48px));
+  transform: translateY(var(--pull-y));
+}
+main[data-pull] > .pullIndicator {
+  visibility: visible;
+  opacity: clamp(0, (var(--pull-progress) - 0.32) * 1.8, 1);
+  transform: translateY(calc(-50% - var(--pull-y) / 2));
+  color: var(--teal);
+  transition-delay: 0s;
+}
+main:is([data-pull="pulling"], [data-pull="ready"]) {
+  &,
+  & > .pullIndicator {
+    transition: none;
+  }
+}
+main[data-pull="pulling"] > .pullIndicator {
+  color: var(--sub);
+}
+main[data-pull="pulling"] .loadingMark path + path {
+  transform: translate(
+    calc((var(--pull-progress) - 1) * 4px),
+    calc((1 - var(--pull-progress)) * 8.57px)
+  );
+  opacity: var(--pull-progress);
 }
 @media (prefers-reduced-motion: no-preference) {
   main[data-native-nav] > .loadingRegion > .regionContent {

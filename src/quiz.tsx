@@ -19,6 +19,7 @@ import {
   Check,
   X,
   Clock3,
+  CloudOff,
 } from "lucide-react";
 import {
   useHome,
@@ -214,6 +215,36 @@ function useQuizAsk(toggle: () => void) {
     },
   };
 }
+// Local saves and pending uploads describe the same situation. Keep the
+// cooldown across question changes, brief reconnects and reopening a round.
+let lastLocalNotice: { user: string; at: number } | undefined;
+function LocalSaveNotice({
+  user,
+  offline,
+}: {
+  user: string;
+  offline: boolean;
+}) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const at = performance.now();
+    if (lastLocalNotice?.user === user && at - lastLocalNotice.at < 30_000)
+      return;
+    lastLocalNotice = { user, at };
+    setVisible(true);
+    const timer = window.setTimeout(() => setVisible(false), 2600);
+    return () => clearTimeout(timer);
+  }, [user]);
+
+  if (!visible) return null;
+  return (
+    <div className="quizSaveNotice" role="status">
+      <CloudOff size={15} aria-hidden="true" />
+      {offline ? "离线练习 · 进度保存在本机" : "进度暂存本机，等待同步"}
+    </div>
+  );
+}
+
 function Player({ c, r }: { c: Full; r: Run }) {
   const {
       state: s,
@@ -961,19 +992,15 @@ function Player({ c, r }: { c: Full; r: Run }) {
               </Button>
             )}
           </div>
+          {(offline || saveProblem) && !conflict && !storageProblem && (
+            <LocalSaveNotice user={user} offline={!!offline} />
+          )}
         </div>
-        {offline && !conflict && !storageProblem && (
-          <p className="syncAlert" role="status">
-            离线练习 · 进度保存在本机
-          </p>
-        )}
-        {(conflict || (!offline && saveProblem) || storageProblem) && (
+        {(conflict || storageProblem) && (
           <button className="syncAlert" onClick={() => go("settings")}>
             {storageProblem
               ? "本机无法保存，请勿关闭页面"
-              : conflict
-                ? "同步冲突，当前作答已留在本机"
-                : "进度暂存本机，等待同步"}
+              : "同步冲突，当前作答已留在本机"}
             <span>
               查看 <ChevronRight size={14} />
             </span>
