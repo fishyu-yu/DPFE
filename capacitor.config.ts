@@ -7,6 +7,8 @@ const config: CapacitorConfig = {
   webDir: "dist",
   backgroundColor: "#171717",
   loggingBehavior: "none",
+  // Keep pinch-to-zoom available so users can always return to the original scale.
+  zoomEnabled: true,
   android: {
     allowMixedContent: false,
     webContentsDebuggingEnabled: false,

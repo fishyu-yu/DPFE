@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { basicSetup } from "codemirror";
+import { native } from "./platform/storage";
 import { EditorView, keymap } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import { indentUnit } from "@codemirror/language";
@@ -170,6 +171,7 @@ export default function CodeLab({
           indentWithTab,
         ]),
         basicSetup,
+        native ? EditorView.lineWrapping : [],
         oneDark,
         lintGutter(),
         indentUnit.of("    "),
