@@ -1,6 +1,6 @@
 # Cloudflare Pages 部署
 
-推荐同源模式。浏览器和 App 访问同一公开站点。静态文件直出，只有 /api 与 /api/* 进入高级模式 _worker.js。先按 [VPS 与迁移手册](deployment.md) 建好隔离源站。请勿把 _redirects 当外域代理，也不要依赖控制台拖 ZIP 编译 Functions。
+推荐同源模式。浏览器和 App 访问同一公开站点。静态文件直出，只有 /api 与 /api/* 进入高级模式 _worker.js。在新 VPS 的仓库根或后端包目录运行 `sh scripts/install-backend.sh`，按 [HTTPS 入口](deployment.md#https-入口)配置带回源密钥的同源虚拟主机。请勿把 _redirects 当外域代理，也不要依赖控制台拖 ZIP 编译 Functions。
 
 ## Git 导入
 
@@ -16,7 +16,7 @@
 
 无密钥注入能力时不能直接移除源站保护。可在可信网关验证客户端证书，再将 Host 固定为公开站名。仅限制厂商 IP 无法区分其他租户，源站仍有被绕过和共用限流的风险。证书、访问控制和平台流式限制须实测。
 
-## CLI 和目录
+## 备选：CLI 直传和目录
 
 CI 的 dpfe-cloudflare.zip 解包后进入含 site 和 wrangler.toml.example 的目录。源码则运行以下前三条。site 内含 _routes.json、_worker.js、_headers、_redirects、404.html 和同一份 dist 内容。不要上传同级文档或 .env。
 
@@ -33,7 +33,9 @@ npx wrangler@4 pages deploy site --project-name dpfe --branch staging
 npx wrangler@4 pages deploy site --project-name dpfe --branch main
 ```
 
-可选复制 wrangler.toml.example 为 wrangler.toml 并改项目名。使用配置文件管理绑定时核对控制台配置是否被覆盖，密钥始终单独配置。纯静态独立 API 请选择 frontend 包加平台静态路由与安全头，或沿用 CF 组装目录但移除 site/_worker.js 和 site/_routes.json，构建前指定独立 API；此时站点本身不再支持旧 App 的 /api。
+可选复制 wrangler.toml.example 为 wrangler.toml 并改项目名。使用配置文件管理绑定时核对控制台配置是否被覆盖，密钥始终单独配置。
+
+纯静态独立 API 不能直接使用同源 CI 包。按[部署手册](deployment.md)设置后端精确来源和同站 HTTPS 子域，在生产构建环境填写 `VITE_API_BASE_URL`，构建命令改为 `npm run build && node scripts/pages.mjs cloudflare && rm .build/cloudflare/site/_worker.js .build/cloudflare/site/_routes.json`。保留静态跳转与安全头；此时前端站点不再支持旧 App 的 `/api`。预览使用隔离 API 或留空，不得继承生产配置。
 
 ## 验收与状态
 

@@ -13,7 +13,21 @@ const root = ".build/" + platform;
 const site = root + "/site";
 rmSync(root, { recursive: true, force: true });
 mkdirSync(root, { recursive: true });
-cpSync("dist", site, { recursive: true });
+cpSync(process.argv[3] ?? "dist", site, { recursive: true });
+const worker = site + "/offline-worker.js";
+writeFileSync(
+  worker,
+  "const PAGES_BUILD = true;\n" + readFileSync(worker, "utf8"),
+);
+const agreement = readFileSync("agreement/index.html", "utf8");
+const script = agreement.match(/<script>([\s\S]*?)<\/script>/);
+if (!script) throw Error("Missing agreement script");
+mkdirSync(site + "/agreement", { recursive: true });
+writeFileSync(site + "/agreement/page.js", script[1]);
+writeFileSync(
+  site + "/agreement/index.html",
+  agreement.replace(script[0], '<script src="./page.js"></script>'),
+);
 writeFileSync(site + "/404.html", "<!doctype html><title>404</title>404");
 const config = JSON.parse(readFileSync("edgeone.json", "utf8"));
 if (platform === "cloudflare") {
@@ -38,6 +52,14 @@ if (platform === "cloudflare") {
   // The extracted project is self-contained. Only site/ is publishable.
   writeFileSync(
     root + "/edgeone.json",
-    JSON.stringify({ ...config, outputDirectory: "site" }, null, 2) + "\n",
+    JSON.stringify(
+      {
+        redirects: config.redirects,
+        headers: config.headers,
+        outputDirectory: "site",
+      },
+      null,
+      2,
+    ) + "\n",
   );
 }

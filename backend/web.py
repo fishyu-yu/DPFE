@@ -56,8 +56,9 @@ class ApiPolicy:
             allow_credentials=False,
             allow_methods=options["allow_methods"],
             allow_headers=[
-                *options["allow_headers"],
                 "Authorization",
+                "Content-Type",
+                "X-Study",
                 "X-Study-Client",
             ],
         )
@@ -77,4 +78,4 @@ class ApiPolicy:
                 MutableHeaders(scope=message)["Cache-Control"] = "no-store"
             await send(message)
 
-        await handler(scope, receive, no_store)
+        await handler(scope, receive, no_store if self.origins else send)

@@ -1,5 +1,6 @@
 // Vite supplies the exact public shell allowlist and a build-specific cache name.
 const files = new Set(SHELL_FILES);
+const pagesBuild = typeof PAGES_BUILD !== "undefined";
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
@@ -16,7 +17,7 @@ self.addEventListener("install", (event) => {
         await cache.addAll(paths.slice(i, i + 4));
       }
       // Only switch after every essential asset and the matching HTML are ready.
-      await self.skipWaiting();
+      if (pagesBuild) await self.skipWaiting();
     })(),
   );
 });
@@ -26,7 +27,8 @@ self.addEventListener("activate", (event) => {
       const previous = (await caches.keys()).filter(
         (name) => name.startsWith("dpfe-shell-") && name !== SHELL_CACHE,
       );
-      for (const name of previous.slice(0, -1)) await caches.delete(name);
+      if (pagesBuild) previous.pop();
+      for (const name of previous) await caches.delete(name);
       await self.clients.claim();
     })(),
   );
@@ -38,7 +40,7 @@ self.addEventListener("fetch", (event) => {
   const path = url.pathname;
   if (!files.has(path)) {
     // An already open tab may still request a previous build's hashed chunk.
-    if (path.startsWith("/assets/"))
+    if (pagesBuild && path.startsWith("/assets/"))
       event.respondWith(
         (async () => {
           for (const name of await caches.keys()) {

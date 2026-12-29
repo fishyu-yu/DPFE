@@ -194,7 +194,11 @@ def proxy_checks(work):
 def run():
     with ExitStack() as stack:
         work = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        (work / "site").symlink_to(Path("dist").resolve())
+        subprocess.run(["node", "scripts/pages.mjs", "edgeone"], check=True)
+        subprocess.run(
+            ["node", "scripts/pages.mjs", "frontend", ".build/cross"], check=True
+        )
+        (work / "site").symlink_to(Path(".build/edgeone/site").resolve())
         subprocess.run(
             [
                 "openssl",

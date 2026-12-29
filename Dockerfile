@@ -2,11 +2,12 @@ FROM node:24-bookworm-slim AS ui
 WORKDIR /web
 COPY package.json package-lock.json ./
 RUN npm ci --no-fund --no-audit
-# Keep node_modules in one cached layer even on Docker's copy-based VFS driver.
-RUN --mount=type=bind,target=/input \
-    cp -R /input/index.html /input/tsconfig.json /input/vite.config.ts /input/src /input/public ./ && \
-    mkdir backend agreement && cp /input/backend/java.json backend/ && \
-    cp /input/agreement/index.html agreement/ && npm run build
+COPY index.html tsconfig.json vite.config.ts ./
+COPY src ./src
+COPY backend/java.json ./backend/java.json
+COPY agreement/index.html ./agreement/index.html
+COPY public ./public
+RUN npm run build
 
 FROM python:3.12-slim-bookworm AS service
 LABEL org.opencontainers.image.title="DPFE" \
@@ -21,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends antiword && \
     rm -rf /var/lib/apt/lists/* && \
     pip install --no-cache-dir --no-compile -r requirements.lock && \
     useradd -u 10001 -M -s /usr/sbin/nologin app && mkdir /data && chown app:app /data
-COPY --chown=app:app backend/*.py backend/java.json ./backend/
+COPY backend/*.py backend/java.json ./backend/
 COPY LICENSE NOTICE.md ./
 USER app
 EXPOSE 8000
@@ -29,7 +30,7 @@ HEALTHCHECK --interval=20s --timeout=4s --start-period=8s --retries=3 CMD ["pyth
 CMD ["python","-m","uvicorn","backend.main:app","--host","0.0.0.0","--port","8000","--workers","1","--limit-concurrency","32"]
 
 FROM service AS prebuilt
-COPY --chown=app:app dist ./dist
+COPY dist ./dist
 
 FROM service AS full
-COPY --chown=app:app --from=ui /web/dist ./dist
+COPY --from=ui /web/dist ./dist

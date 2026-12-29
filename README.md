@@ -25,9 +25,17 @@ DPFE 是一个开源的期末复习平台。把老师发的试卷、讲义或表
 
 |适用场景|启动与文档|
 |---|---|
-|一台服务器托管全部内容|默认 `docker compose up -d --build --wait`，沿用现有卷和命令|
-|同源静态加速|VPS 的 .env 设置 `BUILD_TARGET=service`，按上面命令启动。[Cloudflare Pages](docs/cloudflare.md) 使用 Worker，[EdgeOne Pages](docs/edgeone.md) 需可靠分源入口|
-|纯静态托管 + 独立 API|同一 VPS 设置 `WEB_ALLOWED_ORIGINS=https://exam.example.org`，前端运行 `npm ci && VITE_API_BASE_URL=https://api.example.org npm run build`。使用同站 HTTPS 子域|
+|现有站点、大项目：默认一体化|`docker compose up -d --build --wait`，沿用原配置、卷和命令，无需迁移|
+|小项目：静态托管 + 独立 API|新 VPS 运行下方命令，再按 [EdgeOne Git 自动部署](docs/edgeone.md) 连接仓库，只填 `VITE_API_BASE_URL=https://api.example.org`|
+|小项目：同源静态加速|新 VPS 运行 `sh scripts/install-backend.sh`，按 [Cloudflare Pages](docs/cloudflare.md) 配置 Worker，或给 EdgeOne 另配可信分源入口|
+
+**新装分离后端**：在仓库根或 `dpfe-backend.tar.gz` 解包目录运行（需 Docker Compose v2 和 curl；加 `--dry-run` 预检）。请替换为真实的同站 HTTPS 子域。已有一体化站点不要执行此脚本。
+
+```sh
+WEB_ALLOWED_ORIGINS=https://exam.example.org sh scripts/install-backend.sh
+```
+
+按[HTTPS 入口](docs/deployment.md#https-入口)将 `api.example.org` 反代到本机 8010，前端绑定 `exam.example.org`。保护好首次输出的密码，登录后移除初始化配置。预览不得连接生产库。
 
 [部署与回滚](docs/deployment.md) · [403、411、413、502、资源 404 与 App 探测](docs/deployment.md#故障索引) · [验收矩阵](docs/deployment.md#验收矩阵)
 
@@ -35,7 +43,7 @@ Actions 的 **dpfe-pages** 提供前端、后端、CF、EO、lite 包及 SHA256S
 
 ## 快速部署
 
-需要 Docker Engine 和 Docker Compose v2（支持 BuildKit 和 `--wait`）。本机试用无需密钥；准备让同学访问时，请先按[管理后台](#管理后台)设置管理员和发信邮箱。
+以下为默认一体化部署，需要 Docker Engine 和 Docker Compose v2（支持 BuildKit 和 `--wait`）。本机试用无需密钥；准备让同学访问时，请先按[管理后台](#管理后台)设置管理员和发信邮箱。
 
 **方式一：预构建包（推荐小服务器使用）**
 
@@ -314,7 +322,7 @@ Docker Compose 从部署目录的 `.env` 读取配置，完整模板见 [.env.ex
 | 环境变量 | 默认值与说明 |
 | --- | --- |
 | `BIND_IP` / `PORT` | `127.0.0.1` / `8010`，宿主机监听地址 |
-| `BUILD_TARGET` | `full` 编译源码；`prebuilt` 使用已有 `dist`，需 BuildKit |
+| `BUILD_TARGET` | 默认 `full` 编译源码；`prebuilt` 使用已有 `dist`；仅分离后端用 `service`。需 BuildKit |
 | `VOLUME_NAME` | `dppffe-study`，同一实例更新时不要改；不同实例应不同 |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | 首次初始化管理员，密码留空不创建 |
 | `ALLOW_PUBLIC_PRACTICE` | 默认 `1`，允许未登录游客练习公开题库，独立于注册开关。**升级后原先已发布到广场的题库也会开放**；如只供站内成员使用，升级前将此项和 `ALLOW_GUEST` 都设为 `0`。 |

@@ -44,6 +44,7 @@ def copy(root, name):
     target = root / name
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(name, target)
+    target.chmod(0o644)
 
 
 def check(name, root):
@@ -59,13 +60,20 @@ def check(name, root):
             ".dockerignore",
             ".env.example",
         ]
+        if name == "backend":
+            required.append("scripts/install-backend.sh")
+            assert (root / "scripts/install-backend.sh").stat().st_mode & 0o111
+            subprocess.run(
+                ["sh", "scripts/install-backend.sh", "--dry-run"],
+                cwd=root,
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
     if name != "backend":
         site = root / ("dist" if name == "lite" else "site")
         for path in [
             "index.html",
             "offline-worker.js",
-            "agreement/index.html",
-            "agreement/page.js",
             "java-lab/worker-java.js",
             "java-lab/compiler.wasm",
             "theme.js",
@@ -73,10 +81,17 @@ def check(name, root):
         ]:
             assert (site / path).is_file(), path
         assert list(site.glob("assets/*.woff2"))
+        if name != "lite":
+            required += [
+                "site/agreement/index.html",
+                "site/agreement/page.js",
+                "site/404.html",
+            ]
         assert (site / "_worker.js").exists() == (name == "cloudflare")
         assert (root / "edgeone.json").exists() == (name == "edgeone")
         if name == "edgeone":
             config = json.loads((root / "edgeone.json").read_text())
+            assert set(config) == {"redirects", "headers", "outputDirectory"}
             assert config["outputDirectory"] == "site"
             assert {
                 r["source"]
@@ -109,6 +124,10 @@ def package(name):
         ]:
             copy(root, path)
         target = "service" if name == "backend" else "prebuilt"
+        if name == "backend":
+            installer = "scripts/install-backend.sh"
+            copy(root, installer)
+            (root / installer).chmod(0o755)
         (root / "compose.yaml").write_text(
             Path("compose.yaml")
             .read_text()
@@ -122,6 +141,8 @@ def package(name):
         if name == "lite":
             for path in ["public", "dist", "docs"]:
                 shutil.copytree(path, root / path)
+            for path in (root / "dist").rglob("*"):
+                path.chmod(0o755 if path.is_dir() else 0o644)
             for ext in ("py", "yaml", "service"):
                 for path in Path("deploy").glob("*." + ext):
                     copy(root, path)

@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import FastAPI, HTTPException, Request, Response, Depends, UploadFile
-from .web import ApiPolicy, allowed_origins, is_api
+from .web import ApiPolicy, allowed_origins
 from fastapi.responses import StreamingResponse, RedirectResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from . import (
@@ -162,9 +162,9 @@ async def protection(req, call):
     if (
         origin
         and origin != f"https://{host}"
-        and (SECURE or origin != f"http://{host}")
+        and (origin != f"http://{host}" or (WEB_ORIGINS and SECURE))
         and origin not in WEB_ORIGINS
-        and (write or is_api(req.url.path))
+        and (write or req.url.path.startswith("/api/"))
         and not credentialless_api(req)
     ):
         return Response(status_code=403)
@@ -216,10 +216,8 @@ async def protection(req, call):
         r.headers["Content-Security-Policy"] = (
             "default-src 'none'; script-src 'unsafe-eval'; connect-src 'self'; frame-ancestors 'none'"
         )
-    if req.url.path.startswith("/assets/") and r.status_code == 200:
-        r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-    elif not is_api(req.url.path):
-        r.headers["Cache-Control"] = "no-cache"
+    if req.url.path.startswith("/api/"):
+        r.headers["Cache-Control"] = "no-store"
     return r
 
 

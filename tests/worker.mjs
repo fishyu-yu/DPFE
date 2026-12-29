@@ -1,7 +1,66 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import worker from "../deploy/cloudflare/_worker.js";
 import { webOrigin } from "../src/webOrigin.mjs";
+
+test("EdgeOne Git builds and prebuilt uploads use separate configurations", async (context) => {
+  const cwd = mkdtempSync(join(tmpdir(), "dpfe-pages-"));
+  context.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const read = (path) => readFileSync(join(cwd, path), "utf8");
+  mkdirSync(join(cwd, "dist"));
+  cpSync("src/offline-worker.js", join(cwd, "dist/offline-worker.js"));
+  for (const path of ["edgeone.json", "agreement/index.html"])
+    cpSync(path, join(cwd, path));
+  const config = JSON.parse(read("edgeone.json"));
+  assert.equal(config.installCommand, "npm ci");
+  assert.equal(config.nodeVersion, "24.11.0");
+  assert.equal(
+    config.buildCommand,
+    "npm run build && node scripts/pages.mjs edgeone",
+  );
+  assert.equal(config.outputDirectory, ".build/edgeone/site");
+  execFileSync(process.execPath, [resolve("scripts/pages.mjs"), "edgeone"], {
+    cwd,
+  });
+  assert.deepEqual(JSON.parse(read(".build/edgeone/edgeone.json")), {
+    redirects: config.redirects,
+    headers: config.headers,
+    outputDirectory: "site",
+  });
+  assert.match(
+    read(config.outputDirectory + "/agreement/index.html"),
+    /src="\.\/page\.js"/,
+  );
+  for (const pages of [false, true]) {
+    const events = {};
+    const deleted = [];
+    let skipped = false;
+    const root = pages ? config.outputDirectory : "dist";
+    runInNewContext(read(root + "/offline-worker.js"), {
+      SHELL_FILES: [],
+      SHELL_CACHE: "dpfe-shell-new",
+      self: {
+        addEventListener: (name, handler) => (events[name] = handler),
+        skipWaiting: () => (skipped = true),
+        clients: { claim() {} },
+      },
+      caches: {
+        open() {},
+        keys: () => ["dpfe-shell-old", "dpfe-shell-new", "other"],
+        delete: (name) => deleted.push(name),
+      },
+    });
+    for (const name of ["install", "activate"])
+      await new Promise((waitUntil) => events[name]({ waitUntil }));
+    assert.equal(skipped, pages);
+    assert.deepEqual(deleted, pages ? [] : ["dpfe-shell-old"]);
+  }
+});
 
 test("public API root validation before normalization", () => {
   for (const value of [

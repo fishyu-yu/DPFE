@@ -12,14 +12,27 @@
 
 ## 启动
 
-在仓库根或对应解包目录操作。已有站点保留 .env、原项目名和实际卷名。新站复制 .env.example 为 .env，使用独立的 12–128 位 ADMIN_PASSWORD 初始化管理员，登录后移除。不要提交 .env。
+**现有站点和大项目继续一体化**：保留 `.env`、原项目名和实际卷名，在仓库根或 lite 解包目录执行 `docker compose up -d --build --wait`。不需要运行安装脚本或填写分离变量。
+
+### 小项目：一条命令新装分离后端
+
+在新 VPS 上准备 Docker Engine、支持 BuildKit 和 `--wait` 的 Compose v2、curl。进入仓库根或将 `dpfe-backend.tar.gz` 解到空目录后进入该目录。无需 Node 或预先复制 `.env`。将示例前端域名换成自己的：
 
 ```sh
-# 一体化源码，或已解包的 lite
-docker compose up -d --build --wait
+WEB_ALLOWED_ORIGINS=https://exam.example.org sh scripts/install-backend.sh
+```
 
-# 分离的 VPS，正式运行时将 BUILD_TARGET=service 写入原 .env
-BUILD_TARGET=service docker compose up -d --build --wait
+- 同源分流省略 `WEB_ALLOWED_ORIGINS=…`。可用 `PORT=18010`，或传 `--port 18010 --web-allowed-origins https://exam.example.org`；加 `--dry-run` 只预览，不执行 Docker、不写文件。请先确认项目名、端口和卷未被占用。
+- 新建 `.env` 权限 600，使用 `service`、本机 8010、独立卷 `dpfe-backend-study`、安全 Cookie，关闭体验账号及公开练习。脚本启动并检查 `/api/health`。请在私密终端保存仅首次成功时显示的管理员密码；若首次启动中断，密码仍在 `.env`，排查用 `docker compose logs --tail=100 dppffe`。
+- 重跑保留 `.env`，不重置密码，忽略传入的端口与来源。已有其他构建目标时拒绝切换；**缺少 `BUILD_TARGET` 时只追加 `BUILD_TARGET=service`**。新建或补配置前若发现同项目已有容器，或新建时发现同名卷，会中止。不要在旧站目录试装；迁移按[回滚手册](#迁移和回滚)操作。改配置时直接编辑 `.env` 再运行 Compose。
+- 按[HTTPS 入口](#https-入口)将 `api.example.org` 反代到本机端口，确认 `https://api.example.org/api/health` 返回 `ok: true`。按 [EdgeOne](edgeone.md) 连接 Git 仓库，生产只填 `VITE_API_BASE_URL=https://api.example.org`；或按 [Cloudflare](cloudflare.md) 配置同源分流。首次从前端登录后移除 `.env` 中的 `ADMIN_PASSWORD` 并执行 `docker compose up -d --wait`，这不会修改数据库中已有的密码。
+
+### 备选：手动启动与隔离排障
+
+手动新装分离后端时才复制 `.env.example` 为 `.env`，设置 `BUILD_TARGET=service`、独立的 `VOLUME_NAME`、`COOKIE_SECURE=1`、`ALLOW_GUEST=0`、12–128 位独立 `ADMIN_PASSWORD`，跨源时再填 `WEB_ALLOWED_ORIGINS`。登录后移除初始化密码。不要提交 `.env`。
+
+```sh
+docker compose up -d --build --wait
 curl -fsS http://127.0.0.1:8010/api/health
 docker compose exec -T dppffe sh -c 'test ! -d /app/dist'
 ```
@@ -71,7 +84,7 @@ Nginx 对上传开启缓冲，HTTP/1.0 回源传真实长度。给临时文件�
 
 ## 静态构建与产物
 
-使用 Node 24 和 Python 3.12。Vite 构建需要 backend/java.json、agreement/index.html 与 public。UI 读取本地协议快照，同时生成独立协议页与相对 page.js，兼容 CSP。题库、登录、流、表单、导出和备份都用 /api 前缀。非 API 后端入口只有 /admin、/admin/ 的 302。外部图片与 GitHub 更新检查不发送凭据。Hash 路由无需全站 SPA 回退。
+使用 Node 24，打包全部归档另需 Python 3.12。Vite 构建需要 backend/java.json、agreement/index.html 与 public。UI 读取本地协议快照；仅 Pages 组装额外生成独立协议页与相对 page.js，兼容 CSP。题库、登录、流、表单、导出和备份都用 /api 前缀。非 API 后端入口只有 /admin、/admin/ 的 302。外部图片与 GitHub 更新检查不发送凭据。Hash 路由无需全站 SPA 回退。
 
 ```sh
 npm ci
@@ -88,8 +101,8 @@ GitHub Actions 的 dpfe-pages 与本地 .build/releases 包含 SHA256SUMS 和下
 |---|---|
 |dpfe-frontend.zip|纯静态 site，在入口配置管理跳转、404、安全头和 API 路由。可参考 edgeone.json 中的安全头|
 |dpfe-cloudflare.zip|site 包含高级模式 Worker，见 [CF](cloudflare.md)|
-|dpfe-edgeone.zip|项目根 edgeone.json 和 site，见 [EO](edgeone.md)|
-|dpfe-backend.tar.gz|空目录解开，复制 .env.example 为 .env，直接 Compose 启动 service，无需 Node|
+|dpfe-edgeone.zip|备选直传项目，根 edgeone.json 指向 site，不含构建命令。Git 导入则使用仓库根配置，输出 .build/edgeone/site，见 [EO](edgeone.md)|
+|dpfe-backend.tar.gz|后端、Dockerfile、Compose、.env.example、反代模板与 `scripts/install-backend.sh`。解到空目录后按上方命令启动，无需 Node|
 |dpfe-lite.tar.gz|空目录解开，按原命令启动 prebuilt|
 
 固定文件包括 HTML、theme.js、offline-worker.js、Java Worker、WASM、bin、图标与清单，浏览器和边缘都应重新验证。只有带内容哈希的 assets 才适合一年 immutable。平台模板保守采用 no-cache。旧标签页可能首次加载旧懒加载块，发布前可用 `cp -rn 上一版/site/assets/. dist/assets/` 合并上一版可信的哈希文件后再组装。只保留前一版增量，勿覆盖新入口和固定文件。Service Worker 完整预缓存后接管，保留上一份 shell，API 不进缓存。切换后先联网刷新并确认新 Worker 激活。离线 Java 首次编译仍需下载资源。
@@ -179,7 +192,7 @@ curl -sS -i -X OPTIONS "$API/api/auth/token/login" -H 'Origin: capacitor://local
 
 ### 本次验证范围
 
-调研基线为主分支 fe5588b，0.1.14，未提交改动为空。初始 npm ci、构建与 142 项 Python 测试通过。浏览器基线 smoke 有一个重复按钮定位和两个并发构建时的 Java 运行超时。保留了运行时限，测试只在邮箱表单内选择清除按钮。另修正 iOS 模拟键盘事件与懒加载控件的测试等待，给多次重载的 Token 用例单独设置总时限。版本号、数据库表、卷和 App 默认域名未变。
+下表记录分离部署开发期间的本地验证范围，不代表当前提交已在真实平台或生产服务器运行。安装脚本另有临时目录和 Docker、curl 替身测试；部署前仍须在隔离卷验证实际容器。
 
 |能力|本地|CF 线上|EO 线上|
 |---|---|---|---|

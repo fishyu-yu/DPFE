@@ -41,11 +41,11 @@ try {
   for (const base of [root, cross]) {
     if (base === cross) {
       // Atomic release on the same Web host. Retain the previous hashed chunks.
-      cpSync("dist/assets", ".build/cross/assets", {
+      cpSync("dist/assets", ".build/frontend/site/assets", {
         force: false,
         recursive: true,
       });
-      symlinkSync(resolve(".build/cross"), directory + "/next");
+      symlinkSync(resolve(".build/frontend/site"), directory + "/next");
       renameSync(directory + "/next", directory + "/site");
       const switched = page.evaluate(
         () =>

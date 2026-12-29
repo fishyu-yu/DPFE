@@ -78,22 +78,6 @@ export default defineConfig(({ mode }) => ({
       apply: "build",
       enforce: "post",
       generateBundle(_, bundle) {
-        const agreement = readFileSync("agreement/index.html", "utf8");
-        const script = agreement.match(/<script>([\s\S]*?)<\/script>/);
-        if (!script) throw Error("Missing agreement script");
-        this.emitFile({
-          type: "asset",
-          fileName: "agreement/page.js",
-          source: script[1],
-        });
-        this.emitFile({
-          type: "asset",
-          fileName: "agreement/index.html",
-          source: agreement.replace(
-            script[0],
-            '<script src="./page.js"></script>',
-          ),
-        });
         const optional = (file: string) =>
           /^assets\/(codeLab|codemirror|trend|notes|editorCore|editorLang)-/.test(
             file,
