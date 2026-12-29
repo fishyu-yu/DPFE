@@ -9,6 +9,8 @@ from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from .ai_guard import connection_messages
+
 
 _COLUMNS = {
     # Backup validation compares SQLite DDL exactly, including the legacy default.
@@ -220,7 +222,7 @@ def routes(db, admin, cipher, today, limit):
                     headers={"Authorization": "Bearer " + config["key"]},
                     json=dict(
                         model=config["model"],
-                        messages=[dict(role="user", content="仅回复 OK")],
+                        messages=connection_messages(),
                         max_tokens=1,
                         stream=False,
                     ),

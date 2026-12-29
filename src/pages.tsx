@@ -1,4 +1,5 @@
 import { questionPages } from "./reading";
+import { CourseFiles } from "./CourseFiles";
 import { Corrections } from "./corrections";
 import { Catalog } from "./catalog";
 import { SummaryBlock, useStats } from "./stats";
@@ -145,7 +146,7 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
   const total = Object.values(weights).reduce((z, o) => z + o.n * o.p, 0);
   return (
     <div className="settingsBlock">
-      <div className="listRow">
+      <div className="listRow wrap">
         <div className="row">
           <Subject id={c.id} />
           <div>
@@ -158,6 +159,7 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
           </div>
         </div>
         <div className="row">
+          <CourseFiles id={c.id} />
           {c.mine && (
             <Button variant="outline" onClick={() => go("manage/" + c.id)}>
               <Settings2 />
@@ -556,12 +558,10 @@ export function Settings({
             </Button>
           </div>
         </div>
-        {native && (
-          <div className="listRow appUpdateRow">
-            <span>应用更新</span>
-            <UpdateButton check={checkUpdate} />
-          </div>
-        )}
+        <div className={native ? "listRow appUpdateRow" : "listRow"}>
+          <span>{native ? "应用更新" : "移动端"}</span>
+          <UpdateButton check={checkUpdate} />
+        </div>
         {!local && <Corrections />}
         <SummaryBlock />
         {!local && <ProgressSync />}
@@ -715,7 +715,7 @@ export function Settings({
         {guest && ai.shared && (
           <p className="muted">
             访客共用站点 AI，每天最多 {ai.limit}{" "}
-            次。提问时会将题目、草稿和近期对话发送给站点配置的 AI 服务。
+            次。提问时会将当前题目、草稿和本次提问发送给站点配置的 AI 服务。
           </p>
         )}
         {!local && (
@@ -899,14 +899,10 @@ export function Login({
   );
   return (
     <div className="login loginEntry">
-      {native ? (
-        <div className="loginHead">
-          {brand}
-          <UpdateButton check={checkUpdate} />
-        </div>
-      ) : (
-        brand
-      )}
+      <div className="loginHead">
+        {brand}
+        <UpdateButton check={checkUpdate} />
+      </div>
       {native && currentServer() !== defaultServer && (
         <p className="serverIdentity">当前服务器：{currentServer()}</p>
       )}

@@ -184,7 +184,7 @@ for (const platform of ["ios", "android", "web"]) {
     const cover = page.locator(".launchCover");
     const loading = page.locator("#root > .loadingRegion > .loadingIndicator");
     if (app) {
-      await expect(cover.locator("img")).toBeVisible();
+      await expect(cover.locator(".loadingMark")).toBeVisible();
       await expect
         .poll(() =>
           page.evaluate(
@@ -219,9 +219,9 @@ for (const platform of ["ios", "android", "web"]) {
     await expect(page).toHaveURL(/#\/home$/);
     const expected =
       platform === "ios"
-        ? ["launch:img"]
+        ? ["launch:svg"]
         : app
-          ? ["launch:img", "dock:svg", "dock:svg"]
+          ? ["launch:svg", "dock:svg", "dock:svg"]
           : [];
     expect(await motions()).toEqual(expected);
     await page.emulateMedia({ reducedMotion: "reduce", contrast: "more" });

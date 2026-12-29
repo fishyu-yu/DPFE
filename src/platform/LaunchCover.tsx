@@ -1,14 +1,16 @@
 import { SplashScreen } from "@capacitor/splash-screen";
 import { useLayoutEffect, useRef, useState } from "react";
+import { LoadingMark } from "../common";
 
 async function reveal(cover: HTMLElement) {
-  const logo = cover.querySelector("img")!;
+  const logo = cover.querySelector(".loadingMark")!;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const target = Array.from(
     document.querySelectorAll<HTMLImageElement>(".brand img:not(.customLogo)"),
   ).find((img) => img.getBoundingClientRect().width > 0);
   cover.style.pointerEvents = "none";
-  if (reduced || !target) {
+  if (reduced) return;
+  if (!target) {
     await cover.animate(
       { opacity: [1, 0] },
       { duration: 150, fill: "forwards" },
@@ -78,7 +80,11 @@ export function LaunchCover() {
     }
     frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
-        void SplashScreen.hide({ fadeOutDuration: 0 }).catch(console.warn);
+        void SplashScreen.hide({ fadeOutDuration: 0 })
+          .catch(console.warn)
+          .finally(() => {
+            cover.current?.classList.add("launched");
+          });
         hint = window.setTimeout(() => setSlow(true), 1600);
         limit = window.setTimeout(show, 8000);
         observer.observe(document.getElementById("root")!, {
@@ -102,7 +108,7 @@ export function LaunchCover() {
       aria-label="正在启动"
     >
       <div className="launchBackdrop">{slow && <span>正在连接…</span>}</div>
-      <img src="/icon.svg" alt="" />
+      <LoadingMark />
     </div>
   );
 }

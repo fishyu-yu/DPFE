@@ -1,6 +1,6 @@
-# DPFE v0.1.14 · 商店资料草案
+# DPFE v0.1.15 · 商店资料草案
 
-仅供提交前复核，未向商店提交。版本 0.1.14（16），主应用 `com.f1shyu.dpfe`。支持与隐私请求：support@f1shyu.com；滥用投诉：abuse@f1shyu.com；站点专用联系：`Connect_DPFE`。[隐私政策](https://dpfe-agreement.f1shyu.com/#privacy) · [服务条款](https://dpfe-agreement.f1shyu.com/#terms) · [账号删除说明](https://dpfe-agreement.f1shyu.com/#delete)。送审前核实 HTTPS 证书、无需登录访问、[应用内政策](../src/AccountPrivacy.tsx) 与在线内容的一致性，并验证账号删除申请邮箱可用。
+本版不提供 Android APK。仅供提交前复核，未向商店提交。版本 0.1.15（17），主应用 `com.f1shyu.dpfe`。支持与隐私请求：support@f1shyu.com；滥用投诉：abuse@f1shyu.com；站点专用联系：`Connect_DPFE`。[隐私政策](https://dpfe-agreement.f1shyu.com/#privacy) · [服务条款](https://dpfe-agreement.f1shyu.com/#terms) · [账号删除说明](https://dpfe-agreement.f1shyu.com/#delete)。送审前核实 HTTPS 证书、无需登录访问、[应用内政策](../src/AccountPrivacy.tsx) 与在线内容的一致性，并验证账号删除申请邮箱可用。
 
 ## 简体中文
 
@@ -76,13 +76,13 @@ Required Reason API：主程序 UserDefaults `CA92.1`、同组共享 `1C8F.1`，
 | 设备或其他 ID | 是，官方推送使用安装标识与令牌。Firebase SDK 初始化及连接元数据以最终构建为准。 | Apple APNs / Android FCM；仅 Android 表单填 Android 实际 SDK。 |
 | 其他 | 无广告标识、定位权限、通讯录、交易付款、健康、日历、短信读取、网页历史和设备指纹采集功能。生物验证结果仅本地使用。 | 不用于广告或营销。 |
 
-持久保存的账号、学习数据、举报、审计和设备绑定不能标为“仅瞬时处理”。照片和原始文件在队列中暂存，识别结果和日志可能留存，不能整体勾选瞬时。对模型商可见的消息、用户内容、文件或照片如不能确认符合服务提供商或用户发起例外，按“共享：是”申报。不要在无依据时将所有 SDK 统一填为“不共享”。
+持久保存的账号、学习数据、举报、审计和设备绑定不能标为“仅瞬时处理”。照片和原始文件在导入记录中暂存，保存后随题库长期保留，获准练习者可以下载，不能整体勾选瞬时。对模型商可见的消息、用户内容、文件或照片如不能确认符合服务提供商或用户发起例外，按“共享：是”申报。不要在无依据时将所有 SDK 统一填为“不共享”。
 
 ## 审核备注草案 / Review notes
 
 - 测试账号由运营者单独提供。请在 App Store Connect → App Review Information → Sign-in Information、Play Console → App access 的受限字段填写，不放进代码、PR 或此文档。准备可长期访问的非管理员账号、样例题库和专用可删除账号，关闭会阻断审核的二次验证。不要使用真实成员资料。
 - 官方入口 `https://exam.f1shyu.com`。先核实服务器已提供 `api_version >= 1` 和令牌能力，再送审。登录下方可选择游客（若站点开放）；自建站入口只在主动展开后显示，填写信任的 HTTPS 根地址。自建站不依赖官方推送。
 - 题库 → 下载到本机 → 飞行模式练习 → 恢复网络；设置 → 学习提醒；设置 → 聊天弹幕 → 普通练习 → 最近弹幕 → 举报或拉黑；设置 → 聊天黑名单 → 解除。审核处置由运营人员在管理后台完成。站点需安排实际值守、违规内容过滤与申诉处理，不能把举报按钮本身当成审核保证。
-- 删除入口：设置 → 账号与数据 → 删除账号，输入当前密码确认。删除用户资料与进度，保留已解绑的题库及原共享范围，历史备份按规则轮换。共享前请先移除不希望保留的题库。
+- 删除入口：设置 → 账号与数据 → 删除账号，输入当前密码确认。删除用户资料与进度，保留已解绑的题库、原件及原共享范围，历史备份按规则轮换。共享前请先移除不希望保留的题库。
 
 **English**: Sign-in credentials will be provided privately in the review console. Use the official server for review. Custom HTTPS servers are optional and operated independently. Open a question set and download it for offline practice. Reports and blocking are available in recent chat history. To delete the supplied disposable account, go to Settings → Account and Data → Delete Account and confirm with its password. Existing shared sets remain detached from the account. No purchase is required.

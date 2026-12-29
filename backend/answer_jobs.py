@@ -10,6 +10,7 @@ from .questions import Question
 
 
 class AnswerDraft(BaseModel):
+    importIds: list[str] = Field(default_factory=list, max_length=10)
     name: str = Field(max_length=64)
     description: str = Field(default="", max_length=2000)
     questions: list[Question] = Field(min_length=1, max_length=20000)

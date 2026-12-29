@@ -105,7 +105,10 @@ export async function bridge(page: Page, pair: object | null = null) {
             return { value: localStorage.getItem(args.key) ?? null };
           }
           if (plugin === "Filesystem") {
-            if (method === "writeFile") files.set(args.path, args.data);
+            if (method === "writeFile") {
+              files.set(args.path, args.data);
+              return { uri: `file:///cache/${args.path}` };
+            }
             if (method === "rename") {
               files.set(args.to, files.get(args.from)!);
               files.delete(args.from);

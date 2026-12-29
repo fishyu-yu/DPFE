@@ -1,4 +1,5 @@
 import { questionPages } from "./reading";
+import { CourseFiles } from "./CourseFiles";
 import { ExamMaterial } from "./english";
 import { TagEditor } from "./topics";
 import { questionParts } from "./questionParts";
@@ -341,6 +342,7 @@ function Workspace({
     [desc, D] = useState(c?.description || ""),
     [pub, Pub] = useState(c?.public ?? !!adminMode),
     [qs, set] = useState<Q[]>(c?.questions || []),
+    [importIds, setImports] = useState<string[]>([]),
     [text, T] = useState(""),
     [item, I] = useState<Q>(),
     [busy, B] = useState(""),
@@ -459,6 +461,7 @@ function Workspace({
         return { ...q, ...patch, id: q.id };
       });
       if (restore) {
+        setImports(draft.importIds || []);
         if (!name) N(draft.name);
         if (!desc) D(draft.description);
         U(false);
@@ -481,6 +484,7 @@ function Workspace({
           : job.filename.replace(/\.[^.]+$/, "").slice(0, 64)),
     );
     set((prev) => [...prev, ...rows]);
+    if (job.hasOriginal) setImports((ids) => [...new Set([...ids, job.id])]);
     S("");
     P(Math.floor(pages.length / 20));
     U(false);
@@ -496,6 +500,7 @@ function Workspace({
         public: pub,
         official,
         rev: c?.rev || 0,
+        importIds,
         questions: qs,
       });
       await refresh();
@@ -534,6 +539,7 @@ function Workspace({
     E("");
     try {
       const job = await api<ImportJob>("imports/answers", {
+        importIds,
         name,
         description: desc,
         questions: qs,
@@ -616,6 +622,7 @@ function Workspace({
     <>
       <div className="pageHead">
         <h1>{manage ? "管理题库" : "导入题库"}</h1>
+        {c && !adminMode && <CourseFiles id={c.id} />}
         {adminMode ? (
           <Button variant="outline" onClick={() => go("admin/banks")}>
             返回后台
@@ -638,7 +645,12 @@ function Workspace({
             onChange={(e) => N(e.target.value)}
           />
         </label>
-        <ImportHistory submitted={submitted} busy={!!busy} append={append} />
+        <ImportHistory
+          submitted={submitted}
+          busy={!!busy}
+          append={append}
+          importIds={importIds}
+        />
         {shared && (
           <section
             aria-label="分享内容预览"
@@ -701,7 +713,7 @@ function Workspace({
             <small>
               上传完成后可关闭页面，回来从「导入记录」加入预览。
               {aiRead
-                ? "文档文字或整张图片会分段发给已配置的 AI，可能产生费用。XLSX 和 JSON 只用规则识别。"
+                ? "文档文字或整张图片会分段发给已配置的 AI，可能产生费用。CSV、XLSX 和 JSON 只用规则识别。"
                 : "当前仅在本站识别，不发送给 AI。"}
             </small>
             <small>
@@ -718,7 +730,7 @@ function Workspace({
               <FileUp />
               <b>点按选择文件，或拖到这里</b>
               <small>
-                DOC、DOCX、文字 PDF、XLSX、TXT、MD、JSON · 最大 8 MB
+                DOC、DOCX、文字 PDF、CSV、XLSX、TXT、MD、JSON · 最大 8 MB
                 {aiRead && "；JPG、PNG · 最大 3 MB"}
               </small>
             </Dropzone>
@@ -879,7 +891,7 @@ function Workspace({
                 checked={official}
                 onChange={(e) => Official(e.target.checked)}
               />
-              官方题库（仅在线练习）
+              官方题库（在线练习，可下载文件）
             </label>
           )}
           {!official && !guest && (adminMode || !c?.builtIn) && (
@@ -891,9 +903,15 @@ function Workspace({
               发布到题库广场（开启游客刷题时，题目、答案和解析无需登录即可查看）
             </label>
           )}
+          {importIds.length > 0 && (
+            <small>
+              保存后，{importIds.length}{" "}
+              份完整原件（含粘贴文本和预览中移除的内容）将随题库保留，所有可练习者均可下载。删除账号不会删除原件，请先核对隐私和授权。
+            </small>
+          )}
           <div className="row wrap">
             <Button
-              disabled={!name.trim() || (!c && !qs.length)}
+              disabled={!name.trim() || (!c && !qs.length) || !!busy}
               onClick={save}
             >
               <Check />

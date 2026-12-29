@@ -158,7 +158,7 @@ def proxy_checks(work):
                 if mode.isdigit():
                     assert "error" in first
                 else:
-                    assert "part" in first and time.monotonic() - started < 5
+                    assert first == ": connected" and time.monotonic() - started < 5
                     if mode == "stream":
                         finish.set()
                         assert "data: [DONE]" in lines

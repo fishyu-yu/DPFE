@@ -102,6 +102,7 @@ export interface Result {
   shown?: boolean;
 }
 export interface Run {
+  optionSeed?: number;
   cid: string;
   rev: number;
   mode: string;
@@ -955,6 +956,10 @@ export function build(
     cid: c.id,
     rev: c.rev,
     mode,
+    optionSeed:
+      mode === "随机" && !minutes
+        ? Math.floor(Math.random() * 2 ** 32)
+        : undefined,
     ids,
     pos: 0,
     res: {},

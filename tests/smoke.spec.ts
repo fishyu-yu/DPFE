@@ -139,15 +139,17 @@ test("mobile tutor keeps messages and controls in view with a long site name", a
   }
 });
 
-test("wide inline math scrolls inside quiz stems, options and attached chat", async ({
+test("wide math scrolls only horizontally in stems, options, feedback and chat", async ({
   page: p,
 }) => {
   await demo(p);
-  const formula = "$" + "1234567890".repeat(10) + "$";
+  const tex = String.raw`\sum_{i=1}^{n}\frac{x_i^2+1}{y_i^{3}}`.repeat(16);
+  const formula = `$${tex}$`;
   await p.route("**/api/course/math", async (route) => {
     const bank = await (await route.fetch()).json();
     bank.questions[5].stem = "计算 " + formula;
     bank.questions[5].options[0] = formula;
+    bank.questions[5].explanation = `$$\n${tex}\n$$`;
     await route.fulfill({ json: bank });
   });
   await p.route("**/api/home", async (route) => {
@@ -158,20 +160,37 @@ test("wide inline math scrolls inside quiz stems, options and attached chat", as
     await route.fulfill({ json: home });
   });
   await p.goto("/#/quiz/math");
+  await p.locator(".options button").first().click();
+  await expect(p.locator(".feedback .katex-display")).toBeVisible();
   await btn(p, "问 AI").click();
   for (const selector of [
-    ".stem",
-    ".options button:first-child",
-    ".messages",
+    ".stem .katex",
+    ".options button:first-child .katex",
+    ".feedback .katex-display",
+    ".messages .katex",
   ]) {
-    const math = p.locator(selector + " .katex");
+    const math = p.locator(selector);
     await expect(math).toBeVisible();
-    expect(
-      await math.evaluate((el) => {
-        el.scrollLeft = el.scrollWidth;
-        return el.scrollLeft;
-      }),
-    ).toBeGreaterThan(0);
+    const size = await math.evaluate(async (el) => {
+      await document.fonts.ready;
+      const style = getComputedStyle(el);
+      el.scrollLeft = el.scrollWidth;
+      el.scrollTop = el.scrollHeight;
+      return {
+        overflow: [style.overflowX, style.overflowY],
+        horizontal: el.scrollLeft,
+        vertical: el.scrollTop,
+        height: el.clientHeight,
+        fullHeight: el.scrollHeight,
+        width: el.clientWidth,
+        fullWidth: el.scrollWidth,
+      };
+    });
+    expect(size.overflow).toEqual(["auto", "hidden"]);
+    expect(size.fullWidth).toBeGreaterThan(size.width);
+    expect(size.horizontal).toBeGreaterThan(0);
+    expect(size.fullHeight).toBe(size.height);
+    expect(size.vertical).toBe(0);
   }
   await fits(p);
 });
@@ -196,6 +215,14 @@ test("paste import, matching, quiz and share", async ({ page: p }) => {
   await expect(p.locator(".settingsBlock .listRow strong")).toContainText(
     "期末练习",
   );
+  await btn(p, "下载题库").click();
+  const original = p.waitForEvent("download");
+  await btn(p, "paste.txt").click();
+  expect((await original).suggestedFilename()).toBe("paste.txt");
+  const supplement = p.waitForEvent("download");
+  await btn(p, "下载 AI 补充版 · TXT").click();
+  expect((await supplement).suggestedFilename()).toBe("期末练习-AI补充版.txt");
+  await p.keyboard.press("Escape");
   await p.getByTitle("分享").click();
   await expect(p.locator("input[readonly]")).toHaveValue(/^[a-f0-9]{16}$/);
   await p.keyboard.press("Escape");

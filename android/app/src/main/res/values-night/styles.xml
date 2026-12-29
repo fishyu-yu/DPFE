@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launch_paper">#111110</color>
+    <color name="launch_ink">#ededeb</color>
+    <color name="launch_teal">#2aa198</color>
+    <bool name="light_bars">false</bool>
+</resources>

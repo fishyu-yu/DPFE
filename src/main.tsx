@@ -435,7 +435,13 @@ function App() {
       else go("courses");
     } else go(p);
   }
-  const toggle = () => window.studyTheme.set(dark ? "light" : "dark");
+  const toggle = () => {
+    window.studyTheme.set(dark ? "light" : "dark");
+    if (mode === "system")
+      notify(
+        `已切换为${dark ? "浅色" : "深色"}，可在设置的「外观」恢复跟随系统`,
+      );
+  };
   const link = ([p, t, Icon]: Nav, bar = false) => (
     <button
       key={p}
@@ -716,6 +722,7 @@ function App() {
     </div>
   );
 }
+
 if (!native && import.meta.env.PROD && "serviceWorker" in navigator) {
   void navigator.serviceWorker
     .register("/offline-worker.js")

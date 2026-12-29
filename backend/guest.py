@@ -20,6 +20,7 @@ class Result(BaseModel):
 
 
 class Run(BaseModel):
+    optionSeed: int | None = Field(default=None, ge=0, le=4294967295)
     cid: str
     rev: int
     mode: str

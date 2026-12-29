@@ -205,6 +205,7 @@ def _check_candidate(c, path):
         incoming = _schema(c, "incoming")
         # Older snapshots can predate these independent tables.
         missing = {
+            "course_files",
             "topics",
             "tags",
             "passages",
@@ -251,7 +252,7 @@ def _replace(c, tables):
         table = '"' + name.replace('"', '""') + '"'
         c.execute(f"DELETE FROM main.{table}")
     # Delete all parents before inserting any children with cascading foreign keys.
-    for name in tables:
+    for name in sorted(tables, key=lambda name: name == "course_files"):
         table = '"' + name.replace('"', '""') + '"'
         if name == "catalog":
             continue

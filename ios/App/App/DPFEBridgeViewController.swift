@@ -6,6 +6,9 @@ import WidgetKit
 final class DPFEBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        webView?.backgroundColor = UIColor(named: "LaunchPaper")
+        webView?.scrollView.backgroundColor = .clear
+        webView?.isOpaque = false
         bridge?.registerPluginInstance(DPFEWidgetPlugin())
         bridge?.registerPluginInstance(DPFEInboxPlugin())
     }
