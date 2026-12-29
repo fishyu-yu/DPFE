@@ -138,3 +138,12 @@ export async function defaultSite(
     });
   });
 }
+
+export async function simulateIOS(page: Page) {
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      androidBridge: undefined,
+      webkit: { messageHandlers: { bridge: {} } },
+    });
+  });
+}

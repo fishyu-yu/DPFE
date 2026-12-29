@@ -57,6 +57,11 @@
   overscroll-behavior-x: contain;
   overflow-wrap: normal;
 }
+/* Set the editing size before focus so WebView doesn't magnify the page.
+   Keep CodeMirror's text, caret and line numbers on the same metrics. */
+:root[data-native] .codeLab :is(.cm-scroller, textarea, .cm-textfield) {
+  font-size: 16px;
+}
 .codeLab .cm-content {
   padding: 10px 0;
 }

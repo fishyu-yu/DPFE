@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { defaultSite } from "./bridge";
+import { defaultSite, simulateIOS } from "./bridge";
 
 test.use({ hasTouch: true, isMobile: true });
 
@@ -34,15 +34,6 @@ async function expectDockBlur(page: Page, visible: boolean) {
     });
   }
   expect(layers[0]?.mask).not.toBe(layers[1]?.mask);
-}
-
-async function simulateIOS(page: Page) {
-  await page.addInitScript(() => {
-    Object.assign(window, {
-      androidBridge: undefined,
-      webkit: { messageHandlers: { bridge: {} } },
-    });
-  });
 }
 
 test("iOS: the lens previews crossed tabs, commits on release and cancels safely", async ({
