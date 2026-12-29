@@ -12,7 +12,7 @@
 .labBar,
 .labBar span,
 .labBar button,
-.labConsole > div {
+.labTabs {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -95,12 +95,6 @@
 .labConsole .failed {
   color: #ffada6;
 }
-.labConsole > div {
-  font-weight: 500;
-}
-.labConsole span {
-  margin-left: auto;
-}
 .labConsole p {
   color: #bdc6d4;
   font-size: 13px;
@@ -122,5 +116,80 @@
   }
   .labBar button {
     min-height: 40px;
+  }
+}
+.labStatus {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 14px;
+  font: 12px/1.6 var(--mono);
+  background: #252931;
+  color: #b8c2d2;
+}
+.labStatus span:last-child {
+  margin-left: auto;
+}
+.codeLab .cm-lint-marker {
+  cursor: pointer;
+}
+.labTabs {
+  font-weight: 500;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  border-bottom: 1px solid #393f49;
+  margin-bottom: 8px;
+}
+.labTabs button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 38px;
+  color: #b8c2d2;
+  border-bottom: 2px solid transparent;
+}
+.labTabs button[aria-pressed="true"] {
+  color: #87dcbd;
+  border-color: currentColor;
+}
+.labTabs > span {
+  margin-left: auto;
+  font-size: 13px;
+}
+.labIssues {
+  max-height: 220px;
+  overflow: auto;
+}
+.labIssues button {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  text-align: left;
+  font: 13px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.labIssues strong {
+  display: block;
+  color: #dae2ed;
+  font: 500 12px/1.8 var(--sans, sans-serif);
+}
+.labIssues .warning {
+  color: #f3c484;
+}
+.labIssues button:is(:hover, :focus) {
+  background: #323944;
+}
+@media (max-width: 520px) {
+  .labConsole {
+    padding: 6px 10px;
+  }
+  .labTabs button {
+    min-height: 44px;
+  }
+  .labTabs {
+    gap: 4px 10px;
+  }
+  .codeLab .cm-gutter-lint .cm-gutterElement {
+    padding-inline: 4px;
   }
 }

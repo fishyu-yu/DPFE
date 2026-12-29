@@ -1,3 +1,4 @@
+import { javaProgram, report, type Program, type Issue } from "./javaSource";
 import { counterTask, formParams, initParams, type Mode } from "./program";
 
 export function starter(mode: Mode, stem: string) {
@@ -119,61 +120,47 @@ function jsp(code: string) {
     .join("");
 }
 
-export function prepare(mode: Mode, stem: string, code: string) {
+function prepare(mode: Mode, stem: string, code: string): Program {
+  if (mode === "Java") return javaProgram(code);
   let prefix = "",
     suffix = "",
     mainClass = "Main";
-  if (mode === "Java") {
-    const name = code.match(/\b(?:public\s+)?class\s+([\w$]+)/)?.[1];
-    if (name) {
-      mainClass = name;
-      // The compiler accepts a single compilation unit named Main.java.
-      code = code.replace(
-        /\bpublic\s+(?=(?:(?:final|abstract)\s+)?class\s+)/,
-        "",
-      );
-    } else {
-      prefix =
-        "import java.util.*; import java.io.*;\npublic class Main { public static void main(String[] args) throws Exception {\n";
-      suffix = "\n}}";
-    }
-  } else {
+  code = code.replace(
+    /\b(?:package\s+[\w.]+|import\s+(?:(?:jakarta|javax)\.servlet[\w.*]*|java\.sql\.[\w*]+|java\.io\.PrintWriter))\s*;/g,
+    "",
+  );
+  prefix = "import java.io.*; import java.util.*;\n";
+  if (mode === "JDBC") {
     code = code.replace(
-      /\b(?:package\s+[\w.]+|import\s+(?:(?:jakarta|javax)\.servlet[\w.*]*|java\.sql\.[\w*]+|java\.io\.PrintWriter))\s*;/g,
-      "",
+      /Class\.forName\(\s*"com\.mysql\.(?:cj\.)?jdbc\.Driver"\s*\)/g,
+      "DriverManager.loadDriver()",
     );
-    prefix = "import java.io.*; import java.util.*;\n";
-    if (mode === "JDBC") {
-      code = code.replace(
-        /Class\.forName\(\s*"com\.mysql\.(?:cj\.)?jdbc\.Driver"\s*\)/g,
-        "DriverManager.loadDriver()",
-      );
-      prefix +=
-        "public class Main { public static void main(String[] args) throws Exception {\n";
-      suffix = "\n}}" + jdbcApi;
-    } else {
-      const name =
-        mode === "Servlet" &&
-        code.match(/\bclass\s+(\w+)\s+extends\s+HttpServlet/);
-      if (name) code = code.replace(/\bpublic\s+(?=class\s+)/, "");
-      else {
-        prefix += "class Exercise extends HttpServlet {\n";
-        if (mode === "JSP" || !/\bvoid\s+do(?:Get|Post)\s*\(/.test(code)) {
-          prefix += `protected void ${method(stem)}(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {\n`;
-          if (mode === "JSP") {
-            prefix +=
-              "PrintWriter out=response.getWriter(); ServletContext application=getServletContext();\n";
-            code = jsp(code);
-          }
-          suffix += "\n}";
+    prefix +=
+      "public class Main { public static void main(String[] args) throws Exception {\n";
+    suffix = "\n}}" + jdbcApi;
+  } else {
+    const name =
+      mode === "Servlet" &&
+      code.match(/\bclass\s+(\w+)\s+extends\s+HttpServlet/);
+    if (name) code = code.replace(/\bpublic\s+(?=class\s+)/, "");
+    else {
+      prefix += "class Exercise extends HttpServlet {\n";
+      if (mode === "JSP" || !/\bvoid\s+do(?:Get|Post)\s*\(/.test(code)) {
+        prefix += `protected void ${method(stem)}(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {\n`;
+        if (mode === "JSP") {
+          prefix +=
+            "PrintWriter out=response.getWriter(); ServletContext application=getServletContext();\n";
+          code = jsp(code);
         }
         suffix += "\n}";
       }
-      const count = mode === "JSP" && counterTask(stem);
-      const type = name ? name[1] : "Exercise";
-      mainClass = "LabRunner";
-      suffix +=
-        `\nclass LabRunner {
+      suffix += "\n}";
+    }
+    const count = mode === "JSP" && counterTask(stem);
+    const type = name ? name[1] : "Exercise";
+    mainClass = "LabRunner";
+    suffix +=
+      `\nclass LabRunner {
         public static void main(String[] args) throws Exception {
           ${type} page = new ${type}();
           for(int i=0;i<${count ? 2 : 1};i++){
@@ -182,12 +169,13 @@ export function prepare(mode: Mode, stem: string, code: string) {
           }
         }
       }` + webApi(stem);
-    }
   }
   return {
     source: prefix + code + suffix,
     mainClass,
-    offset: prefix.split("\n").length - 1,
+    insertion: 0,
+    prefix,
+    lineOnly: true,
   };
 }
 
@@ -209,66 +197,80 @@ export function supportsJava() {
   }
 }
 
-export function execute(
-  program: ReturnType<typeof prepare>,
-  input: string,
-  signal: AbortSignal,
-  ready: () => void,
-) {
-  return new Promise<string>((resolve, reject) => {
-    if (!supportsJava()) return reject(Error(javaUnavailable));
-    let worker: Worker;
-    try {
-      worker = new Worker("/java-lab/worker-java.js");
-    } catch {
-      return reject(Error(javaUnavailable));
-    }
-    let timeout = window.setTimeout(() => fail(javaUnavailable), 45000);
-    const stop = () => fail("已停止运行");
-    function close() {
-      worker.terminate();
-      clearTimeout(timeout);
-      signal.removeEventListener("abort", stop);
-    }
-    function fail(reason: string) {
-      close();
-      reject(Error(reason));
-    }
-    signal.addEventListener("abort", stop);
-    worker.onerror = () => fail(javaUnavailable);
-    worker.onmessage = ({ data: d }) => {
-      if (d.type === "initialized") {
-        clearTimeout(timeout);
-        timeout = window.setTimeout(
-          () => fail("运行超过 15 秒，已终止。请检查循环或输入。"),
-          15000,
-        );
-        ready();
-        worker.postMessage({
-          cmd: "run",
-          source: program.source,
-          mainClass: program.mainClass,
-          input,
-        });
-      } else if (d.type === "init-error") fail(javaUnavailable);
-      else if (d.type === "result") {
-        if (!d.ok || d.stderr) {
-          const message = String(d.stderr || d.error || "运行失败").replace(
-            /Main\.java:(\d+):/g,
-            (_, line) => `第 ${Math.max(1, +line - program.offset)} 行：`,
-          );
-          fail(message.slice(0, 4000));
-        } else {
-          close();
-          resolve(d.stdout);
-        }
-      }
-    };
-    worker.onmessageerror = () => fail(javaUnavailable);
-    try {
-      worker.postMessage({ cmd: "init" });
-    } catch {
-      fail(javaUnavailable);
-    }
-  });
+// Engines receive the original draft and return positions in that draft.
+// Only the local adapter knows about Main.java, TeaVM and the worker protocol.
+export interface JavaEngine {
+  label: string;
+  available: () => boolean;
+  run: (
+    request: { mode: Mode; stem: string; draft: string; input: string },
+    signal: AbortSignal,
+    ready: () => void,
+  ) => Promise<{ output: string; error: string; issues: Issue[] }>;
 }
+
+export const localJava: JavaEngine = {
+  label: "本地 Java",
+  available: supportsJava,
+  run({ mode, stem, draft, input }, signal, ready) {
+    const program = prepare(mode, stem, draft);
+    return new Promise((resolve, reject) => {
+      if (!supportsJava()) return reject(Error(javaUnavailable));
+      let worker: Worker;
+      try {
+        worker = new Worker("/java-lab/worker-java.js");
+      } catch {
+        return reject(Error(javaUnavailable));
+      }
+      let timeout = window.setTimeout(() => fail(javaUnavailable), 45000);
+      const stop = () => fail("已停止运行");
+      function close() {
+        worker.terminate();
+        clearTimeout(timeout);
+        signal.removeEventListener("abort", stop);
+      }
+      function fail(reason: string) {
+        close();
+        reject(Error(reason));
+      }
+      signal.addEventListener("abort", stop);
+      worker.onerror = () => fail(javaUnavailable);
+      worker.onmessage = ({ data: d }) => {
+        if (d.type === "initialized") {
+          clearTimeout(timeout);
+          timeout = window.setTimeout(
+            () => fail("运行超过 15 秒，已终止。请检查循环或输入。"),
+            15000,
+          );
+          ready();
+          worker.postMessage({
+            cmd: "run",
+            source: program.source,
+            mainClass: program.mainClass,
+            input,
+          });
+        } else if (d.type === "init-error") fail(javaUnavailable);
+        else if (d.type === "result") {
+          close();
+          const result = report(
+            program,
+            draft,
+            d.diagnostics ?? [],
+            String(d.stderr || d.error || ""),
+          );
+          resolve({
+            output: d.stdout ?? "",
+            issues: result.issues,
+            error: d.ok && !d.stderr ? "" : result.error || "运行失败",
+          });
+        }
+      };
+      worker.onmessageerror = () => fail(javaUnavailable);
+      try {
+        worker.postMessage({ cmd: "init" });
+      } catch {
+        fail(javaUnavailable);
+      }
+    });
+  },
+};

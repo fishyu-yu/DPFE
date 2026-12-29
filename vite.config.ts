@@ -33,13 +33,21 @@ function javaAssets() {
 
   // Upstream buffers stdout/stderr until exit. Bound both before allocation and disable network-backed file reads.
   const original = readFileSync(`${pkg}/dist/worker-java.js`, "utf8");
+  const lineField = 'lineNumber:i("lineNumber")';
   const sinks = /([ci])\+=String.fromCharCode\(T&65535\)/g;
   if (
+    !original.includes(lineField) ||
     original.match(sinks)?.length !== 2 ||
     !original.includes("fetch(p).then")
   )
     throw Error("Review java-wasm worker limits after upgrading");
   const worker = original
+    // The upstream bridge discards javac's UTF-16 source range.
+    .replace(
+      lineField,
+      lineField +
+        ',startPosition:i("startPosition"),endPosition:i("endPosition")',
+    )
     .replace(
       sinks,
       'if($1.length>=16000)throw Error("输出超出 16000 字符限制");$&',
