@@ -1,4 +1,5 @@
 import base64
+import json
 import os
 import sqlite3
 import tempfile
@@ -236,4 +237,7 @@ class SiteSettingsTests(unittest.TestCase):
         self.assertEqual(str(calls[0].url), AI["base"] + "/chat/completions")
         self.assertEqual(calls[0].headers["authorization"], "Bearer " + AI["key"])
         self.assertNotIn(b"caller input", calls[0].content)
+        self.assertEqual(
+            json.loads(calls[0].content)["messages"], settings.connection_messages()
+        )
         self.assertEqual(calls[0].content, calls[1].content)

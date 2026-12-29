@@ -12,11 +12,13 @@ const statusText = {
   failed: "识别失败",
 };
 export interface AnswerDraft {
+  importIds?: string[];
   name: string;
   description: string;
   questions: Q[];
 }
 export interface ImportJob {
+  hasOriginal?: boolean;
   id: string;
   filename: string;
   created: number;
@@ -51,10 +53,12 @@ function download({ status, report, created }: ImportJob) {
 }
 
 export function ImportHistory({
+  importIds,
   submitted,
   busy,
   append,
 }: {
+  importIds: string[];
   submitted?: ImportJob;
   busy: boolean;
   append: (job: ImportJob, rows: Q[], draft?: AnswerDraft) => void;
@@ -290,6 +294,12 @@ export function ImportHistory({
                   <Button
                     size="sm"
                     variant="outline"
+                    disabled={importIds.includes(job.id)}
+                    title={
+                      importIds.includes(job.id)
+                        ? "请先保存题库，再删除导入记录"
+                        : undefined
+                    }
                     onClick={() => remove(job)}
                   >
                     <Trash2 />

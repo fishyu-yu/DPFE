@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import secrets
 import tempfile
 import unittest
@@ -102,7 +103,13 @@ class GuestTests(unittest.TestCase):
         )
         chat = dict(
             messages=[dict(role="user", content="提示")],
-            q=dict(stem="问题", answer="隐藏答案"),
+            q=dict(
+                stem="问题",
+                kind="判断题",
+                options=["错误", "正确"],
+                answer="B",
+                explanation="隐藏答案",
+            ),
         )
         url = "/api/ai/chat"
         self.assertFalse(self.owner.get("/api/admin").json()["guest_ai"])
@@ -127,10 +134,9 @@ class GuestTests(unittest.TestCase):
         def answer(request):
             calls.append(request.read().decode())
             self.assertEqual(request.headers["authorization"], "Bearer private-key")
-            return site.httpx.Response(
-                200,
-                text='data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n',
-            )
+            content = "提示" if len(calls) == 1 else '{"answer":"A"}'
+            event = site.dump({"choices": [{"delta": {"content": content}}]})
+            return site.httpx.Response(200, text=f"data: {event}\n\ndata: [DONE]\n\n")
 
         constructor = site.httpx.AsyncClient
         transport = site.httpx.MockTransport(answer)
@@ -139,8 +145,18 @@ class GuestTests(unittest.TestCase):
             "AsyncClient",
             side_effect=lambda **k: constructor(transport=transport, **k),
         ):
+            blocked = {"messages": [{"role": "user", "content": "写一个网站"}]}
+            self.assertEqual(
+                client.post(url, json=blocked).json()["detail"], site.ai_guard.REFUSAL
+            )
+            self.assertFalse(calls)
             self.assertIn("[DONE]", client.post(url, json=chat).text)
             self.assertNotIn("隐藏答案", calls[0])
+            messages = json.loads(calls[0])["messages"]
+            self.assertTrue(messages[0]["content"].startswith(site.ai_guard.SYSTEM))
+            question = json.loads(messages[1]["content"])["当前题目"]
+            self.assertEqual(question["options"], ["错误", "正确"])
+            self.assertEqual(question["answer"], "")
             self.assertIn(
                 "[DONE]",
                 client.post("/api/ai/solve", json={"q": {"stem": "问题"}}).text,
@@ -196,6 +212,13 @@ class GuestTests(unittest.TestCase):
                         "SELECT * FROM joined WHERE user=?", (self.user,)
                     ).fetchall()
                 )
+
+    def test_random_run_keeps_its_order_after_guest_sync(self):
+        data = self.progress(2)
+        data["runs"][self.cid].update(mode="随机", optionSeed=12345)
+        self.student.post("/api/state/guest", json=data).raise_for_status()
+        state = self.student.get("/api/home").json()["state"]
+        self.assertEqual(state["runs"][self.cid]["optionSeed"], 12345)
 
     def test_incremental_merge_both_directions(self):
         first, second, third, _ = self.ids

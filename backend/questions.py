@@ -1,10 +1,11 @@
 from typing import Literal
+import csv
 import json
 import re
 import secrets
 import subprocess
 import tempfile
-from io import BytesIO
+from io import BytesIO, StringIO
 from itertools import groupby
 from pathlib import Path
 from zipfile import ZipFile
@@ -308,8 +309,49 @@ def doc_text(raw):
         return text
 
 
+def table_questions(rows, on_invalid, on_kind):
+    head = [str(value).strip() for value in next(rows, [])]
+    questions = []
+    for index, row in enumerate(rows, 1):
+        if index > 501:
+            break
+        fields = {
+            key: str(value).strip()
+            for key, value in zip(head, row)
+            if value is not None
+        }
+        if not fields:
+            continue
+        kind = fields.get("题型", "")
+        if kind and on_kind:
+            on_kind(kind)
+        options = [fields.get(key, fields.get("选项" + key, "")) for key in "ABCDEFGH"]
+        stem = fields.get("题目", fields.get("题干", ""))
+        if not stem and on_invalid is None:
+            raise InvalidQuestions("首行需要「题目」列；选项列用 A、B、C、D")
+        append_question(
+            questions,
+            on_invalid,
+            index,
+            kind,
+            stem,
+            [option for option in options if option],
+            fields.get("答案", ""),
+            fields.get("章节", ""),
+            fields.get("解析", ""),
+            fields.get("标准输入", ""),
+            fields.get("预期输出", ""),
+            material=fields.get("材料", fields.get("题目材料", "")),
+            directions=fields.get("作答说明", fields.get("答题要求", "")),
+        )
+    return questions
+
+
 def extract(name, raw, layout=False, on_invalid=None, on_kind=None):
     ext = name.lower().split(".")[-1]
+    if ext == "csv":
+        rows = csv.reader(StringIO(raw.decode("utf-8-sig"), newline=""))
+        return table_questions(rows, on_invalid, on_kind)
     if ext == "doc":
         if not raw.startswith(b"PK\x03\x04"):
             return doc_text(raw)
@@ -332,35 +374,7 @@ def extract(name, raw, layout=False, on_invalid=None, on_kind=None):
         wb = load_workbook(buf, read_only=True, data_only=True, keep_links=False)
         try:
             rows = wb.active.iter_rows(values_only=True, max_col=22, max_row=502)
-            head = [str(v).strip() for v in next(rows)]
-            a = []
-            for i, row in enumerate(rows, 1):
-                d = {k: str(v).strip() for k, v in zip(head, row) if v is not None}
-                if not d:
-                    continue
-                kind = d.get("题型", "")
-                if kind and on_kind:
-                    on_kind(kind)
-                opts = [d.get(x, d.get("选项" + x, "")) for x in "ABCDEFGH"]
-                stem = d.get("题目", d.get("题干", ""))
-                if not stem and on_invalid is None:
-                    raise InvalidQuestions("首行需要「题目」列；选项列用 A、B、C、D")
-                append_question(
-                    a,
-                    on_invalid,
-                    i,
-                    kind,
-                    stem,
-                    [v for v in opts if v],
-                    d.get("答案", ""),
-                    d.get("章节", ""),
-                    d.get("解析", ""),
-                    d.get("标准输入", ""),
-                    d.get("预期输出", ""),
-                    material=d.get("材料", d.get("题目材料", "")),
-                    directions=d.get("作答说明", d.get("答题要求", "")),
-                )
-            return a
+            return table_questions(rows, on_invalid, on_kind)
         finally:
             wb.close()
     if ext == "pdf":

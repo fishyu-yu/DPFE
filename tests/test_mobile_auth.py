@@ -366,6 +366,7 @@ class MobileAuthTests(unittest.TestCase):
         self.assertEqual(upload.status_code, 202, upload.text)
         with self.site.db() as c:
             c.execute("INSERT INTO courses VALUES('mine',?,'share',0,'{}',1)", (user,))
+            c.execute("INSERT INTO course_files VALUES('mine','doc','a.txt',x'4142')")
             c.execute("INSERT INTO joined VALUES('other','mine')")
             c.execute("INSERT INTO joined VALUES(?,'another')", (user,))
             c.execute("INSERT INTO chat_blocks VALUES(?, 'someone')", (user,))
@@ -384,6 +385,13 @@ class MobileAuthTests(unittest.TestCase):
         self.assert_revoked(pair)
         self.assertEqual(self.web.get("/api/square").status_code, 401)
         self.assertFalse(self.site.room.messages)
+        with self.site.db() as connection:
+            self.assertEqual(
+                connection.execute(
+                    "SELECT data FROM course_files WHERE course='mine'"
+                ).fetchone()[0],
+                b"AB",
+            )
         with self.site.imports.db() as c:
             self.assertFalse(
                 c.execute("SELECT 1 FROM jobs WHERE owner=?", (user,)).fetchone()

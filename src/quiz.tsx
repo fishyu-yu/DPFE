@@ -2,6 +2,7 @@ import { Report } from "./plan";
 import { Correction } from "./corrections";
 import { questionPages } from "./reading";
 import { questionParts } from "./questionParts";
+import { optionOrder } from "./optionOrder";
 import { ExamMaterial } from "./english";
 import { native } from "./platform/storage";
 import { useQuestionSwipe } from "./platform/gestures";
@@ -412,7 +413,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     }
     function choose(i: number) {
       if (show) return;
-      const val = abc[i];
+      const val = optionOrder(r, q).original(i);
       if (q.kind === "多选题") {
         put({
           draft: a.draft.includes(val)
@@ -614,7 +615,12 @@ function Player({ c, r }: { c: Full; r: Run }) {
           )}
           <Button
             variant="outline"
-            onClick={() => start(c, build(c, "顺序", r.ids))}
+            onClick={() =>
+              start(
+                c,
+                build(c, r.mode === "随机" && !r.end ? "随机" : "顺序", r.ids),
+              )
+            }
           >
             再练一轮
           </Button>
@@ -676,6 +682,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
     );
   }
   function renderItem(q: Q, index: number) {
+    const { display, original } = optionOrder(r, q);
     const { pos, a, show, submit, choose, put } = actions(q);
     const id = q.id,
       fav = s.favs.includes(id);
@@ -699,8 +706,8 @@ function Player({ c, r }: { c: Full; r: Run }) {
         </div>
         {q.options.length ? (
           <div className="options">
-            {q.options.map((o, i) => {
-              let v = abc[i],
+            {display.options.map((o, i) => {
+              const v = original(i),
                 picked = a.draft.includes(v),
                 right = show && q.answer.includes(v),
                 wrong = show && !!q.answer && !right && picked;
@@ -714,7 +721,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
                   }
                   onClick={() => choose(i)}
                 >
-                  <span>{v}</span>
+                  <span>{abc[i]}</span>
                   <Rich option text={o} />
                   {right ? <Check /> : wrong ? <X /> : null}
                 </button>
@@ -837,7 +844,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
                 <pre>{q.answer}</pre>
               </div>
             ) : q.answer ? (
-              <Rich text={(q.options.length ? "正确答案：" : "") + q.answer} />
+              <Rich
+                text={(q.options.length ? "正确答案：" : "") + display.answer}
+              />
             ) : auto ? null : (
               <p>暂无参考答案，可先自行判断。</p>
             )}
@@ -858,13 +867,13 @@ function Player({ c, r }: { c: Full; r: Run }) {
             {q.explanation && (
               <>
                 <h3>详细解析</h3>
-                <Rich text={q.explanation} />
+                <Rich text={display.explanation} />
               </>
             )}
             {q.pitfall && (
               <>
                 <h3>易错点</h3>
-                <Rich text={q.pitfall} />
+                <Rich text={display.pitfall} />
               </>
             )}
             {offline && <small>AI 答疑和聊天需联网后使用</small>}
@@ -1072,8 +1081,8 @@ function Player({ c, r }: { c: Full; r: Run }) {
             key={id}
             pos={pageIndex + 1}
             submitted={!!show}
-            draft={a.draft}
-            q={q}
+            draft={optionOrder(r, q).answer(a.draft)}
+            q={optionOrder(r, q).display}
             close={() => C(false)}
           />
         </>

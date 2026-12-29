@@ -2,7 +2,7 @@
 <resources>
 
     <!-- Base application theme. -->
-    <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.DarkActionBar">
         <!-- Customize your theme here. -->
         <item name="colorPrimary">#171717</item>
         <item name="colorPrimaryDark">#171717</item>
@@ -12,13 +12,20 @@
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
-        <item name="android:background">@null</item>
+        <item name="android:windowBackground">@color/launch_paper</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#171717</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="windowSplashScreenBackground">@color/launch_paper</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/launch_mark</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
+    <color name="launch_paper">#ffffff</color>
+    <color name="launch_ink">#171717</color>
+    <color name="launch_teal">#0f766e</color>
+    <bool name="light_bars">true</bool>
 </resources>

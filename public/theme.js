@@ -16,6 +16,8 @@ window.studyTheme = (() => {
   function apply(mode) {
     const dark = mode === "system" ? system.matches : mode === "dark";
     document.documentElement.classList.toggle("dark", dark);
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    document.documentElement.style.backgroundColor = dark ? "#111110" : "#ffffff";
     document.querySelector('meta[name="theme-color"]').content = dark
       ? "#111110"
       : "#ffffff";

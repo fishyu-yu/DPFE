@@ -896,20 +896,29 @@ textarea {
   z-index: 1100;
   display: grid;
   place-items: center;
-  color: #ededeb;
-  /* The iOS storyboard aspect-fills a square image with a 203/2732 mark. */
-  --launch-size: 7.43vmax;
-}
-:root[data-native="android"] .launchCover {
-  --launch-size: 192px;
+  color: var(--ink);
+  --launch-size: 56px;
 }
 .launchBackdrop {
   position: absolute;
   inset: 0;
   text-align: center;
-  background: #171717;
+  background: var(--paper);
+  transition: background-color var(--motion-fade) linear;
 }
-.launchCover img {
+.launchCover:not(.launched) {
+  --paper: #fff;
+  --ink: #171717;
+  --teal: #0f766e;
+}
+@media (prefers-color-scheme: dark) {
+  .launchCover:not(.launched) {
+    --paper: #111110;
+    --ink: #ededeb;
+    --teal: #2aa198;
+  }
+}
+.launchCover .loadingMark {
   position: relative;
   width: var(--launch-size);
   height: var(--launch-size);
@@ -1006,6 +1015,7 @@ main > .loadingRegion {
 .loadingMark path + path {
   fill: var(--teal);
 }
+.launchCover.launched,
 .regionContent:has(> .wait) + .loadingIndicator,
 main[data-pull="refreshing"] > .pullIndicator {
   .loadingMark path {
@@ -1135,6 +1145,7 @@ main[data-pull="refreshing"] > .pullIndicator {
 .loginHead {
   margin-bottom: 8px;
 }
+.appDownload,
 .checkUpdate,
 .updateDetails a {
   display: inline-flex;
@@ -1628,6 +1639,11 @@ main[data-pull="refreshing"] > .pullIndicator {
 }
 .rich .katex {
   font-size: 1em;
+}
+.rich .katex-display,
+.rich :not(.katex-display) > .katex {
+  overflow-y: hidden;
+  padding-block: 0.5em;
 }
 .rich :not(.katex-display) > .katex {
   display: inline-block;

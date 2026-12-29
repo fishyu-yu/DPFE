@@ -172,12 +172,8 @@ def type_label(kind):
 class Document:
     def __init__(self, name, target):
         suffix = name.lower().rsplit(".", 1)[-1]
-        self.ext = (
-            suffix
-            if suffix
-            in ("doc", "docx", "txt", "md", "pdf", "xlsx", "json", "png", "jpg", "jpeg")
-            else "unknown"
-        )
+        formats = "doc docx txt md pdf xlsx csv json png jpg jpeg".split()
+        self.ext = suffix if suffix in formats else "unknown"
         self.target = target
         self.limit = 20000 if self.ext == "json" else 500
         self.rows = []
@@ -263,7 +259,7 @@ class Document:
     def read(self, raw, lock):
         if self.ext == "unknown":
             raise ImportFailure(
-                "文件类型不兼容，请使用 DOC、DOCX、文字 PDF、TXT、MD、XLSX、JSON 或图片"
+                "文件类型不兼容，请使用 DOC、DOCX、文字 PDF、TXT、MD、CSV、XLSX、JSON 或图片"
             )
         if self.ext in ("jpg", "jpeg", "png"):
             if not self.target:
@@ -289,7 +285,7 @@ class Document:
                 content = content.get("questions")
             self.add(self.validated(content))
             return []
-        if self.ext == "xlsx":
+        if self.ext in ("xlsx", "csv"):
             self.add(content)
             return []
         if not content.strip():

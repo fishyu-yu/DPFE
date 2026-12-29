@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import { ArrowUpCircle, ExternalLink } from "lucide-react";
+import { ArrowUpCircle, Download, ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { version as current } from "../package.json";
 import { needsUpgrade } from "./apiClient";
@@ -14,7 +14,8 @@ const android = native && Capacitor.getPlatform() === "android";
 const releases = "https://github.com/fishyu-yu/DPFE/releases/latest";
 const interval = 6 * 60 * 60 * 1000;
 
-type Result = "checking" | "failed" | "current" | { version: string };
+type Result =
+  "checking" | "failed" | "no-apk" | "current" | { version: string };
 
 async function latest(): Promise<Result> {
   // Never take an executable URL from a configurable study server.
@@ -31,15 +32,16 @@ async function latest(): Promise<Result> {
   const data = await response.json();
   const version = /^v(\d+\.\d+\.\d+)$/.exec(data.tag_name)?.[1];
   if (!version || data.prerelease || data.draft) throw Error();
-  if (!needsUpgrade(version)) return "current";
+  const newer = needsUpgrade(version);
+  if (!newer && version !== current) return "current";
   if (
     android &&
     !data.assets?.some(
       (asset: { name: string }) => asset.name === `DPFE-v${version}.apk`,
     )
   )
-    throw Error();
-  return { version };
+    return "no-apk";
+  return newer ? { version } : "current";
 }
 
 export function useClientUpdate() {
@@ -98,7 +100,18 @@ export function useClientUpdate() {
 }
 
 export function UpdateButton({ check }: { check: () => void }) {
-  if (!native) return null;
+  if (!native)
+    return (
+      <a
+        className="appDownload"
+        href={releases}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <Download size={17} />
+        下载 App
+      </a>
+    );
   return (
     <button type="button" className="checkUpdate" onClick={check}>
       <ArrowUpCircle size={17} />
@@ -138,7 +151,9 @@ function UpdateDialog({
       ? "正在检查更新…"
       : result === "current"
         ? "当前已是最新可用版本"
-        : "无法检查更新";
+        : result === "no-apk"
+          ? "本版暂无安卓安装包"
+          : "无法检查更新";
   return (
     <Popup title={title} close={close}>
       <div className="updateDetails">
@@ -151,6 +166,11 @@ function UpdateDialog({
         {result === "checking" && <LoadingLine />}
         {result === "failed" && (
           <p role="alert">请检查网络连接，或稍后重试。</p>
+        )}
+        {result === "no-apk" && (
+          <p role="status">
+            可继续使用当前版本，或前往 GitHub Releases 查看发布说明。
+          </p>
         )}
         {version && (
           <p>
@@ -168,7 +188,9 @@ function UpdateDialog({
               {busy ? "正在更新…" : "下载更新"}
             </Button>
           )}
-          {result === "failed" && <Button onClick={retry}>重新检查</Button>}
+          {(result === "failed" || result === "no-apk") && (
+            <Button onClick={retry}>重新检查</Button>
+          )}
           <Button variant="outline" onClick={close}>
             {version ? "稍后再说" : "知道了"}
           </Button>

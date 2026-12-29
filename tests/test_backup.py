@@ -98,6 +98,24 @@ class BackupTests(unittest.TestCase):
         backup._encrypt(path, result, cipher or self.site.cipher)
         return result.getvalue()
 
+    def test_course_files_restore_and_older_snapshot(self):
+        with self.site.db() as connection:
+            connection.execute(
+                "INSERT INTO course_files VALUES('math','original','a.txt',?)",
+                (b"saved source",),
+            )
+        data = self.download(self.create())
+        legacy = self.changed(data, "DROP TABLE course_files")
+        with self.site.db() as connection:
+            connection.execute("DELETE FROM course_files")
+        self.restore(data).raise_for_status()
+        self.login()
+        url = "/api/course/math/files"
+        self.assertEqual(self.admin.get(url + "/original").content, b"saved source")
+        self.restore(legacy).raise_for_status()
+        self.login()
+        self.assertEqual(self.admin.get(url).json()["originals"], [])
+
     def test_protected_encrypted_download_and_retention(self):
         verified(self.site, {"name": "pending"})
         first = self.create()

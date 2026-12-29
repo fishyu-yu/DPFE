@@ -93,7 +93,7 @@ export function Chat({
     try {
       const a = await stream(
         "chat",
-        { q, draft, submitted, messages: chats.slice(-8) },
+        { q, draft, submitted, messages: chats.slice(-1) },
         R,
         controller.current.signal,
       );
@@ -152,7 +152,7 @@ export function Chat({
             <p>
               {q
                 ? "不用复制题目，直接问就好。"
-                : "可以直接问知识点，也可以在练习时点「问 AI」，自动带上当前题目。"}
+                : "可以问 DPFE 刷题、复习和使用问题。每次只看本次提问，练习时会自动带上当前题目。"}
             </p>
           </div>
         )}
@@ -256,7 +256,7 @@ export function Chat({
         </form>
         <small>
           {guest && ai.shared
-            ? "提问会将对话及相关题目、草稿发给站点 AI。请核对回答。"
+            ? "本次提问及相关题目、草稿会发给站点 AI。请核对回答。"
             : "AI 可能出错，请核对关键结论。"}
         </small>
       </div>

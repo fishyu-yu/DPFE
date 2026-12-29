@@ -5,7 +5,6 @@ const config: CapacitorConfig = {
   appId: "com.f1shyu.dpfe",
   appName: "DPFE",
   webDir: "dist",
-  backgroundColor: "#171717",
   loggingBehavior: "none",
   // Keep pinch-to-zoom available so users can always return to the original scale.
   zoomEnabled: true,
@@ -21,8 +20,8 @@ const config: CapacitorConfig = {
   plugins: {
     SplashScreen: {
       launchAutoHide: false,
-      launchFadeOutDuration: 100,
-      backgroundColor: "#171717ff",
+      launchFadeOutDuration: 0,
+      androidSplashResourceName: "dpfe_launch",
       showSpinner: false,
     },
     Keyboard: {

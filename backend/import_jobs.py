@@ -21,6 +21,7 @@ def encode(data):
 def summary(row):
     return dict(
         id=row["id"],
+        hasOriginal=bool(row["has_original"]),
         filename=row["filename"],
         created=row["created"],
         status=row["status"],
@@ -144,8 +145,8 @@ class Queue:
             ).fetchone()
             if row:
                 c.execute(
-                    "UPDATE jobs SET status='running',raw=CASE WHEN ? THEN raw END,updated=? WHERE id=?",
-                    (answers, int(time.time()), row["id"]),
+                    "UPDATE jobs SET status='running',updated=? WHERE id=?",
+                    (int(time.time()), row["id"]),
                 )
             return row
 
@@ -243,7 +244,7 @@ class Queue:
             if len(raw) > 8_000_000:
                 raise HTTPException(413, "文件不能超过 8 MB")
             name = (file.filename or "upload").replace("\\", "/").split("/")[-1][-160:]
-            ai = ai and not name.lower().endswith((".json", ".xlsx"))
+            ai = ai and not name.lower().endswith((".json", ".xlsx", ".csv"))
             target = await asyncio.to_thread(target_for, u) if ai else None
             job = await asyncio.to_thread(
                 enqueue_for_member, u["id"], name, target, raw
@@ -303,7 +304,7 @@ class Queue:
                 return [
                     summary(row)
                     for row in c.execute(
-                        "SELECT id,filename,created,status,report FROM jobs WHERE owner=? AND created>=? ORDER BY created DESC,rowid DESC LIMIT 10",
+                        "SELECT id,filename,created,status,report,raw IS NOT NULL AND json_extract(report,'$.format')!='answers' AS has_original FROM jobs WHERE owner=? AND created>=? ORDER BY created DESC,rowid DESC LIMIT 10",
                         (u["id"], time.time() - RETENTION),
                     )
                 ]
@@ -312,7 +313,7 @@ class Queue:
         def result(job_id: str, u=Depends(auth)):
             with self.db() as c:
                 row = c.execute(
-                    "SELECT id,filename,created,status,report,result,raw FROM jobs WHERE id=? AND owner=? AND created>=?",
+                    "SELECT id,filename,created,status,report,result,raw,raw IS NOT NULL AND json_extract(report,'$.format')!='answers' AS has_original FROM jobs WHERE id=? AND owner=? AND created>=?",
                     (job_id, u["id"], time.time() - RETENTION),
                 ).fetchone()
                 if not row:

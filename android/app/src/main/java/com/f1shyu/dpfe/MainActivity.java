@@ -10,5 +10,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ShareInboxPlugin.class);
         registerPlugin(UpdatePlugin.class);
         super.onCreate(savedInstanceState);
+        if (getBridge() != null) {
+            getBridge().getWebView().setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        }
     }
 }
