@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import FastAPI, HTTPException, Request, Response, Depends, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
+from .web import ApiPolicy, allowed_origins
 from fastapi.responses import StreamingResponse, RedirectResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from . import (
@@ -57,6 +57,7 @@ from .admin import initialize, routes, policy, quota, digest_password, guest_pol
 DATA = Path(os.getenv("DATA_DIR", "data"))
 DATA.mkdir(exist_ok=True, parents=True)
 OFFICIAL = os.getenv("DEPLOY_MODE", "selfhosted") == "official"
+WEB_ORIGINS = allowed_origins(os.getenv("WEB_ALLOWED_ORIGINS", ""))
 SECURE = os.getenv("COOKIE_SECURE") == "1"
 GUEST = os.getenv("ALLOW_GUEST", "") == "1" if os.getenv("ALLOW_GUEST") else not SECURE
 PUBLIC_PRACTICE = os.getenv("ALLOW_PUBLIC_PRACTICE", "1") == "1"
@@ -160,7 +161,9 @@ async def protection(req, call):
     write = req.method not in ("GET", "HEAD")
     if (
         origin
-        and origin not in (f"https://{host}", f"http://{host}")
+        and origin != f"https://{host}"
+        and (origin != f"http://{host}" or (WEB_ORIGINS and SECURE))
+        and origin not in WEB_ORIGINS
         and (write or req.url.path.startswith("/api/"))
         and not credentialless_api(req)
     ):
@@ -228,24 +231,12 @@ def credentialless_api(req):
             "x-study-client",
         }:
             return True
-    return sessions.token_client(req) or req.url.path == "/api/health"
+    return sessions.token_client(req) or (
+        req.url.path == "/api/health" and req.headers.get("origin") not in WEB_ORIGINS
+    )
 
 
-class TokenCORS(CORSMiddleware):
-    # Do not put CORS headers on cookie responses, even for a trusted app origin.
-    async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and credentialless_api(Request(scope)):
-            return await super().__call__(scope, receive, send)
-        return await self.app(scope, receive, send)
-
-
-app.add_middleware(
-    TokenCORS,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["GET", "HEAD", "POST", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "X-Study", "X-Study-Client"],
-)
+app.add_middleware(ApiPolicy, origins=WEB_ORIGINS, credentialless=credentialless_api)
 
 
 def identify(req: Request):

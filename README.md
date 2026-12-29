@@ -21,14 +21,34 @@ DPFE 是一个开源的期末复习平台。把老师发的试卷、讲义或表
 
 [手机刷题预览（浏览器模拟）](docs/mobile.png) · [桌面答题卡](docs/practice.png) · [CI 运行记录](https://github.com/fishyu-yu/DPFE/actions/workflows/ci.yml) · [第三方授权](NOTICE.md)
 
+## 部署模式
+
+|适用场景|启动与文档|
+|---|---|
+|现有站点、大项目：默认一体化|`docker compose up -d --build --wait`，沿用原配置、卷和命令，无需迁移|
+|小项目：静态托管 + 独立 API|新 VPS 运行下方命令，再按 [EdgeOne Git 自动部署](docs/edgeone.md) 连接仓库，只填 `VITE_API_BASE_URL=https://api.example.org`|
+|小项目：同源静态加速|新 VPS 运行 `sh scripts/install-backend.sh`，按 [Cloudflare Pages](docs/cloudflare.md) 配置 Worker，或给 EdgeOne 另配可信分源入口|
+
+**新装分离后端**：在仓库根或 `dpfe-backend.tar.gz` 解包目录运行（需 Docker Compose v2 和 curl；加 `--dry-run` 预检）。请替换为真实的同站 HTTPS 子域。已有一体化站点不要执行此脚本。
+
+```sh
+WEB_ALLOWED_ORIGINS=https://exam.example.org sh scripts/install-backend.sh
+```
+
+按[HTTPS 入口](docs/deployment.md#https-入口)将 `api.example.org` 反代到本机 8010，前端绑定 `exam.example.org`。保护好首次输出的密码，登录后移除初始化配置。预览不得连接生产库。
+
+[部署与回滚](docs/deployment.md) · [403、411、413、502、资源 404 与 App 探测](docs/deployment.md#故障索引) · [验收矩阵](docs/deployment.md#验收矩阵)
+
+Actions 的 **dpfe-pages** 提供前端、后端、CF、EO、lite 包及 SHA256SUMS。默认前端走同源 /api。EO 和 CF 线上绑定、证书、流与配额需站长在隔离环境验证，勿直接切换官方 App 入口。
+
 ## 快速部署
 
-需要 Docker Engine 和 Docker Compose v2（支持 BuildKit 和 `--wait`）。本机试用无需密钥；准备让同学访问时，请先按[管理后台](#管理后台)设置管理员和发信邮箱。
+以下为默认一体化部署，需要 Docker Engine 和 Docker Compose v2（支持 BuildKit 和 `--wait`）。本机试用无需密钥；准备让同学访问时，请先按[管理后台](#管理后台)设置管理员和发信邮箱。
 
 **方式一：预构建包（推荐小服务器使用）**
 
-1. 在 [GitHub Actions](https://github.com/fishyu-yu/DPFE/actions/workflows/ci.yml) 打开一次成功的 `main` 分支运行，从 **Artifacts** 下载 `dpfe-lite`。构建产物保留 14 天；若已过期，可用下方源码方式部署。
-2. 解压外层 ZIP，再将 `dpfe-lite.tar.gz` 解到空目录。包内 `.env` 已设置 `BUILD_TARGET=prebuilt`，服务器无需编译前端。更新已有实例时请[保留原配置](#更新与备份)。
+1. 在 [GitHub Actions](https://github.com/fishyu-yu/DPFE/actions/workflows/ci.yml) 打开一次成功的 `main` 分支运行，从 **Artifacts** 下载 `dpfe-lite`。构建产物保留 7 天；若已过期，可用下方源码方式部署。
+2. 解压外层 ZIP，再将 `dpfe-lite.tar.gz` 解到空目录。包内 Compose 默认和 `.env.example` 已设置 `BUILD_TARGET=prebuilt`，服务器无需编译前端。更新已有实例时请[保留原配置](#更新与备份)。
 3. 在包含 `compose.yaml` 的目录启动：
 
 ```sh
@@ -302,7 +322,7 @@ Docker Compose 从部署目录的 `.env` 读取配置，完整模板见 [.env.ex
 | 环境变量 | 默认值与说明 |
 | --- | --- |
 | `BIND_IP` / `PORT` | `127.0.0.1` / `8010`，宿主机监听地址 |
-| `BUILD_TARGET` | `full` 编译源码；`prebuilt` 使用已有 `dist`，需 BuildKit |
+| `BUILD_TARGET` | 默认 `full` 编译源码；`prebuilt` 使用已有 `dist`；仅分离后端用 `service`。需 BuildKit |
 | `VOLUME_NAME` | `dppffe-study`，同一实例更新时不要改；不同实例应不同 |
 | `ADMIN_USER` / `ADMIN_PASSWORD` | 首次初始化管理员，密码留空不创建 |
 | `ALLOW_PUBLIC_PRACTICE` | 默认 `1`，允许未登录游客练习公开题库，独立于注册开关。**升级后原先已发布到广场的题库也会开放**；如只供站内成员使用，升级前将此项和 `ALLOW_GUEST` 都设为 `0`。 |

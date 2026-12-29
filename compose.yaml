@@ -15,6 +15,7 @@ services:
       ALLOW_GUEST: ${ALLOW_GUEST:-}
       ALLOW_PUBLIC_PRACTICE: ${ALLOW_PUBLIC_PRACTICE:-1}
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      WEB_ALLOWED_ORIGINS: ${WEB_ALLOWED_ORIGINS:-}
       AI_BASE: ${AI_BASE:-https://api.openai.com/v1}
       AI_KEY: ${AI_KEY:-}
       AI_MODEL: ${AI_MODEL:-}

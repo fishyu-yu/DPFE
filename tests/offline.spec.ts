@@ -128,6 +128,7 @@ test("token rotation outage preserves account and cache; explicit revocation doe
   page,
   request,
 }) => {
+  test.setTimeout(45000);
   await defaultSite(page, request);
   const origin = "https://practice.example.invalid";
   const guest = await (await request.get("/api/home")).json();

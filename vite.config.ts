@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { defineConfig } from "vite";
+import { webOrigin } from "./src/webOrigin.mjs";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
@@ -60,8 +61,11 @@ function javaAssets() {
   );
 }
 javaAssets();
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   define: {
+    __WEB_API_ORIGIN__: JSON.stringify(
+      webOrigin(loadEnv(mode, process.cwd(), "VITE_").VITE_API_BASE_URL),
+    ),
     __FCM_CONFIGURED__: JSON.stringify(
       existsSync("android/app/google-services.json"),
     ),
@@ -126,4 +130,4 @@ export default defineConfig({
   },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: { proxy: { "/api": "http://127.0.0.1:8010" } },
-});
+}));

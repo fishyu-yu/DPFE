@@ -392,7 +392,11 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
   await expect(btn(p, "发送测试邮件")).toBeEnabled();
   await expect(p.locator("[name=password]")).toHaveValue("");
   p.once("dialog", (dialog) => dialog.accept());
-  await btn(p, "清除配置").click();
+  await p
+    .locator("fieldset")
+    .filter({ has: p.locator("[name=sender]") })
+    .getByRole("button", { name: "清除配置" })
+    .click();
   await expect(btn(p, "发送测试邮件")).toBeDisabled();
   await p.getByLabel("允许访客使用站点 AI").check();
   await p.locator("[name=guest_quota]").fill("25");

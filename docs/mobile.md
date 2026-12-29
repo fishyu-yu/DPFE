@@ -1,5 +1,10 @@
 # DPFE v0.1.14 移动端
 
+## 分离部署入口
+
+App 不读取 Web 构建的 VITE_API_BASE_URL。默认站 https://exam.f1shyu.com 必须继续提供 /api 和 /api/*。仅把默认域名切换到静态站会使旧版 App 失去服务。自建站请填写实际提供 API 的 HTTPS 根地址，无路径、账号或参数。保留 Authorization、X-Study、X-Study-Client、无 Cookie 预检和 /api/health。API 版本与 token_auth 决定能力兼容，补丁版本可不同。切换前同步待提交进度，Token 仍由原生安全存储管理。浏览器改用独立 API 时只配置精确 Web 来源，勿把 App 的通配无凭据策略用于 sid。详见[部署指南](deployment.md)。
+
+
 Android `applicationId`、iOS `Bundle Identifier` 与 Capacitor `appId` 均为 **`com.f1shyu.dpfe`**，显示名为 DPFE。这个标识不是服务器地址。Android 的文件共享授权标识由 `${applicationId}.fileprovider` 生成，即 `com.f1shyu.dpfe.fileprovider`。使用旧应用标识的测试版和本版不能互相覆盖，请先同步原账号进度，再在新版登录。上架前在两个开发者平台确认标识可注册；换标识会被系统视为另一个应用，不会覆盖旧包或继承其登录状态。
 
 App 使用 Capacitor 8 加载本地 `dist/`，不把远端网页放入带原生权限的 WebView。沿用同一套 React UI、题型、导入和判分逻辑。后端仍是独立的 FastAPI 服务，构建和同步命令不会部署服务。App 可主动下载题包，Web 保留浏览过的题库缓存。
