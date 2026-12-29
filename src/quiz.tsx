@@ -40,6 +40,7 @@ import {
 } from "./store";
 import { Chat } from "./tutor";
 import { Rich, compactStem } from "./Rich";
+import { displayStem } from "./javaStem";
 import { usePracticeClock } from "./practiceClock";
 import { StudyChat } from "./studyRoom";
 import {
@@ -649,12 +650,13 @@ function Player({ c, r }: { c: Full; r: Run }) {
       fav = s.favs.includes(id);
     const mode = q.kind === "编程题" ? modeFor(q) : undefined,
       auto = mode && target(q);
+    const stem = displayStem(q.stem);
     const content = (
       <>
         {(!grouped || !sharedGuide) && guide(q)}
         {!grouped && <ExamMaterial q={q} />}
         <div
-          className={compactStem(q.stem) ? "stem compact" : "stem"}
+          className={compactStem(stem) ? "stem compact" : "stem"}
           aria-label="题干"
         >
           {grouped && (
@@ -662,7 +664,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
               第 {index + 1} 小题 · {q.kind} · {q.level}
             </div>
           )}
-          <Rich text={q.stem} />
+          <Rich text={stem} />
         </div>
         {q.options.length ? (
           <div className="options">

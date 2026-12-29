@@ -1,0 +1,12 @@
+阅读下面代码：
+public interface Face{
+    int counter = 40;
+}
+
+public class Test implements Face{
+    private static int counter;
+    public static void main(String[] args){
+        System.out.println(++counter);
+    }
+}
+Test.java 的编译运行结果是（）。

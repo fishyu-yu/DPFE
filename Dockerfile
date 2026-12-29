@@ -4,13 +4,14 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-fund --no-audit
 COPY index.html tsconfig.json vite.config.ts ./
 COPY src ./src
+COPY backend/java.json ./backend/java.json
 COPY agreement/index.html ./agreement/index.html
 COPY public ./public
 RUN npm run build
 
 FROM python:3.12-slim-bookworm AS service
 LABEL org.opencontainers.image.title="DPFE" \
-    org.opencontainers.image.version="0.1.11" \
+    org.opencontainers.image.version="0.1.12" \
     org.opencontainers.image.vendor="Whale Network Inc." \
     org.opencontainers.image.licenses="GPL-3.0-only" \
     org.opencontainers.image.source="https://github.com/fishyu-yu/DPFE"
@@ -21,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends antiword && \
     rm -rf /var/lib/apt/lists/* && \
     pip install --no-cache-dir --no-compile -r requirements.lock && \
     useradd -u 10001 -M -s /usr/sbin/nologin app && mkdir /data && chown app:app /data
-COPY backend/*.py ./backend/
+COPY backend/*.py backend/java.json ./backend/
 COPY LICENSE NOTICE.md ./
 USER app
 EXPOSE 8000

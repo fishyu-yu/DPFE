@@ -9,6 +9,7 @@
 !vite.config.ts
 !backend/
 !backend/*.py
+!backend/java.json
 !requirements.lock
 !LICENSE
 !NOTICE.md

@@ -862,65 +862,92 @@ def parse(text, on_invalid=None):
     return group_readings(result)
 
 
-# Only normalize import previews. Validation also runs on saves and restores,
-# where adding fences would undo the user's edits.
-_CODE_START = re.compile(
-    r"^(?:import java[.\w*]+;|<%!?\s*|"
-    r"(?:(?:public|protected|private|abstract|final|static)\s+)*"
-    r"(?:class\s+\w+|void\s+(?:main|doGet|doPost)\s*\())"
-)
-_JAVA = re.compile(
-    r"\b(?:System\.out\.|import java\.|public\s+(?:static\s+)?(?:void|class)\b"
-    r"|HttpServlet\w*|void\s+do(?:Get|Post)\b)"
-)
+# This grammar also supplies the offline reader's Java boundaries. Only
+# previews add fences to the source. Saving/restoring never calls this code.
+_JAVA_RULES = {
+    name: re.compile(pattern)
+    for name, pattern in json.loads(
+        Path(__file__).with_name("java.json").read_text(encoding="utf-8")
+    ).items()
+}
+
+
+def _java_regions(lines):
+    """Yield runs of complete top-level declarations, keeping gaps inside a run."""
+    start = end = None
+    depth = 0
+    pending = False
+    for i, line in enumerate(lines):
+        if not line:
+            continue
+        if not depth and not pending:
+            if _JAVA_RULES["prefix"].match(line):
+                if start is None:
+                    start = i
+                continue
+            if not _JAVA_RULES["declaration"].match(line):
+                if end is not None:
+                    yield start, end
+                start = end = None
+                continue
+            if start is None:
+                start = i
+            pending = True
+        if "{" in line:
+            pending = False
+        depth += line.count("{") - line.count("}")
+        if depth < 0:
+            return
+        if depth == 0 and not pending and _JAVA_RULES["close"].search(line):
+            end = i + 1
+    if end is not None:
+        yield start, end
 
 
 def fence_import_code(stem: str) -> str:
     if "\n" not in stem or "```" in stem or "~~~" in stem:
         return stem
     lines = stem.split("\n")
-    start = next(
-        (i for i, line in enumerate(lines) if _CODE_START.match(line.lstrip())), None
+    # Braces in literals/comments must not end a declaration. Retain line
+    # indices so the preview can use the original bytes, including indentation.
+    masked = _JAVA_RULES["literalOrComment"].sub(
+        lambda m: "\n" * m[0].count("\n") if m[0].startswith("/") else "x",
+        stem,
     )
-    if start is None:
-        return stem
-    jsp = lines[start].lstrip().startswith("<%")
-    depth = 0
-    opened = False
-    end = None
-    for i in range(start, len(lines)):
-        line = lines[i].strip()
-        depth += line.count("{") - line.count("}")
-        opened |= "{" in line
-        if depth < 0:
+    clean = [line.strip() for line in masked.split("\n")]
+    jsp = next((i for i, line in enumerate(clean) if line.startswith("<%")), None)
+    if jsp is not None:
+        end = next(
+            (i + 1 for i in range(jsp, len(clean)) if clean[i].endswith("%>")), None
+        )
+        if not end:
             return stem
-        if jsp:
-            if line.endswith("%>"):
-                end = i + 1
-                break
-        elif opened and depth == 0 and line.endswith(("}", "};")):
-            end = i + 1
-            if end == len(lines) or not _CODE_START.match(lines[end].lstrip()):
-                break
-    if not end or depth or (not jsp and not opened):
-        return stem
-    block = [line for line in lines[start:end] if line.strip()]
-    statements = sum(line.rstrip().endswith(";") for line in block)
-    if (
-        len(block) < 3
-        or not any(line.startswith((" ", "\t")) for line in block[1:])
-        or statements * 5 < len(block)
-    ):
-        return stem
-    code = "\n".join(lines[start:end])
-    language = "jsp" if jsp else "java" if _JAVA.search(code) else ""
-    parts = [
-        "\n".join(lines[:start]),
-        f"```{language}\n{code}\n```",
-        "\n".join(lines[end:]),
-    ]
-    result = "\n".join(part for part in parts if part)
-    return result if len(result) <= 12000 else stem
+        regions = [(jsp, end)]
+    else:
+        regions = _java_regions(clean)
+    result = []
+    cursor = 0
+    for start, end in regions:
+        block = [line for line in clean[start:end] if line]
+        statements = sum(line.endswith(";") for line in block)
+        java = _JAVA_RULES["java"].search("\n".join(block))
+        indented = any(
+            line.startswith((" ", "\t")) and line.strip()
+            for line in lines[start + 1 : end]
+        )
+        if len(block) < 3 or not statements:
+            continue
+        # PDF and Word often flatten indentation. Require strong Java syntax
+        # in that case. Keep the stricter test for ambiguous languages.
+        if not java and (not indented or statements * 5 < len(block)):
+            continue
+        language = "jsp" if jsp is not None else "java" if java else ""
+        result.extend(lines[cursor:start])
+        result.extend([f"```{language}", *lines[start:end], "```"])
+        cursor = end
+    result.extend(lines[cursor:])
+    text = "\n".join(result)
+    return text if len(text) <= 12000 else stem
 
 
 def from_items(items):

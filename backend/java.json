@@ -1,0 +1,7 @@
+{
+  "declaration": "^(?:(?:public|protected|private|abstract|final|static|strictfp|sealed|non-sealed)\\s+)*(?:(?:class|interface|enum|record|@interface)\\s+[$\\w\\u0080-\\uffff]+(?=\\s*(?:[<({]|(?:extends|implements|permits)\\b|$))|void\\s+(?:main|doGet|doPost)\\s*\\()",
+  "prefix": "^(?:(?:package|import)\\s+(?:static\\s+)?[\\w$.]+\\*?;|@[\\w$.]+(?:\\(.*\\))?)$",
+  "java": "\\b(?:System\\.out\\.|import\\s+java\\.|(?:public|protected|private)\\s+(?:(?:static|final|abstract)\\s+)*(?:class|interface|enum|record|void)\\b|interface\\s+\\w+|implements\\s+\\w+|HttpServlet\\w*|void\\s+do(?:Get|Post)\\b)",
+  "literalOrComment": "\"(?:\\\\[^\\n]|[^\"\\\\\\n])*\"|'(?:\\\\[^\\n]|[^'\\\\\\n])*'|//[^\\n]*|/\\*[\\s\\S]*?\\*/",
+  "close": "}\\s*;?$"
+}
