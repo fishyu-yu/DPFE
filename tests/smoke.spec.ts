@@ -472,6 +472,87 @@ test("Java Web: compile, correct, persist and submit JSP alongside written quest
   await expect(consoleBox).toContainText("<h2>hi</h2>");
 });
 
+test("Java editor: live lint, navigable compiler ranges and retained console", async ({
+  page: p,
+}) => {
+  test.setTimeout(90000);
+  await lab(p, "编程题\n1. 读整数加一\n标准输入：20\n预期输出：21");
+  await btn(p, "开始练习 · 1 题").click();
+  const editor = p.getByRole("textbox", { name: "代码编辑器" });
+  const replace = async (code: string) => {
+    await editor.click();
+    await p.keyboard.press("Control+a");
+    await p.keyboard.insertText(code);
+  };
+  const panel = p.locator(".labConsole");
+  const problem = panel.locator(".labIssues button");
+  const marker = p.locator(".cm-lint-marker-error");
+  const header = "import java.util.Scanner;\n";
+  const body = "System.out.println(new Scanner(System.in).nextInt()+1);";
+  await replace(header + "int n = 2 // test\nSystem.out.println(n);");
+  await expect(marker).toHaveCount(1);
+  await expect(p.locator(".cm-lintRange-error")).toBeVisible();
+  await marker.click();
+  await expect(problem).toContainText("缺少");
+  await expect(problem).toContainText("第 2 行，第 10 列");
+  await problem.click();
+  await p.keyboard.insertText(";");
+  await expect(marker).toHaveCount(0);
+  await expect(editor).toContainText("int n = 2; // test");
+  await expect(problem).toHaveCount(0);
+  await enterCode(p, header + "System.out.println(missing);");
+  await expect(panel).toContainText("第 2 行，第 20 列", { timeout: 25000 });
+  await btn(p, "问题 1").click();
+  await expect(problem).toContainText("missing");
+  await problem.click();
+  await expect
+    .poll(() => p.evaluate(() => getSelection()?.toString()))
+    .toBe("missing");
+  await btn(p, "控制台").click();
+  const prior = await panel.locator("pre").innerText();
+  await replace(header + body);
+  await expect(panel).toContainText("待重新运行");
+  await expect(panel.locator("pre")).toHaveText(prior);
+  await expect(marker).toHaveCount(0);
+  await p.getByLabel("标准输入", { exact: true }).fill("30");
+  await expect(panel.locator("pre")).toHaveText(prior);
+  await btn(p, "恢复题目输入").click();
+  await expect(panel.locator("pre")).toHaveText(prior);
+  await fits(p);
+  await enterCode(p, header + body);
+  await expect(panel).toContainText("输出匹配", { timeout: 25000 });
+  await expect(panel).not.toContainText("missing");
+  await replace(header + "int n = 1;");
+  await expect(panel).toContainText("待重新运行");
+  await expect(panel).not.toContainText("输出匹配");
+  await expect(panel.locator("pre")).toHaveText("21");
+});
+test("Java editor: resolve the packaged entry class and locate unsupported imports", async ({
+  page: p,
+}) => {
+  test.setTimeout(60000);
+  await p.setViewportSize({ width: 1280, height: 860 });
+  await lab(p, "编程题\n1. 输出一个整数\n预期输出：42");
+  await btn(p, "开始练习 · 1 题").click();
+  await enterCode(p, "import missing.lib.Tool;\nSystem.out.println(42);");
+  const panel = p.locator(".labConsole");
+  await expect(panel).toContainText("第 1 行", { timeout: 25000 });
+  await expect(panel).toContainText("第三方 JAR");
+  await enterCode(
+    p,
+    `// class Fake {}
+package exercises;
+import static java.lang.Math.max;
+class Helper {}
+public final class Solution {
+  public static void main(String[] args) { System.out.println(max(41,42)); }
+}`,
+  );
+  await expect(panel).toContainText("输出匹配", { timeout: 25000 });
+  await expect(p.locator(".cm-lint-marker-error")).toHaveCount(0);
+  await fits(p);
+});
+
 test("Java stdin: exam hides the verdict and scores the last compiled draft", async ({
   page: p,
 }) => {
