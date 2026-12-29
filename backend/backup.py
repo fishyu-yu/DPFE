@@ -210,6 +210,7 @@ def _check_candidate(c, path):
             "tags",
             "passages",
             "attempts",
+            "exam_scores",
             "catalog",
             "corrections",
             "stems",
@@ -284,6 +285,10 @@ def _replace(c, tables):
         from . import leaderboard
 
         leaderboard.initialize(c)
+    if "exam_scores" not in present:
+        from . import srs
+
+        srs.backfill(c)
     _validate(c, "main")
 
 

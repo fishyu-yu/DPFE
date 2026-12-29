@@ -146,7 +146,7 @@ export function Home() {
     a = sorted.map((x) => stat(x, s)),
     num = a.reduce((n, x) => n + x.n, 0),
     right = a.reduce((n, x) => n + x.right, 0),
-    wrong = num - right;
+    wrong = a.reduce((count, course) => count + course.wrong, 0);
   const near = sorted
     .filter((x) => s.dates[x.id] >= d)
     .sort((x, y) => s.dates[x.id].localeCompare(s.dates[y.id]))[0];

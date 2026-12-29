@@ -2,7 +2,8 @@ import { questionPages } from "./reading";
 import { CourseFiles } from "./CourseFiles";
 import { Corrections } from "./corrections";
 import { Catalog } from "./catalog";
-import { SummaryBlock, useStats } from "./stats";
+import { SummaryBlock, useStudyDay, WeeklyReport } from "./stats";
+import { queue } from "./studyLoop";
 import { useTopics } from "./topics";
 import { ios, native } from "./platform/storage";
 import { version as appVersion } from "../package.json";
@@ -127,7 +128,7 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
       (!topic || (!!q.tags?.[topic] && q.tags[topic] !== "pending")) &&
       (!part || q.chapter === part) &&
       (!type || type === q.kind) &&
-      (mode !== "错题" || s.marks[q.id]?.ok === false) &&
+      (mode !== "错题" || !!s.marks[q.id]?.review) &&
       (mode !== "收藏" || s.favs.includes(q.id)),
   );
   const optionsById = new Set(options.map((q) => q.id));
@@ -322,9 +323,9 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
   );
 }
 export function Review({ page }: { page: string }) {
-  const stats = useStats(),
-    wrong = new Set(stats?.wrong);
   const { courses, state: s } = useHome();
+  const day = useStudyDay();
+  const { due, next } = queue(courses, s, day);
   const tab =
     page === "favorites" ? "收藏" : page === "notes" ? "笔记" : "错题本";
   const list = courses
@@ -339,9 +340,7 @@ export function Review({ page }: { page: string }) {
               ? s.favs.includes(q.id)
               : tab === "笔记"
                 ? s.notes[q.id]
-                : stats
-                  ? wrong.has(q.id)
-                  : s.marks[q.id]?.ok === false,
+                : !!s.marks[q.id]?.review,
           ),
         }))
         .filter((entry) => entry.matches.length),
@@ -350,6 +349,12 @@ export function Review({ page }: { page: string }) {
   return (
     <>
       <h1>我的复习</h1>
+      {tab === "错题本" && (
+        <p className="muted my-3">
+          今日到期 {due} 题（含逾期） · 下次到期{" "}
+          {next ? `${next} 00:00（北京时间）` : "暂无"}
+        </p>
+      )}
       <div className="withoutSidebar">
         <Tabs
           items={["错题本", "收藏", "笔记"]}
@@ -365,67 +370,91 @@ export function Review({ page }: { page: string }) {
           }
         />
       </div>
-      {list.map(({ c, entries }) => (
-        <section key={c.id} className="review">
-          <div className="listRow">
-            <div className="row">
-              <Subject id={c.id} />
-              <b>
-                {c.name} · {entries.length} 题
-              </b>
-            </div>
-            <Button
-              size="sm"
-              onClick={() =>
-                start(
-                  c,
-                  build(
-                    c,
-                    tab,
-                    entries.flatMap((entry) => entry.items.map((q) => q.id)),
-                  ),
-                )
-              }
-            >
-              {tab === "错题本" ? "重练" : "练习"}
-              <ChevronRight />
-            </Button>
-          </div>
-          {entries.map(({ items, index, matches }) => (
-            <button
-              key={items[0].id}
-              className="listRow w-full"
-              onClick={() =>
-                start(
-                  c,
-                  build(
-                    c,
-                    tab,
-                    items.map((q) => q.id),
-                  ),
-                )
-              }
-            >
-              <div>
-                第 {index + 1} 题 · {items[0].chapter}
-                {matches.map(
-                  ({ id }) =>
-                    s.notes[id] && (
-                      <small key={id} className="block">
-                        {s.notes[id]}
-                      </small>
-                    ),
-                )}
+      {list.map(({ c, entries }) => {
+        const ready =
+          tab === "错题本"
+            ? entries.flatMap(({ matches }) =>
+                matches
+                  .filter(({ id }) => s.marks[id].review!.due <= day)
+                  .map(({ id }) => id),
+              )
+            : [];
+        return (
+          <section key={c.id} className="review">
+            <div className="listRow wrap">
+              <div className="row">
+                <Subject id={c.id} />
+                <b>
+                  {c.name} · {entries.length} 题
+                </b>
               </div>
-              <small className="shrink-0">
-                {items.length > 1
-                  ? `${matches.length}/${items.length} 小题`
-                  : items[0].kind}
-              </small>
-            </button>
-          ))}
-        </section>
-      ))}
+              {ready.length > 0 && (
+                <Button
+                  size="sm"
+                  onClick={() => start(c, build(c, "到期错题", ready))}
+                >
+                  复习到期 · {ready.length}
+                </Button>
+              )}
+              <Button
+                size="sm"
+                onClick={() =>
+                  start(
+                    c,
+                    build(
+                      c,
+                      tab,
+                      entries.flatMap((entry) => entry.items.map((q) => q.id)),
+                    ),
+                  )
+                }
+              >
+                {tab === "错题本" ? "重练" : "练习"}
+                <ChevronRight />
+              </Button>
+            </div>
+            {entries.map(({ items, index, matches }) => (
+              <button
+                key={items[0].id}
+                className="listRow w-full"
+                onClick={() =>
+                  start(
+                    c,
+                    build(
+                      c,
+                      tab,
+                      items.map((q) => q.id),
+                    ),
+                  )
+                }
+              >
+                <div>
+                  第 {index + 1} 题 · {items[0].chapter}
+                  {tab === "错题本" &&
+                    matches.map(({ id }) => (
+                      <small className="block" key={id}>
+                        {s.marks[id].review!.due} 到期
+                      </small>
+                    ))}
+                  {matches.map(
+                    ({ id }) =>
+                      s.notes[id] && (
+                        <small key={id} className="block">
+                          {s.notes[id]}
+                        </small>
+                      ),
+                  )}
+                </div>
+                <small className="shrink-0">
+                  {items.length > 1
+                    ? `${matches.length}/${items.length} 小题`
+                    : items[0].kind}
+                </small>
+              </button>
+            ))}
+          </section>
+        );
+      })}
       {!list.length && (
         <Empty>
           {tab === "错题本"
@@ -450,6 +479,7 @@ export function Stats() {
           </RouteButton>
         </div>
       </div>
+      <WeeklyReport />
       <section className="spaced">
         <h2>近 7 天刷题数</h2>
         <TrendBlock />

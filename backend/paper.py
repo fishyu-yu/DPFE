@@ -87,10 +87,27 @@ def grade(q, x):
 
 
 class Paper(BaseModel):
+    sitting: int | None = Field(default=None, ge=0, le=253402214399000)
     ids: list[str] = Field(min_length=1, max_length=20000)
     rev: int
     points: dict[str, Annotated[int, Field(ge=1, le=100)]] | None = None
     responses: dict[str, Response] | None = None
+
+
+def distribution(conn, user, cid, sitting, score, total):
+    if user and sitting is not None:
+        conn.execute(
+            "INSERT OR IGNORE INTO exam_scores VALUES(?,?,?,?,?)",
+            (user, cid, sitting, score, total),
+        )
+    count, below, tied = conn.execute(
+        """SELECT count(*),count(*) FILTER(WHERE score*? < ?*total),
+           count(*) FILTER(WHERE score*? = ?*total) FROM exam_scores
+           WHERE course=? AND NOT (user IS ? AND sitting IS ?)""",
+        (total, score, total, score, cid, user, sitting),
+    ).fetchone()
+    percentile = round(100 * (below + tied / 2) / count, 1) if count >= 10 else None
+    return dict(samples=count, percentile=percentile)
 
 
 def routes(app, db, viewer, accessible, output):
@@ -181,5 +198,9 @@ def routes(app, db, viewer, accessible, output):
             if row["owner"] == "official":
                 qs = [{"id": q["id"]} for q in qs]
             return dict(
-                score=score, total=total, results=results, questions=qs, percentile=None
+                score=score,
+                total=total,
+                results=results,
+                questions=qs,
+                **distribution(c, user, cid, p.sitting, score, total),
             )

@@ -1,9 +1,13 @@
+import { studyDay } from "../studyLoop";
+
 export interface StudySummary {
   loggedIn: boolean;
   day: string;
   done: number;
   goal: number;
   wrong: number;
+  due?: number[];
+  streak?: number;
   exam: string;
 }
 export interface ExamDate {
@@ -34,9 +38,7 @@ export function planReminders(
   if (!slots.length) return [];
   const { goal, done, wrong } = summary;
   const left = Math.max(0, goal - done);
-  const active = goal > 0 || wrong > 0;
   for (let day = 0; day < 60; day++) {
-    if (!day && goal > 0 && !left) continue;
     for (const time of slots) {
       const [hour, minute] = time.split(":").map(Number);
       const at = new Date(
@@ -47,21 +49,29 @@ export function planReminders(
         minute,
       );
       if (at <= now) continue;
-      const body =
-        day || !active
-          ? "抽点时间，继续今天的练习。"
-          : [
-              left && `今日目标还差 ${left} 题`,
-              wrong && `有 ${wrong} 道错题待复习`,
-            ]
-              .filter(Boolean)
-              .join("，") + "。";
+      const offset = summary.due
+        ? Math.max(
+            0,
+            (Date.parse(studyDay(+at)) - Date.parse(summary.day)) / 86400000,
+          )
+        : day;
+      const due =
+        summary.due?.[Math.min(offset, summary.due.length - 1)] ?? wrong;
+      if (!offset && goal > 0 && !left && !summary.due?.[0]) continue;
+      const parts = [
+        !offset && left && `今日目标还差 ${left} 题`,
+        due && `有 ${due} 道错题到期`,
+        !offset && summary.streak && `连续学习 ${summary.streak} 天`,
+      ].filter(Boolean);
+      const body = parts.length
+        ? parts.join("，") + "。"
+        : "抽点时间，继续今天的练习。";
       daily.push({
         id: 0,
         title: "学习提醒",
         body,
         schedule: { at },
-        extra: { route: wrong ? "review" : "practice" },
+        extra: { route: due ? "review" : "practice" },
       });
     }
   }

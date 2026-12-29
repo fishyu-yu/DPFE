@@ -1,11 +1,18 @@
 import { siteKey } from "./apiClient";
 import type { Course, Run, State } from "./store";
+import { advance, studyDay } from "./studyLoop";
 
 export function normalize(state: Partial<State>): State {
+  let marks = state.marks ?? {};
+  for (const [id, mark] of Object.entries(marks)) {
+    if (mark?.ok === false && !mark.review) {
+      if (marks === state.marks) marks = { ...marks };
+      marks[id] = { ...mark, ...advance(undefined, false, studyDay()) };
+    }
+  }
   return {
     goal: 30,
     dates: {},
-    marks: {},
     runs: {},
     days: {},
     notes: {},
@@ -15,6 +22,7 @@ export function normalize(state: Partial<State>): State {
     history: [],
     extra: {},
     ...state,
+    marks,
   };
 }
 
@@ -250,6 +258,13 @@ export function rebase(
     ...cloud,
     ...(progress ?? practice(choice === "local" ? local : cloud)),
   };
+  if (
+    local.daily &&
+    (!cloud.daily ||
+      local.daily.day > cloud.daily.day ||
+      equal(base.daily, cloud.daily))
+  )
+    merged.daily = local.daily;
   for (const key of ["notes", "dates", "tasks", "chats", "extra"] as const) {
     const map = mergeMap<unknown>(base[key], local[key], cloud[key], choice);
     if (!map) return;

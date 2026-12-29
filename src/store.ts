@@ -1,4 +1,12 @@
 import { readingKey } from "./reading";
+import {
+  advance,
+  studyDay,
+  remaining,
+  type DailyPlan,
+  type Schedule,
+  type Source,
+} from "./studyLoop";
 import { native } from "./platform/storage";
 import {
   bindAccount,
@@ -102,6 +110,8 @@ export interface Result {
   shown?: boolean;
 }
 export interface Run {
+  sources?: Record<string, Source>;
+  comparison?: { percentile: number | null; samples: number };
   optionSeed?: number;
   cid: string;
   rev: number;
@@ -115,13 +125,14 @@ export interface Run {
   time: number;
 }
 export type Msg = { role: "user" | "assistant"; content: string };
-interface Mark {
+interface Mark extends Schedule {
   first: boolean;
   ok: boolean;
   tries: number;
   at: number;
 }
 export interface State {
+  daily?: DailyPlan;
   examDate?: string;
   targets?: { 政治: number; 英语: number };
   events?: Attempt[];
@@ -188,8 +199,7 @@ export interface Home {
   courses: Course[];
   state: State;
 }
-export const today = (n = 0) =>
-  new Date(Date.now() + 28800000 + n * 86400000).toISOString().slice(0, 10);
+export const today = (n = 0) => studyDay(Date.now() + n * 86400000);
 export const pct = (n: number, d: number) =>
   d ? Math.round((n / d) * 100) + "%" : "—";
 export function ago(at: number) {
@@ -571,7 +581,17 @@ function applyCloud(next: Home) {
   pendingRaw = undefined;
   if (next.login || next.reset) return;
   base = normalize(next.state);
-  home.state = next.local ? { ...base, ...readGuest() } : base;
+  if (next.local) {
+    const guest = readGuest();
+    home.state = normalize(guest);
+    if (guest.marks && guest.marks !== home.state.marks) {
+      try {
+        saveGuest(home.state);
+      } catch {
+        notify("无法保存本机游客记录");
+      }
+    }
+  } else home.state = base;
 }
 
 function activeCourse() {
@@ -751,7 +771,7 @@ async function save(retry = true): Promise<void> {
       events = keys.flatMap((k) => JSON.parse(localStorage.getItem(k) || "[]"));
     const saved = await api<number>(
       "state",
-      { state, user, version, events },
+      { state, user, version, events, studyLoop: true },
       undefined,
       syncOptions(),
     );
@@ -915,7 +935,7 @@ export function stat(c: Course, s: State) {
     n: list.length,
     at: Math.max(0, ...list.map((m) => m.at)),
     right: list.filter((m) => m.ok).length,
-    wrong: list.filter((m) => !m.ok).length,
+    wrong: list.filter((m) => m.review).length,
     first: list.filter((m) => m.first).length,
   };
 }
@@ -937,7 +957,9 @@ export function build(
     if (
       !q.groupId ||
       q.groupId === "-" ||
-      (!minutes && !readingKey(q) && !selected.has(q.id))
+      (!minutes &&
+        (mode === "今日题单" || !readingKey(q)) &&
+        !selected.has(q.id))
     )
       continue;
     if (!groups.has(q.groupId)) groups.set(q.groupId, []);
@@ -976,7 +998,21 @@ export function shuffle<T>(xs: T[]) {
   }
   return a;
 }
-export function start(c: Course, run?: Run) {
+export function startDaily(plan: DailyPlan) {
+  const pending = remaining(plan, home.courses, home.state);
+  const course = home.courses.find((bank) => bank.id === pending[0]?.cid);
+  if (!course) return;
+  const end = pending.findIndex((item) => item.cid !== course.id);
+  const batch = end < 0 ? pending : pending.slice(0, end);
+  const run = build(
+    course,
+    "今日题单",
+    batch.map((item) => item.id),
+  );
+  run.sources = Object.fromEntries(batch.map((item) => [item.id, item.source]));
+  start(course, run, plan);
+}
+export function start(c: Course, run?: Run, daily?: DailyPlan) {
   const s = home.state;
   let r = run || current(c, s);
   if (!r) {
@@ -997,7 +1033,11 @@ export function start(c: Course, run?: Run) {
     !confirm("开始新练习将替换进行中的模拟考试，确定继续？")
   )
     return;
-  change({ last: c.id, runs: { ...s.runs, [c.id]: r } });
+  change({
+    ...(daily && { daily }),
+    last: c.id,
+    runs: { ...s.runs, [c.id]: r },
+  });
   go("quiz/" + c.id);
 }
 export function record(s: State, entries: [string, boolean][]) {
@@ -1005,11 +1045,13 @@ export function record(s: State, entries: [string, boolean][]) {
     days = { ...s.days };
   const attempts = home.local ? { ...s.attempts } : undefined;
   const at = Date.now();
-  const d = { ...(days[today()] || { n: 0, right: 0 }) };
+  const day = studyDay(at);
+  const d = { ...(days[day] || { n: 0, right: 0 }) };
   for (const [id, ok] of entries) {
     if (attempts) attempts[id] = [...(attempts[id] || []), [at, ok]];
     const m = marks[id];
     marks[id] = {
+      ...advance(m, ok, day),
       first: m?.first ?? ok,
       ok,
       tries: (m?.tries || 0) + 1,
@@ -1018,7 +1060,7 @@ export function record(s: State, entries: [string, boolean][]) {
     d.n++;
     if (ok) d.right++;
   }
-  days[today()] = d;
+  days[day] = d;
   return { marks, days, attempts };
 }
 export function getState() {
@@ -1125,7 +1167,11 @@ export function enqueue(
     answer,
     ok: ok ?? null,
     duration: Math.max(0, Math.round(duration)),
-    mode: r.end ? "模考" : r.mode.includes("错题") ? "错题复习" : "练习",
+    mode: r.end
+      ? "模考"
+      : r.mode.includes("错题") || r.sources?.[question] === "到期复习"
+        ? "错题复习"
+        : "练习",
     device: native ? "app" : "web",
     at: Date.now(),
   }));

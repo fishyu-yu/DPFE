@@ -68,6 +68,7 @@ test("device storage: offline round, wrong answers, automatic upload, permission
   await saved;
   const home = await (await request.get("/api/home", { headers: auth })).json();
   expect(home.state.runs[id].finished).toBe(true);
+  expect(home.state.marks[home.state.runs[id].ids[0]].review.step).toBe(0);
   expect(Object.values(home.state.runs[id].res)[0]).toMatchObject({
     ok: false,
   });
@@ -332,13 +333,16 @@ test("widget receives only a summary; native pull, badge, deep links and disable
           .at(-1)?.args,
       method,
     );
-  await expect.poll(() => args("setBadge")).toEqual({ count: 1 });
+  await expect.poll(() => args("setBadge")).toEqual({ count: 0 });
+  expect((await args("update")).due.slice(0, 2)).toEqual([0, 1]);
   expect(Object.keys(await args("update")).sort()).toEqual([
     "day",
     "done",
+    "due",
     "exam",
     "goal",
     "loggedIn",
+    "streak",
     "wrong",
   ]);
   expect(

@@ -1,4 +1,5 @@
 from .events import Event
+from .srs import advance
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -119,12 +120,15 @@ def merge_course(state, data, course, rev):
         if not delta:
             continue
         advanced.add(qid)
+        mark = dict(old or {})
         for at, ok in delta:
-            date = datetime.fromtimestamp(at / 1000, BEIJING).date().isoformat()
-            day = days.setdefault(date, {"n": 0, "right": 0})
+            date = datetime.fromtimestamp(at / 1000, BEIJING).date()
+            advance(mark, ok, date)
+            day = days.setdefault(date.isoformat(), {"n": 0, "right": 0})
             day["n"] += 1
             day["right"] += int(ok)
-        marks[qid] = dict(
+        marks[qid] = mark
+        mark.update(
             first=old["first"] if old else attempts[0][1],
             ok=delta[-1][1],
             at=delta[-1][0],

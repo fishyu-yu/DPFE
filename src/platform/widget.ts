@@ -23,7 +23,7 @@ export function updateWidget(summary = signedOut, badge = false) {
   updates = updates.then(async () => {
     await Promise.allSettled([
       widget.update(value),
-      widget.setBadge({ count: badge ? value.wrong : 0 }),
+      widget.setBadge({ count: badge ? (value.due?.[0] ?? value.wrong) : 0 }),
     ]);
   });
   return updates;

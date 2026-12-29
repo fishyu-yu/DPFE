@@ -38,6 +38,8 @@ final class DPFEWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                 done: max(0, call.getInt("done", 0)),
                 goal: max(0, call.getInt("goal", 0)),
                 wrong: max(0, call.getInt("wrong", 0)),
+                due: (call.getArray("due") as? [Int]).map { Array($0.prefix(16)) },
+                streak: max(0, call.getInt("streak", 0)),
                 exam: StudySummary.date(exam, using: formatter) == nil ? "" : exam
             )
             if summary == StudySummary.read(from: defaults) {
