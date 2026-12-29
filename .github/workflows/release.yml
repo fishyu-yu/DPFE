@@ -1,0 +1,119 @@
+name: DPFE official release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - package.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dpfe-official-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          tag=$(node scripts/check-release.mjs)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/tags"
+          if grep -Fxq "$tag" "$RUNNER_TEMP/tags"; then
+            echo "$tag already exists; skipping." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  ios:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    uses: ./.github/workflows/ios.yml
+    with:
+      release: true
+
+  packages:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm ci
+          npm run build
+          python scripts/package.py
+          (cd .build/releases && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dpfe-pages
+          path: |
+            .build/releases/dpfe-*.zip
+            .build/releases/dpfe-*.tar.gz
+            .build/releases/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [check, ios, packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dpfe-pages
+          path: assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: dpfe-ios
+          path: assets
+      - name: Verify and create a new final release only
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/tags"
+          if grep -Fxq "$TAG" "$RUNNER_TEMP/tags"; then
+            echo "$TAG already exists; skipping." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api --paginate "repos/$GH_REPO/tags?per_page=100" --jq '.[] | [.name, .commit.sha] | @tsv' > "$RUNNER_TEMP/refs"
+          existing=$(awk -v tag="$TAG" '$1 == tag {print $2}' "$RUNNER_TEMP/refs")
+          test -z "$existing" || test "$existing" = "$GITHUB_SHA"
+          ipa="DPFE-$TAG-unsigned.ipa"
+          packages=(dpfe-{frontend,cloudflare,edgeone}.zip dpfe-{backend,lite}.tar.gz)
+          sha256sum --check --strict SHA256SUMS
+          unzip -tq "$ipa"
+          sha256sum "${packages[@]}" "$ipa" > SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "DPFE $TAG" \
+            --notes '本版无安卓安装包（不提供 APK 或 AAB）。iOS IPA 未签名，需自行签名后安装。另附五个部署包及 SHA256SUMS。' \
+            "${packages[@]}" "$ipa" SHA256SUMS
