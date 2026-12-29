@@ -25,9 +25,10 @@ test("loading status settles into visible settings shortcuts, including reduced 
   await expect(indicator).toHaveCSS("opacity", "1");
   const animation = () =>
     indicator
-      .locator(".loadingLine")
-      .evaluate((line) => getComputedStyle(line, "::before").animationName);
-  await expect.poll(animation).toBe("loadingSweep");
+      .locator(".loadingMark path")
+      .first()
+      .evaluate((stroke) => getComputedStyle(stroke).animationName);
+  await expect.poll(animation).toBe("markLift");
   await p.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(animation).toBe("none");
   await expect(indicator).toBeVisible();

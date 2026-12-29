@@ -30,6 +30,8 @@ function excluded(target: Element, root: HTMLElement, horizontal: boolean) {
   return false;
 }
 
+const pullThreshold = 88;
+
 // Lock the axis only after intent is clear. iOS edge navigation and native scrolling win ties.
 function track(
   root: HTMLElement,
@@ -50,7 +52,10 @@ function track(
         : "transform 175ms cubic-bezier(.2,.85,.25,1.05)";
       el.style.removeProperty("transform");
     }
-    root.removeAttribute("data-pull");
+    if (!horizontal && tracking) {
+      root.removeAttribute("data-pull");
+      root.style.removeProperty("--pull-progress");
+    }
     targets = [];
     origin = undefined;
     tracking = false;
@@ -62,7 +67,7 @@ function track(
       e.touches.length !== 1 ||
       !(e.target instanceof Element) ||
       excluded(e.target, root, horizontal) ||
-      (!horizontal && scrollY > 0) ||
+      (!horizontal && (scrollY > 0 || !accept(1))) ||
       document.querySelector('[role="dialog"]')
     )
       return;
@@ -94,27 +99,26 @@ function track(
         (!horizontal && (dy < 0 || scrollY > 0))
       )
         return cancel();
-      targets = horizontal
-        ? [
-            ...root.querySelectorAll<HTMLElement>(
-              ":scope > .stem,:scope > .options,:scope > .feedback,:scope > .readingItem,:scope > .examMaterial,:scope > .quizMeta",
-            ),
-          ]
-        : [root];
+      if (horizontal)
+        targets = [
+          ...root.querySelectorAll<HTMLElement>(
+            ":scope > .stem,:scope > .options,:scope > .feedback,:scope > .readingItem,:scope > .examMaterial,:scope > .quizMeta",
+          ),
+        ];
       tracking = true;
     }
     e.preventDefault();
     offset = distance;
-    const amount = horizontal
-      ? distance * (accept(Math.sign(distance)) ? 1 : 0.18)
-      : Math.min(65, Math.max(0, distance) * 0.42);
-    if (!horizontal)
-      root.dataset.pull = distance >= 88 ? "松开刷新" : "下拉刷新";
+    if (!horizontal) {
+      const progress = Math.max(0, distance) / pullThreshold;
+      root.dataset.pull = progress >= 1 ? "ready" : "pulling";
+      root.style.setProperty("--pull-progress", String(progress));
+      return;
+    }
+    const amount = distance * (accept(Math.sign(distance)) ? 1 : 0.18);
     for (const el of targets) {
       el.style.transition = "none";
-      el.style.transform = horizontal
-        ? `translate3d(${amount}px,0,0)`
-        : `translate3d(0,${amount}px,0)`;
+      el.style.transform = `translate3d(${amount}px,0,0)`;
     }
   }
   function end() {
@@ -123,7 +127,7 @@ function track(
     const enough = horizontal
       ? Math.abs(offset) >= Math.min(110, innerWidth * 0.24) ||
         (speed > 0.6 && Math.abs(offset) > 42)
-      : offset >= 88;
+      : offset >= pullThreshold;
     const completed = tracking && enough && accept(direction);
     cancel();
     if (completed) commit(direction);
@@ -164,24 +168,45 @@ export function useQuestionSwipe(
 export function usePullToRefresh(
   enabled: boolean,
   route: string,
-  reload: () => Promise<void>,
+  reload: () => Promise<boolean>,
 ) {
   const run = useEffectEvent(reload);
+  const canPull = native && enabled && ["home", "courses"].includes(route);
   useEffect(() => {
-    if (!native || !enabled || !["home", "courses"].includes(route)) return;
+    if (!canPull) return;
     const root = document.querySelector<HTMLElement>("main");
+    if (!root) return;
+    let active = true;
     let busy = false;
-    if (root)
-      return track(
-        root,
-        false,
-        () => !busy,
-        () => {
-          busy = true;
-          void run().finally(() => {
-            busy = false;
-          });
-        },
-      );
-  }, [enabled, route]);
+    let timer: number;
+    const stop = track(
+      root,
+      false,
+      () => !busy,
+      async () => {
+        busy = true;
+        root.dataset.pull = "refreshing";
+        // Start the request immediately, but avoid flashing the label on fast responses.
+        const [success] = await Promise.all([
+          run(),
+          new Promise((resolve) => window.setTimeout(resolve, 480)),
+        ]);
+        if (!active) return;
+        const finish = () => {
+          busy = false;
+          root.removeAttribute("data-pull");
+        };
+        if (!success) return finish();
+        root.dataset.pull = "done";
+        timer = window.setTimeout(finish, 600);
+      },
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      stop();
+      root.removeAttribute("data-pull");
+    };
+  }, [canPull, route]);
+  return canPull;
 }

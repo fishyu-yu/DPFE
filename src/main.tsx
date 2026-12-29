@@ -75,7 +75,7 @@ const PublicCourses = lazy(() =>
 );
 const Courses = lazy(() => homePages().then((m) => ({ default: m.Courses })));
 import { useHome, notify, refresh, reconnect, start, go, stat } from "./store";
-import { Button, LoadingRegion, Popup, Wait } from "./common";
+import { Button, LoadingMark, LoadingRegion, Popup, Wait } from "./common";
 import { Avatar } from "./art";
 const OnlineStudents = lazy(() =>
   import("./studyRoom").then((m) => ({ default: m.OnlineStudents })),
@@ -309,15 +309,16 @@ function App() {
         setLocked(true);
       });
   }, [gate]);
-  usePullToRefresh(
+  const canPull = usePullToRefresh(
     !!h && !locked && !h.login && !h.reset && !search,
     page,
     async () => {
       try {
         await refresh();
-        notify("已刷新");
+        return true;
       } catch {
         notify("暂时无法刷新，已保留本机内容");
+        return false;
       }
     },
   );
@@ -639,6 +640,15 @@ function App() {
           className={page === "tutor" ? "tutorPage" : ""}
           data-native-nav={native && !quiz ? page : undefined}
         >
+          {canPull && (
+            <div className="pullIndicator" role="status">
+              <LoadingMark />
+              <span className="pullHint">下拉刷新</span>
+              <span className="pullReady">松开刷新</span>
+              <span className="pullBusy">正在刷新</span>
+              <span className="pullDone">已刷新</span>
+            </div>
+          )}
           <LoadingRegion key={hash}>{content()}</LoadingRegion>
         </main>
         {!quiz && (

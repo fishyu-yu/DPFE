@@ -192,6 +192,15 @@ export function useFull(
 export function LoadingLine() {
   return <span className="loadingLine" aria-hidden="true" />;
 }
+// The two strokes of public/icon.svg move independently along their slope.
+export function LoadingMark() {
+  return (
+    <svg className="loadingMark" viewBox="0 0 36 36" aria-hidden="true">
+      <path d="M7 24 14 9h7l-7 15z" />
+      <path d="M17 27 24 12h5l-7 15z" />
+    </svg>
+  );
+}
 export function Wait({ error }: { error?: string }) {
   if (error)
     return (
@@ -212,9 +221,9 @@ export function LoadingRegion({ children }: { children: ReactNode }) {
       <div className="regionContent">
         <Suspense fallback={<Wait />}>{children}</Suspense>
       </div>
-      {/* Keep the track mounted across the lazy module and its data request. */}
+      {/* Keep the mark mounted across the lazy module and its data request. */}
       <div className="loadingIndicator" aria-hidden="true">
-        <LoadingLine />
+        <LoadingMark />
         正在加载…
       </div>
     </div>

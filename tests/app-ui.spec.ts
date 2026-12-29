@@ -153,6 +153,7 @@ for (const app of [true, false])
     ).toHaveLength(1);
     await page.goto("/#/home");
     await expect(page.locator(".studyPlan")).toBeVisible();
+    await expect(page.locator(".pullIndicator")).toHaveCount(app ? 1 : 0);
     await expect
       .poll(() =>
         page.evaluate(() =>

@@ -1,4 +1,4 @@
-import { bridge } from "./bridge";
+import { bridge, defaultSite } from "./bridge";
 import { expect, test } from "@playwright/test";
 
 test("device storage: offline round, wrong answers, automatic upload, permission gating and removal", async ({
@@ -386,4 +386,61 @@ test("widget receives only a summary; native pull, badge, deep links and disable
   await page.locator(".options button").first().click();
   await expect(page.locator(".feedback")).toBeVisible();
   expect(await args("impact")).toBeUndefined();
+});
+
+test("pull mark follows the gesture, holds one refresh and settles", async ({
+  page,
+  request,
+}) => {
+  await defaultSite(page, request);
+  await page.goto("/#/home");
+  await expect(page.locator(".launchCover")).toHaveCount(0);
+  const main = page.locator("main");
+  const indicator = main.locator(".pullIndicator");
+  const stroke = indicator.locator(".loadingMark path").first();
+  const gate = Promise.withResolvers<void>();
+  let reads = 0;
+  await page.route("**/api/home", async (route) => {
+    reads++;
+    await gate.promise;
+    await route.fallback();
+  });
+  const touch = (type: string, y = 0) =>
+    main.evaluate(
+      (el, { type, y }) => {
+        const touches = y
+          ? [new Touch({ identifier: 1, target: el, clientX: 140, clientY: y })]
+          : [];
+        el.dispatchEvent(
+          new TouchEvent(type, { bubbles: true, cancelable: true, touches }),
+        );
+      },
+      { type, y },
+    );
+
+  await touch("touchstart", 100);
+  await touch("touchmove", 170);
+  await expect(indicator.getByText("下拉刷新")).toBeVisible();
+  await touch("touchend");
+  await expect(indicator).toBeHidden();
+  expect(reads).toBe(0);
+
+  await touch("touchstart", 100);
+  await touch("touchmove", 205);
+  await expect(indicator.getByText("松开刷新")).toBeVisible();
+  await touch("touchend");
+  await expect(indicator.getByText("正在刷新")).toBeVisible();
+  await expect(stroke).toHaveCSS("animation-name", "markLift");
+  await touch("touchstart", 100);
+  await touch("touchmove", 220);
+  await touch("touchend");
+  await expect(indicator.getByText("正在刷新")).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(stroke).toHaveCSS("animation-name", "none");
+  await expect.poll(() => reads).toBe(1);
+  gate.resolve();
+  await expect(indicator.getByText("已刷新")).toBeVisible();
+  await expect(indicator).toBeHidden();
+  await expect(main).toHaveCSS("transform", "none");
+  expect(reads).toBe(1);
 });
