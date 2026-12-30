@@ -21,6 +21,17 @@
 .studyPlan .progress > i {
   background: #0f766e;
 }
+.studyPlan .dailyStart {
+  background: #0f766e;
+  color: white;
+  padding: 0.55rem 0.9rem;
+  border-radius: 0.5rem;
+}
+.studyPlan summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
 .studyPlan p {
   margin: 0.65rem 0;
 }

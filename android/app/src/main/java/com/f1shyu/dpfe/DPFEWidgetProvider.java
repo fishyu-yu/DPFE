@@ -91,15 +91,17 @@ public final class DPFEWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.dpfe_review, home);
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         if (prefs.getBoolean("loggedIn", false)) {
-            Calendar now = Calendar.getInstance();
-            long today = dayNumber(new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now.getTime()));
-            int done = prefs.getLong("day", Long.MIN_VALUE) == today ? prefs.getInt("done", 0) : 0;
+            Calendar now = Calendar.getInstance(TimeZone.getTimeZone("GMT+08:00"));
+            long today = TimeUnit.MILLISECONDS.toDays(now.getTimeInMillis() + TimeUnit.HOURS.toMillis(8));
+            long offset = today - prefs.getLong("day", today);
+            int done = offset == 0 ? prefs.getInt("done", 0) : 0;
             int goal = prefs.getInt("goal", 0);
-            int wrong = prefs.getInt("wrong", 0);
+            int wrong = prefs.getInt("due" + Math.min(15, Math.max(0, offset)), prefs.getInt("wrong", 0));
+            int streak = offset == 0 || (offset == 1 && prefs.getInt("done", 0) > 0) ? prefs.getInt("streak", 0) : 0;
             views.setTextViewText(R.id.dpfe_progress, context.getString(R.string.dpfe_widget_progress, done, goal));
             views.setContentDescription(R.id.dpfe_progress,
                 context.getString(R.string.dpfe_widget_progress_description, done, goal));
-            views.setTextViewText(R.id.dpfe_review, context.getString(R.string.dpfe_widget_review, wrong));
+            views.setTextViewText(R.id.dpfe_review, context.getString(R.string.dpfe_widget_review, wrong, streak));
             if (wrong > 0) views.setOnClickPendingIntent(R.id.dpfe_review, open(context, true));
 
             long exam = prefs.getLong("exam", Long.MIN_VALUE);

@@ -1,4 +1,4 @@
-# DPFE v0.1.15 移动端
+# DPFE v0.1.16 移动端
 
 **本版不提供 Android APK。** Android 手动检查发现当前或更新的正式版没有对应 APK 时提示「本版暂无安卓安装包」，不显示安装按钮。自动检查不打扰用户。iOS 仍前往发布页，未签名 IPA 需自行签名。
 
@@ -35,7 +35,7 @@ Web 生产版在 HTTPS 或 localhost 通过 Service Worker 缓存静态界面，
 
 ## 学习提醒、推送和组件
 
-- 「我的 → 学习提醒」默认关闭，首次主动开启才请求权限。最多 4 个本地时段。按本机时钟安排，题数沿用站点北京时间计日规则。复用「题库 → 练习设置 → 考试日期」。每天达标后暂停剩余学习提醒，独立的考试提醒不取消。预排最多 60 条，最多 48 条用于最近的考试提醒；打开 App、日期或进度变化时补排。未来日期先用通用文案，不能保证系统准点唤醒或长期不打开应用仍持续排程。
+- 「我的 → 学习提醒」默认关闭，首次主动开启才请求权限。最多 4 个本地时段。按本机时钟安排，题数沿用站点北京时间计日规则。复用「题库 → 练习设置 → 考试日期」。达标且无到期题时暂停当天剩余学习提醒，独立的考试提醒不取消。预排最多 60 条，最多 48 条用于最近的考试提醒；按当前复习安排估算未来到期数，打开 App、日期或进度变化时补排。不能保证系统准点唤醒或长期不打开应用仍持续排程。
 - 「服务器通知」仅官方站已配置平台、原生包支持且正式账号授权后可用。详见[推送配置](push-server.md)。无 FCM 客户端文件的 Android 构建不调用 Firebase 注册。站点凭据只经后台部署环境提供。
 - [WidgetKit 和 AppWidget 注册、签名与限制](widgets.md)。错题角标可以关闭，Android 数字取决于启动器支持。门禁使用设备生物识别，不存生物模板或明文密码；超过 5 分钟返回需要重新验证，原账号密码回退需要网络。
 - Android 接收系统分享的纯文本。iOS 为 Share Extension 注册显式标识 `com.f1shyu.dpfe.share`，App、Widget、分享扩展均勾选 `group.com.f1shyu.dpfe`，使用同一 Team、各自的描述文件。扩展只暂存最后一份文字、网址文本或不超过 3 MB 的 JPG/PNG，不解析、不拉取网址、不自动上传。完成后手动打开主 App 并在导入页确认；超过 24 小时的暂存在下次读取时清理。文本最多 20 万 UTF-16 单元。不要把含隐私的文件留在共享设备上。
@@ -108,9 +108,9 @@ try {
 
 ## iOS：GitHub Actions 云编译
 
-[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 使用 [GitHub `xcode-27` 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)编译真机 Release，打包前核验主程序、Widget 和分享扩展的实际 SDK。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.15-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
+[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 使用 [GitHub `xcode-27` 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)编译真机 Release，打包前核验主程序、Widget 和分享扩展的实际 SDK。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.16-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
 
-工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.15，Web、iOS 与 npm 均为 0.1.15，iOS 构建号为 17。Android 版本为 0.1.15（17）。
+工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.16，Web、iOS 与 npm 均为 0.1.16，iOS 构建号为 18。Android 版本为 0.1.16（18）。
 
 推送到 `main` 且根目录的 `package.json` 有变更时，`.github/workflows/release.yml` 会自动触发。也可在 Actions 中选择 `main` 手动触发。工作流以 `package.json` 为版本源并校验其他版本文件。若同版本 Release 已存在，则跳过构建和发布，不覆盖已有版本。否则，工作流复用 `ios.yml` 的未签名 iOS 构建和 `scripts/package.py` 的部署包，发布 IPA、五个部署包与 `SHA256SUMS`。本版不提供 Android APK/AAB。
 

@@ -17,17 +17,9 @@ import {
 import { useEffect, useState } from "react";
 import { currentServer, capabilities, offlineUser } from "./apiClient";
 import { Button, Popup, SettingSwitch } from "./common";
-import {
-  api,
-  useHome,
-  go,
-  notify,
-  start,
-  stat,
-  today,
-  type Home,
-} from "./store";
+import { api, useHome, go, notify, start, today, type Home } from "./store";
 import { planReminders } from "./platform/reminderPlan";
+import { queue, shiftDay, weekly } from "./studyLoop";
 import {
   allowReminders,
   onReminder,
@@ -62,6 +54,10 @@ function usePreferences(user: string) {
 
 function summaryFor(h: Home) {
   const day = today();
+  const reviews = queue(h.courses, h.state, day);
+  const due = [reviews.due];
+  for (let offset = 1; offset <= 15; offset++)
+    due.push(due[offset - 1] + (reviews.dates[shiftDay(day, offset)] ?? 0));
   const exams = h.courses
     .map(({ id, name }) => ({ id, name, date: h.state.dates[id] }))
     .filter((e) => e.date >= day)
@@ -71,7 +67,9 @@ function summaryFor(h: Home) {
     day,
     goal: h.state.goal,
     done: h.state.days[day]?.n || 0,
-    wrong: h.courses.reduce((n, c) => n + stat(c, h.state).wrong, 0),
+    wrong: reviews.total,
+    due,
+    streak: weekly(h.state.days, day).streak,
     exam: exams[0]?.date || "",
   };
   return { summary, exams };
@@ -91,12 +89,7 @@ export function NativeRuntime() {
   useEffect(() => observeWidget(go, () => bump((n) => n + 1)), []);
   useEffect(() => {
     if (!prefs) return;
-    const localDay = new Date(
-      Date.now() - new Date().getTimezoneOffset() * 60000,
-    )
-      .toISOString()
-      .slice(0, 10);
-    void updateWidget({ ...summary, day: localDay }, prefs.badge !== false);
+    void updateWidget(summary, prefs.badge !== false);
   }, [signature, prefs?.badge, !!prefs, tick, h.pending]);
   useEffect(() => {
     const refresh = () => bump((n) => n + 1);
@@ -307,7 +300,7 @@ export function DeviceSettings() {
             </Button>
           )}
           <small>
-            完成目标后暂停当天剩余学习提醒。在题库的练习设置中填写考试日期，考前
+            完成目标且没有到期错题后暂停当天剩余学习提醒。在题库的练习设置中填写考试日期，考前
             30、7、3、1 天会按最早时段提醒。
           </small>
         </>
@@ -336,7 +329,7 @@ export function DeviceSettings() {
       {!h.guest && (
         <div className="listRow">
           <div>
-            待复习角标<small>显示错题数，需系统和启动器支持</small>
+            待复习角标<small>显示到期题数，需系统和启动器支持</small>
           </div>
           <SettingSwitch
             key={resetSwitches}

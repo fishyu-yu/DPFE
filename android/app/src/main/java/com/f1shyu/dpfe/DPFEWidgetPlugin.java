@@ -12,6 +12,7 @@ import android.os.Build;
 import androidx.core.app.NotificationCompat;
 
 import com.getcapacitor.Plugin;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
@@ -27,7 +28,14 @@ public final class DPFEWidgetPlugin extends Plugin {
         Context context = getContext();
         SharedPreferences.Editor editor = DPFEWidgetProvider.preferences(context).edit().clear();
         if (call.getBoolean("loggedIn", false)) {
+            JSArray due = call.getArray("due");
+            if (due != null) {
+                for (int offset = 0; offset < Math.min(16, due.length()); offset++) {
+                    editor.putInt("due" + offset, Math.max(0, due.optInt(offset)));
+                }
+            }
             editor.putBoolean("loggedIn", true)
+                .putInt("streak", Math.max(0, call.getInt("streak", 0)))
                 .putLong("day", DPFEWidgetProvider.dayNumber(call.getString("day", "")))
                 .putInt("done", Math.max(0, call.getInt("done", 0)))
                 .putInt("goal", Math.max(0, call.getInt("goal", 0)))

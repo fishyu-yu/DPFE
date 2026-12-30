@@ -5,8 +5,19 @@ private struct StudyEntry: TimelineEntry {
     let date: Date
     let summary: StudySummary?
 
+    var offset: Int {
+        let formatter = StudySummary.dateFormatter()
+        guard let summary, let start = StudySummary.date(summary.day, using: formatter) else { return 0 }
+        return max(0, Int(date.timeIntervalSince(start) / 86400))
+    }
+
+    var due: Int {
+        guard let counts = summary?.due, !counts.isEmpty else { return summary?.wrong ?? 0 }
+        return counts[min(offset, counts.count - 1)]
+    }
+
     var destination: URL? {
-        URL(string: (summary?.wrong ?? 0) > 0 ? "dpfe://open/review" : "dpfe://open/home")
+        URL(string: due > 0 ? "dpfe://open/review" : "dpfe://open/home")
     }
 }
 
@@ -28,8 +39,8 @@ private struct StudyProvider: TimelineProvider {
             completion(Timeline(entries: entries, policy: .never))
             return
         }
-        // Precompute local midnights so the first rollover doesn't depend on a reload budget.
-        let calendar = Calendar(identifier: .gregorian)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
         let today = calendar.startOfDay(for: now)
         for offset in 1...7 {
             if let date = calendar.date(byAdding: .day, value: offset, to: today) {
@@ -77,9 +88,10 @@ private struct StudyView: View {
                     Text(days == 0 ? "今天考试" : "距考试 \(days) 天")
                         .font(.caption).foregroundColor(.secondary)
                 }
-                Text("待复习 \(summary.wrong) 题")
+                let streak = entry.offset == 0 || (entry.offset == 1 && summary.done > 0) ? (summary.streak ?? 0) : 0
+                Text("到期 \(entry.due) 题 · 连续 \(streak) 天")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundColor(summary.wrong > 0 ? teal : .primary)
+                    .foregroundColor(entry.due > 0 ? teal : .primary)
             } else {
                 Spacer(minLength: 0)
                 Text("登录查看进度").font(.headline)

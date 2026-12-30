@@ -10,6 +10,8 @@ struct StudySummary: Codable, Equatable {
     let done: Int
     let goal: Int
     let wrong: Int
+    let due: [Int]?
+    let streak: Int?
     let exam: String
 
     static func read(from defaults: UserDefaults?) -> StudySummary? {
@@ -17,12 +19,11 @@ struct StudySummary: Codable, Equatable {
         return try? PropertyListDecoder().decode(Self.self, from: data)
     }
 
-    // Interpret civil dates in the device's time zone, not as UTC timestamps.
     static func dateFormatter() -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = .current
+        formatter.timeZone = TimeZone(secondsFromGMT: 8 * 3600)
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.isLenient = false
         return formatter

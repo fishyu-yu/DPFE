@@ -51,7 +51,7 @@ test("自编阅读题组预览、离线练习、整组抽题", async ({ page, co
   await page.locator(".quizBar").getByRole("button", { name: "交卷" }).click();
   await page.getByRole("button", { name: "确认交卷" }).click();
   await expect(page.locator(".results .score b")).toHaveText("5");
-  await expect(page.locator(".results")).toContainText("样本积累中");
+  await expect(page.locator(".results")).toContainText("样本不足（历史 0 场）");
   await expect(page.locator(".reviewLinks button")).toHaveCount(1);
   await expect(page.locator(".reviewLinks button")).toContainText("错 4 小题");
   await page.locator(".reviewLinks button").first().click();

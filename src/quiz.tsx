@@ -1,4 +1,5 @@
 import { Report } from "./plan";
+import { remaining, studyDay } from "./studyLoop";
 import { Correction } from "./corrections";
 import { questionPages } from "./reading";
 import { questionParts } from "./questionParts";
@@ -29,6 +30,7 @@ import {
   change,
   getState,
   start,
+  startDaily,
   build,
   go,
   pct,
@@ -249,6 +251,7 @@ function LocalSaveNotice({
 function Player({ c, r }: { c: Full; r: Run }) {
   const {
       state: s,
+      courses,
       ai,
       local,
       guest,
@@ -434,12 +437,15 @@ function Player({ c, r }: { c: Full; r: Run }) {
     let total = 0,
       score = 0;
     const records: [string, boolean][] = [];
+    let comparison: Run["comparison"];
     if (exam) {
       if (busy) return;
       B(true);
       try {
         const report = await api<{
           score: number;
+          samples: number;
+          percentile: number | null;
           total: number;
           questions: Q[];
           results: Record<string, boolean | null>;
@@ -448,7 +454,13 @@ function Player({ c, r }: { c: Full; r: Run }) {
           ids: r.ids,
           points: r.points,
           responses: r.res,
+          sitting: r.time,
         });
+        if (Number.isInteger(report.samples))
+          comparison = {
+            samples: report.samples,
+            percentile: report.percentile,
+          };
         score = report.score;
         total = report.total;
         for (const item of report.questions) {
@@ -469,7 +481,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
       }
     }
     update(
-      { res, finished: true },
+      { res, finished: true, comparison },
       exam
         ? {
             ...record(s, records),
@@ -563,6 +575,8 @@ function Player({ c, r }: { c: Full; r: Run }) {
     }
   }
   if (r.finished && !view) {
+    const daily =
+      r.sources && s.daily?.day === studyDay() ? s.daily : undefined;
     const wrong = r.ids.filter((k) => r.res[k]?.ok === false),
       right = r.ids.filter((k) => r.res[k]?.ok === true),
       scored = wrong.length + right.length;
@@ -597,6 +611,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
           </p>
         )}
         <div className="row wrap">
+          {daily && remaining(daily, courses, s).length > 0 && (
+            <Button onClick={() => startDaily(daily)}>继续今日题单</Button>
+          )}
           <Button
             onClick={() => {
               V(true);
@@ -691,6 +708,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
     const stem = displayStem(q.stem);
     const content = (
       <>
+        {r.sources?.[id] && (
+          <small className="block">今日题单 · {r.sources[id]}</small>
+        )}
         {(!grouped || !sharedGuide) && guide(q)}
         {!grouped && <ExamMaterial q={q} />}
         <div

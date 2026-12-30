@@ -21,6 +21,7 @@ from fastapi.exceptions import RequestValidationError
 from . import (
     ai_guard,
     study,
+    srs,
     events,
     paper,
     corrections,
@@ -71,7 +72,7 @@ cipher = Fernet((DATA / "key").read_bytes())
 imports = import_jobs.Queue(lambda: DATA / "imports.db")
 app = FastAPI(
     title="DPFE",
-    version="0.1.15",
+    version="0.1.16",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -143,6 +144,7 @@ with db() as c:
     study.migrate(c, DATA / "study.db", "attempts", events.initialize)
     study.migrate(c, DATA / "study.db", "catalog", paper.initialize)
     study.migrate(c, DATA / "study.db", "corrections", corrections.initialize)
+    study.migrate(c, DATA / "study.db", "exam_scores", srs.initialize)
 
 
 def log_event(actor, action, detail):
@@ -343,6 +345,7 @@ def demo():
             marks[f"{k}-{i}"] = dict(
                 first=ok, ok=ok, at=now - (t + n - i) * 60000, tries=1
             )
+    srs.migrate_marks({"marks": marks}, today())
     days = {
         str(today() - timedelta(days=6 - i)): dict(n=n, right=int(n * 0.8))
         for i, n in enumerate([8, 14, 11, 21, 16, 26, 18])
@@ -450,6 +453,7 @@ def output(b, user, full=False):
             dict(
                 id=q["id"],
                 chapter=q["chapter"],
+                subject=events.subject_for(q, body["name"]),
                 kind=q["kind"],
                 tags=q.get("tags", {}),
                 groupId=q.get("groupId"),
@@ -685,6 +689,10 @@ def store(body: dict, u=Depends(auth)):
         batch = [events.Event.model_validate(item) for item in body.get("events", [])]
     except (ValueError, TypeError):
         raise HTTPException(422, "作答事件格式不正确")
+    check(isinstance(body.get("state"), dict), "进度格式不正确")
+    previous = load(u["state"])
+    if not body.get("studyLoop"):
+        srs.migrate_marks(body["state"], today(), previous.get("marks"))
     state = dump(body["state"])
     check(len(state) < 4_000_000, "个人记录过多，请清理对话")
     with db() as c:
@@ -696,7 +704,7 @@ def store(body: dict, u=Depends(auth)):
         events.append(c, u["id"], batch)
         if u["password"]:
             check(body["version"] == u["version"], "进度已更新，请刷新", 409)
-            leaderboard.record(c, u["id"], load(u["state"]), body["state"])
+            leaderboard.record(c, u["id"], previous, body["state"])
     return body["version"] + 1
 
 

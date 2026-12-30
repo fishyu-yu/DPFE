@@ -7,7 +7,7 @@
     <string name="dpfe_widget_open">打开 DPFE</string>
     <string name="dpfe_widget_progress">%1$d / %2$d 题</string>
     <string name="dpfe_widget_progress_description">已完成 %1$d 题，目标 %2$d 题</string>
-    <string name="dpfe_widget_review">待复习 %1$d 题</string>
+    <string name="dpfe_widget_review">到期 %1$d 题 · 连续 %2$d 天</string>
     <string name="dpfe_widget_exam">距考试 %1$d 天</string>
     <string name="dpfe_widget_exam_today">今天考试</string>
     <string name="dpfe_badge_channel">桌面角标</string>

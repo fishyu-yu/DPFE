@@ -148,7 +148,7 @@ class Tests(unittest.TestCase):
             "/api/catalog/" + cid + "?year=2026&difficulty=2&search=检索样"
         ).json()["items"]
         key = items[0]["question"]
-        data = dict(ids=[key], rev=1, points={"单选题": 5})
+        data = dict(ids=[key], rev=1, points={"单选题": 5}, sitting=1)
         url = "paper/" + cid
         question = self.post(url, **data).json()["questions"][0]
         self.assertFalse(
@@ -158,4 +158,10 @@ class Tests(unittest.TestCase):
             url, **data, responses={key: {"draft": "B", "ok": False}}
         ).json()
         self.assertEqual(result["score"], 5)
+        self.assertEqual(result["samples"], 0)
+        self.assertIsNone(result["percentile"])
+        retry = self.post(url, **data, responses={key: {"draft": "B"}}).json()
+        self.assertEqual(retry["samples"], 0)
+        again = self.post(url, **{**data, "sitting": 2}, responses={}).json()
+        self.assertEqual(again["samples"], 1)
         self.assertEqual(result["questions"][0]["explanation"], "示例解析")

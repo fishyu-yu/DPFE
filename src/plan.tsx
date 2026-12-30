@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { useStats } from "./stats";
+import { useStats, useStudyDay } from "./stats";
+import {
+  defaultGoals,
+  subjects,
+  queue,
+  weekly,
+  weakTopics,
+  schedule,
+  remaining,
+} from "./studyLoop";
 import { useTopics } from "./topics";
 import { Line, Button, Popup } from "./common";
 import {
@@ -9,6 +18,7 @@ import {
   change,
   go,
   start,
+  startDaily,
   build,
   type Full,
   type Item,
@@ -18,27 +28,20 @@ import "./plan.css";
 
 export function Plan() {
   const { state: s, courses, offline } = useHome(),
-    stats = useStats(),
+    day = useStudyDay(),
+    stats = useStats(day),
     [editing, E] = useState(false);
   const d = s.examDate,
     days = d
       ? Math.round((Date.parse(d) - Date.parse(today())) / 86400000)
       : null;
-  const subjects = ["政治", "英语"] as const;
-  const goals = s.targets || { 政治: 20, 英语: 10 };
-  const weak =
-    stats && stats.total >= 50
-      ? stats.topics.filter((t) => t.n >= 10).slice(0, 3)
-      : [];
-  const wrong = new Set(stats?.wrong);
-  const pending = courses.reduce(
-    (n, c) =>
-      n +
-      c.index.filter((i) =>
-        stats ? wrong.has(i.id) : s.marks[i.id]?.ok === false,
-      ).length,
-    0,
-  );
+  const goals = s.targets || defaultGoals;
+  const weak = weakTopics(stats ?? undefined);
+  const { due } = queue(courses, s, day);
+  const { streak, checked } = weekly(s.days, day);
+  const fixed = s.daily?.day === day ? s.daily : undefined;
+  const plan = schedule(courses, s, day, stats ?? undefined);
+  const pending = remaining(plan, courses, s);
   return (
     <section className="studyPlan">
       <div className="sectionHead">
@@ -72,7 +75,7 @@ export function Plan() {
         })}
       </div>
       <div className="listRow wrap">
-        <button onClick={() => go("review")}>待复习错题 · {pending} 题</button>
+        <button onClick={() => go("review")}>今日到期 · {due} 题</button>
         <small>
           薄弱知识点 ·{" "}
           {offline
@@ -84,9 +87,46 @@ export function Plan() {
                       t.name + " " + pct(t.correct, t.n) + "（" + t.n + " 次）",
                   )
                   .join("、")
-              : "刷满 50 题后生成"}
+              : "总作答 ≥50、单点 ≥10 后分析"}
         </small>
       </div>
+      <div className="listRow wrap">
+        {stats === undefined && !fixed ? (
+          <small>正在整理题单…</small>
+        ) : pending.length ? (
+          <button className="dailyStart" onClick={() => startDaily(plan)}>
+            {fixed ? "继续" : "开始"}今日题单 · {pending.length} 题
+          </button>
+        ) : (
+          <small>
+            {fixed ? "今日题单已完成" : "暂无到期、薄弱或目标科目新题"}
+          </small>
+        )}
+        <button onClick={() => go("stats")}>
+          {checked ? "已打卡" : "作答即打卡"} · 连续 {streak} 天 · 周报
+        </button>
+      </div>
+      {plan.items.length > 0 && (fixed || stats !== undefined) && (
+        <details
+          onToggle={(event) => {
+            if (event.currentTarget.open && !fixed) change({ daily: plan });
+          }}
+        >
+          <summary>题单来源 · 到期优先，薄弱补强后按目标补新题</summary>
+          <div className="reviewLinks">
+            {plan.items.map(({ id, cid, source }, index) => (
+              <div className="listRow wrap" key={id}>
+                <span>
+                  {index + 1}.{" "}
+                  {courses.find((course) => course.id === cid)?.name ??
+                    "题库不可用"}
+                </span>
+                <small>{source}</small>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
       {editing && (
         <Popup title="考试日期与每日目标" close={() => E(false)}>
           <form
@@ -151,17 +191,21 @@ export function Report({ c, r, pages }: { c: Full; r: Run; pages: Item[][] }) {
       totals.set(key, row);
     }
   }
-  const enough = [...totals]
-    .filter(([, x]) => x.n >= 10)
-    .sort(([, a], [, b]) => a.right / a.n - b.right / b.n);
-  const small = [...totals].filter(([, x]) => x.n < 10);
+  const ordered = [...totals].sort(
+    ([, a], [, b]) => a.right / a.n - b.right / b.n,
+  );
   return (
     <section className="studyPlan">
       <div className="sectionHead">
         <h2>知识点正确率</h2>
-        <small>百分位 · 样本积累中</small>
+        <small>
+          同库百分位 ·{" "}
+          {!r.comparison
+            ? "暂无对比数据"
+            : `${r.comparison.percentile == null ? "样本不足" : `第 ${r.comparison.percentile} 百分位`}（历史 ${r.comparison.samples} 场）`}
+        </small>
       </div>
-      {enough.map(([key, x]) => (
+      {ordered.map(([key, x]) => (
         <div key={key}>
           <div className="listRow">
             <span>{names.get(key)}</span>
@@ -172,12 +216,7 @@ export function Report({ c, r, pages }: { c: Full; r: Run; pages: Item[][] }) {
           <Line n={x.right} total={x.n} />
         </div>
       ))}
-      {(!totals.size || small.length > 0) && (
-        <p className="muted">
-          样本不足
-          {small.map(([k, x]) => " · " + names.get(k) + "（" + x.n + " 次）")}
-        </p>
-      )}
+      {!totals.size && <p className="muted">暂无已标注并判分的知识点。</p>}
       {review.length > 0 && (
         <>
           <h2>错题复盘</h2>

@@ -10,6 +10,23 @@ const summary = {
 };
 const now = new Date(2026, 11, 1, 7, 45);
 const exams = [{ id: "math", name: "数学", date: summary.exam }];
+test("到期任务保留达标后的提醒，未到期不提醒复习", () => {
+  const at = new Date("2026-12-01T00:00:00Z");
+  const scheduled = planReminders(
+    { ...summary, done: 20, due: [1, 3], streak: 2 },
+    ["09:00", "21:00"],
+    [],
+    at,
+  );
+  expect(scheduled[0].extra.route).toBe("review");
+  expect(scheduled[0].body).toContain("1 道错题到期");
+  expect(scheduled[0].body).toContain("连续学习 2 天");
+  expect(scheduled[2].body).toContain("3 道错题到期");
+  expect(
+    planReminders({ ...summary, due: [0, 3] }, ["09:00", "21:00"], [], at)[0]
+      .extra.route,
+  ).toBe("practice");
+});
 test("multiple local slots, live counts, exam offsets and goal cancellation", () => {
   const plan = planReminders(summary, ["08:00", "20:00", "08:00"], exams, now);
   expect(plan.length).toBeLessThanOrEqual(60);
