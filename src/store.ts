@@ -1,4 +1,5 @@
 import { readingKey } from "./reading";
+import { preparePack } from "./contentPack";
 import {
   advance,
   studyDay,
@@ -21,6 +22,7 @@ import {
   cachedHome,
   cacheProgress,
   cacheBank,
+  stagePack,
   cachedBank,
   dropBank,
   clearPractice,
@@ -83,6 +85,8 @@ export interface Q extends Item {
   source: string;
 }
 export interface Course {
+  packId?: string;
+  packUpdate?: number;
   ownership?: "official" | "user";
   containsAI?: boolean;
   id: string;
@@ -98,6 +102,7 @@ export interface Course {
   rev: number;
 }
 export interface Full extends Course {
+  packSource?: boolean;
   questions: Q[];
 }
 export interface Result {
@@ -160,6 +165,7 @@ export interface State {
   extra: Record<string, Partial<Q>>;
 }
 export interface Home {
+  officialPacks?: boolean;
   officialMode?: boolean;
   offline?: boolean;
   reset?: boolean;
@@ -392,7 +398,7 @@ async function loadHome() {
   return next;
 }
 
-async function offlineBank(scope: string, id: string, rev: number) {
+export async function offlineBank(scope: string, id: string, rev: number) {
   if (native) {
     const pack = await import("./platform/packs")
       .then((m) => m.readPack(scope, id, rev))
@@ -400,6 +406,61 @@ async function offlineBank(scope: string, id: string, rev: number) {
     if (pack) return pack;
   }
   return cachedBank(scope, id, rev).catch(() => undefined);
+}
+
+export async function installContentPack(
+  pack: string,
+  release: number,
+  count?: number,
+) {
+  const { user } = home;
+  const scope = scopeFor(user);
+  const path = "packs/" + encodeURIComponent(pack);
+  const full = await api<Full>(
+    `${path}/download?version=${release}`,
+    undefined,
+    "GET",
+    { signal: AbortSignal.timeout(60000) },
+  );
+  const checkAccount = () => {
+    if (
+      !user ||
+      home.user !== user ||
+      offlineUser() !== user ||
+      scope !== scopeFor(user)
+    )
+      throw Error("账号或站点已切换");
+  };
+  checkAccount();
+  await preparePack(
+    full,
+    { pack, release, count },
+    home.courses,
+    (bank) =>
+      native
+        ? import("./platform/packs").then((module) =>
+            module.savePack(scope, bank),
+          )
+        : stagePack(scope, bank),
+    () => offlineBank(scope, full.id, release),
+  );
+  await flush();
+  checkAccount();
+  if (home.conflict || dirty || home.offline)
+    throw Error("请先联网同步当前进度");
+  const installed = await api<boolean>(
+    path + "/install",
+    { user, revision: version, version: release, course: full.id },
+    undefined,
+    { signal: AbortSignal.timeout(30000) },
+  );
+  if (installed !== true) throw Error("未收到安装确认，请重试");
+  checkAccount();
+  await refresh();
+  checkAccount();
+  const snapshot = await cachedHome(scope);
+  if (!snapshot?.courses.some((course) => course.id === full.id))
+    throw Error("未能确认离线保存，请检查本机空间后重试");
 }
 export async function loadBank(id: string, admin: boolean) {
   const { user, local, courses } = home;
@@ -663,6 +724,7 @@ export async function refresh(retryGuest = false) {
       home = {
         ...home,
         courses: next.courses,
+        officialPacks: next.officialPacks,
         ai: next.ai,
         site: next.site,
         offline: next.offline,

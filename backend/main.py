@@ -39,6 +39,7 @@ from . import (
     study_room,
     moderation,
     push,
+    official_packs,
 )
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -72,7 +73,7 @@ cipher = Fernet((DATA / "key").read_bytes())
 imports = import_jobs.Queue(lambda: DATA / "imports.db")
 app = FastAPI(
     title="DPFE",
-    version="0.1.16",
+    version="0.1.17",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -145,11 +146,12 @@ with db() as c:
     study.migrate(c, DATA / "study.db", "catalog", paper.initialize)
     study.migrate(c, DATA / "study.db", "corrections", corrections.initialize)
     study.migrate(c, DATA / "study.db", "exam_scores", srs.initialize)
+    study.migrate(c, DATA / "study.db", "pack_versions", official_packs.initialize)
 
 
-def log_event(actor, action, detail):
+def log_event(actor, action, detail, target=""):
     try:
-        audit.record(db, actor, action, detail=detail)
+        audit.record(db, actor, action, target=target, detail=detail)
     except sqlite3.Error:
         # An unavailable log must not turn a committed write into a failed response.
         pass
@@ -213,7 +215,11 @@ async def protection(req, call):
             action = "admin.change" if route.startswith("/api/admin") else "update"
         if action:
             await asyncio.to_thread(
-                log_event, actor, action, f"{route} · HTTP {r.status_code}"
+                log_event,
+                actor,
+                action,
+                f"{route} · HTTP {r.status_code}",
+                getattr(req.state, "target", ""),
             )
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Content-Security-Policy"] = (
@@ -470,6 +476,7 @@ def output(b, user, full=False):
 corrections.routes(app, db, auth, admin, accessible)
 app.include_router(course_files.routes(db, public_viewer, accessible))
 paper.routes(app, db, public_viewer, accessible, output)
+app.include_router(official_packs.routes(db, admin, auth, output))
 
 
 @app.get("/api/health")
@@ -558,6 +565,9 @@ def home(req: Request):
                 (user, user),
             )
         ]
+        packs_enabled = site_settings.packs_enabled(c)
+        if packs_enabled:
+            official_packs.updates(c, courses)
         if OFFICIAL:
             courses.extend(
                 output(b, user)
@@ -570,6 +580,7 @@ def home(req: Request):
         )
         return dict(
             officialMode=OFFICIAL,
+            officialPacks=packs_enabled,
             name=u["name"] or "林同学",
             guest=not u["password"],
             admin=bool(u["admin"]),
@@ -872,7 +883,7 @@ def single(cid: str, qid: str, group: bool = False, u=Depends(auth)):
 
 def for_management(c, cid):
     row = c.execute("SELECT * FROM courses WHERE id=?", (cid,)).fetchone()
-    check(row, "题库不存在", 404)
+    check(row and row["owner"] != "pack", "题库不存在", 404)
     check(OFFICIAL or row["owner"] != "official", "题库不存在", 404)
     return row
 
@@ -881,7 +892,9 @@ def for_management(c, cid):
 def admin_bank(cid: str, u=Depends(admin)):
     with db() as c:
         row = for_management(c, cid)
-        return output(row, row["owner"], True)
+        return dict(
+            output(row, row["owner"], True), packSource=row["owner"] == "pack_source"
+        )
 
 
 class Course(BaseModel):
@@ -928,6 +941,8 @@ def write_course(cid, data, u, as_admin):
             check(as_admin or row["owner"] == user, "只有创建者可编辑", 403)
             check(not data.official or row["owner"] == "official", "不能更改归属")
             data.official = row["owner"] == "official"
+            if row["owner"] == "pack_source":
+                data.public = False
             check(not data.official or (OFFICIAL and as_admin), "不可用", 403)
             old = {q["id"] for q in load(row["body"])["questions"]}
         for q in data.questions:
@@ -969,7 +984,7 @@ def remove(cid: str, u=Depends(auth)):
 def remove_course(cid, u, as_admin):
     with db() as c:
         row = c.execute("SELECT owner FROM courses WHERE id=?", (cid,)).fetchone()
-        check(row, "题库不存在", 404)
+        check(row and row["owner"] != "pack", "题库不存在", 404)
         check(OFFICIAL or row["owner"] != "official", "题库不存在", 404)
         check(as_admin or row["owner"] == u["id"], "不能删除他人的题库", 403)
         if row["owner"] == "system":

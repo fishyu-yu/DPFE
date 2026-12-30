@@ -113,11 +113,13 @@ def stats(c, u):
     latest = rows(
         """select question,ok,at from (select *,row_number() over(partition by question order by at desc,rowid desc) rn from attempts where user=? and ok is not null) where rn=1"""
     )
-    marks = json.loads(u["state"]).get("marks", {})
+    state = json.loads(u["state"])
+    marks = state.get("marks", {})
     wrong = {k for k, m in marks.items() if m.get("ok") == False}
     for r in latest:
         key = r["question"]
         if r["at"] >= marks.get(key, {}).get("at", 0):
             (wrong.discard if r["ok"] else wrong.add)(key)
     wrong.update(key for key, mark in marks.items() if mark.get("review"))
+    wrong.difference_update(state.get("packArchive", {}))
     return dict(**counts, topics=topics, subjects=subjects, wrong=sorted(wrong))

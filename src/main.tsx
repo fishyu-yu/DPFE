@@ -85,6 +85,7 @@ const ResetPassword = lazy(() =>
   pages().then((p) => ({ default: p.ResetPassword })),
 );
 const Admin = lazy(() => import("./admin"));
+const OfficialPacks = lazy(() => import("./officialPacks"));
 const Leaderboard = lazy(() => import("./leaderboard"));
 const Quiz = lazy(() => import("./quiz")),
   Tutor = lazy(() => import("./tutor")),
@@ -146,6 +147,7 @@ const titles: Record<string, string> = {
   ...Object.fromEntries(groups.flatMap((g) => g[1].map(([p, t]) => [p, t]))),
   ...agreementNames,
   admin: "管理后台",
+  packs: "官方内容包",
   quiz: "刷题",
   setup: "题库练习",
   manage: "题库管理",
@@ -386,6 +388,7 @@ function App() {
       "tutor",
       "leaderboard",
       "square",
+      "packs",
       "import",
       "catalog",
       "manage",
@@ -418,7 +421,7 @@ function App() {
     .filter(([, links]) => links.length);
   const active = quiz
     ? "quick"
-    : ["import", "setup", "manage"].includes(page)
+    : ["import", "setup", "manage", "packs"].includes(page)
       ? "courses"
       : page;
   const mobileActive = ["favorites", "notes", "stats"].includes(page)
@@ -464,6 +467,9 @@ function App() {
     if (requiresNetwork)
       return <Wait error={`${title}需要联网，已缓存的题库仍可继续练习。`} />;
     switch (page) {
+      case "packs":
+        if (h.officialPacks && !h.local) return <OfficialPacks />;
+        return h.local ? <PublicCourses /> : <Courses />;
       case "courses":
       case "square":
         return h.local ? (

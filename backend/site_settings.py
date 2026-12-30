@@ -30,6 +30,14 @@ def initialize(c):
     for name, declaration in _COLUMNS.items():
         if name not in existing:
             c.execute(f"ALTER TABLE settings ADD COLUMN {name} {declaration}")
+    c.execute(
+        "CREATE TABLE IF NOT EXISTS pack_settings(id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL)"
+    )
+
+
+def packs_enabled(c):
+    row = c.execute("SELECT enabled FROM pack_settings WHERE id=1").fetchone()
+    return row is None or bool(row[0])
 
 
 def get_public(c):

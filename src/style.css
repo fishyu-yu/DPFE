@@ -151,6 +151,18 @@ small,
 .listRow:last-child {
   border-bottom: none;
 }
+.officialPackRow > :first-child {
+  flex: 1 1 18em;
+}
+.officialPackRow > .row {
+  margin-left: auto;
+}
+.officialPackRow p {
+  margin: 4px 0;
+}
+.officialPackRow [role="alert"] {
+  width: 100%;
+}
 button,
 a {
   cursor: pointer;
@@ -2565,6 +2577,17 @@ main[data-pull="refreshing"] > .pullIndicator {
   }
 }
 @media (max-width: 390px) {
+  .courseHead {
+    gap: 12px;
+  }
+  .courseHead > .row,
+  .officialPackRow > .row {
+    width: 100%;
+  }
+  .courseHead > .row button,
+  .officialPackRow > .row button {
+    flex: 1 1 auto;
+  }
   .inlineStats > * {
     padding-left: 10px;
     gap: 4px;
@@ -2743,7 +2766,7 @@ main[data-pull="refreshing"] > .pullIndicator {
 .admin .listRow > button[data-slot] {
   flex-shrink: 0;
 }
-.admin :is(input, textarea) {
+.admin :is(input, textarea, select) {
   max-width: 100%;
 }
 .admin .row > .icon {

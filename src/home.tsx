@@ -337,7 +337,7 @@ export function Home() {
   );
 }
 export function Courses({ square = false }: { square?: boolean }) {
-  const { courses, state } = useHome();
+  const { courses, state, officialPacks, offline } = useHome();
   const [tab, T] = useState("全部题库"),
     [search, S] = useState(""),
     [dialog, D] = useState(""),
@@ -346,6 +346,11 @@ export function Courses({ square = false }: { square?: boolean }) {
     [error, setError] = useState(""),
     [busy, B] = useState(false);
   const showSquare = square || dialog === "题库广场";
+  const hasPacks = courses.some((course) => course.packId);
+  useEffect(() => {
+    if (square || offline || !hasPacks) return;
+    void refresh().catch(() => {});
+  }, [hasPacks, offline, square]);
   useEffect(() => {
     if (!showSquare) return;
     let active = true;
@@ -401,9 +406,14 @@ export function Courses({ square = false }: { square?: boolean }) {
   }
   return (
     <>
-      <div className="pageHead">
+      <div className="pageHead courseHead">
         <h1>{square ? "题库广场" : "我的题库"}</h1>
         <div className="row wrap">
+          {officialPacks && !offline && (
+            <Button variant="outline" onClick={() => go("packs")}>
+              官方内容包
+            </Button>
+          )}
           <Button
             variant="outline"
             onClick={() => {
