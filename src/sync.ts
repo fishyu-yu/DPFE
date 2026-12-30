@@ -258,6 +258,16 @@ export function rebase(
     ...cloud,
     ...(progress ?? practice(choice === "local" ? local : cloud)),
   };
+  if (local.focus || cloud.focus) {
+    const focus = mergeMap(
+      base.focus ?? {},
+      local.focus ?? {},
+      cloud.focus ?? {},
+      choice,
+    );
+    if (!focus) return;
+    merged.focus = focus;
+  }
   if (
     local.daily &&
     (!cloud.daily ||

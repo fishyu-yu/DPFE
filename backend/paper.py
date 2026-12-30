@@ -60,6 +60,7 @@ def norm(s):
 
 
 class Response(BaseModel):
+    duration: int = Field(default=0, ge=0, le=10**12)
     draft: str = ""
     output: str | None = None
 
@@ -100,6 +101,10 @@ def distribution(conn, user, cid, sitting, score, total):
             "INSERT OR IGNORE INTO exam_scores VALUES(?,?,?,?,?)",
             (user, cid, sitting, score, total),
         )
+    return comparison(conn, user, cid, sitting, score, total)
+
+
+def comparison(conn, user, cid, sitting, score, total):
     count, below, tied = conn.execute(
         """SELECT count(*),count(*) FILTER(WHERE score*? < ?*total),
            count(*) FILTER(WHERE score*? = ?*total) FROM exam_scores
@@ -110,7 +115,7 @@ def distribution(conn, user, cid, sitting, score, total):
     return dict(samples=count, percentile=percentile)
 
 
-def routes(app, db, viewer, accessible, output):
+def routes(app, db, viewer, accessible, output, on_submit=None):
     @app.get("/api/catalog/{cid}")
     def page(
         cid: str,
@@ -195,6 +200,8 @@ def routes(app, db, viewer, accessible, output):
                 results[key] = ok
                 if ok:
                     score += weight
+            if on_submit and user and p.sitting is not None:
+                on_submit(c, user, cid, p, qs, results, score, total)
             if row["owner"] == "official":
                 qs = [{"id": q["id"]} for q in qs]
             return dict(

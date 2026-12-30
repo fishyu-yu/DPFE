@@ -1,4 +1,6 @@
 import { questionPages } from "./reading";
+import { ExamPicker } from "./examPicker";
+import { ExamReport, Selection } from "./examReport";
 import { CourseFiles } from "./CourseFiles";
 import { Corrections } from "./corrections";
 import { Catalog } from "./catalog";
@@ -273,7 +275,7 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
           }}
         >
           <p className="muted">
-            抽中材料题会补齐整组，题数及总分可能增加。随机组卷，交卷后查看解析。编程题请先编译运行，有预期输出时按结果计分。其余主观题对照答案自评。
+            随机抽中材料题会补齐整组，题数及总分可能增加。编程题请先编译运行，有预期输出时按结果计分。交卷后可自评或主动批改主观题。
           </p>
           <label>
             时长（分钟）
@@ -317,6 +319,15 @@ function SetupBody({ c, exam }: { c: Course; exam: boolean }) {
           ))}
           <Button disabled={!total}>开始考试 · 共 {total} 分</Button>
         </form>
+      )}
+      {exam && (
+        <ExamPicker
+          key={JSON.stringify([c.rev, weights, mins])}
+          course={c}
+          minutes={mins}
+          weights={weights}
+          topics={list.filter((item) => tagged.has(item.id))}
+        />
       )}
       {share && <Share c={c} close={() => S(false)} />}
     </div>
@@ -467,6 +478,7 @@ export function Review({ page }: { page: string }) {
   );
 }
 export function Stats() {
+  const [opened, open] = useState<number>();
   const { courses, state: s } = useHome();
   return (
     <>
@@ -503,13 +515,33 @@ export function Stats() {
       <section className="spaced">
         <h2>考试记录</h2>
         {s.history.length ? (
-          s.history.map((x) => (
-            <div className="listRow" key={x.at}>
-              <b>{x.name}</b>
-              <small>{new Date(x.at).toLocaleDateString()}</small>
-              {x.score} / {x.total} 分
-            </div>
-          ))
+          s.history.map((x) => {
+            const bank = courses.find((item) => item.id === x.cid);
+            return (
+              <div key={x.at}>
+                <div className="listRow wrap">
+                  <b>{x.name}</b>
+                  <small>{new Date(x.at).toLocaleDateString()}</small>
+                  {x.score} / {x.total} 分
+                  {bank && x.sitting != null ? (
+                    <button
+                      onClick={() => open(opened === x.at ? undefined : x.at)}
+                    >
+                      {opened === x.at ? "收起" : "考后分析"}
+                    </button>
+                  ) : (
+                    <small>暂无详细分析</small>
+                  )}
+                </div>
+                {opened === x.at && bank && x.sitting != null && (
+                  <>
+                    <Selection selection={x.selection} />
+                    <ExamReport course={bank} sitting={x.sitting} />
+                  </>
+                )}
+              </div>
+            );
+          })
         ) : (
           <p className="muted mt-3">还没有交卷记录。</p>
         )}

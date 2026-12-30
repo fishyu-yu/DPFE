@@ -46,3 +46,39 @@
   border-bottom: 1px solid var(--line);
   text-align: left;
 }
+.examRows {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+  padding-top: 0.65rem;
+  margin-top: 0.65rem;
+}
+.examRows :is(fieldset, label, input, select, span, form, button) {
+  min-width: 0;
+  max-width: 100%;
+}
+.examRows h3 {
+  margin-top: 1rem;
+  font-weight: 600;
+}
+.examRows summary {
+  padding-block: 0.45rem;
+  color: #0f766e;
+}
+.examRows button {
+  padding-block: 0.45rem;
+}
+.examRows button:disabled {
+  opacity: 0.5;
+}
+.examRows p {
+  margin: 0.45rem 0;
+}
+.examEntry {
+  border-top: 1px solid var(--line);
+  padding: 0.7rem 0;
+}
+.examEntry input {
+  max-width: 8rem;
+}

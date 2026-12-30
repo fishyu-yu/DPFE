@@ -214,6 +214,7 @@ def _check_candidate(c, path):
             "passages",
             "attempts",
             "exam_scores",
+            "exam_submissions",
             "catalog",
             "corrections",
             "stems",

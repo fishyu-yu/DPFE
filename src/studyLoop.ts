@@ -19,15 +19,16 @@ export function advance(
   old: Schedule | undefined,
   ok: boolean,
   day: string,
+  focus = false,
 ): Schedule {
   const review = old?.review;
   const due = review && review.due <= day;
   const reviewed = old?.reviewed?.filter((date) => date >= monday(day)) ?? [];
   if (due) reviewed.push(day);
-  const step = ok ? (review?.step ?? 0) + 1 : 0;
+  const step = ok && review ? review.step + 1 : 0;
   return {
     review:
-      ok && !due
+      ok && !due && (!focus || review)
         ? review
         : step < intervals.length
           ? { step, due: shiftDay(day, intervals[step]) }
@@ -80,10 +81,79 @@ export function weekly(days: State["days"], day: string) {
   return { streak, count, right, checked };
 }
 
-export type Source = "到期复习" | "薄弱补强" | "今日新题";
+export type Source = "到期复习" | "薄弱补强" | "今日新题" | "模考专项";
 export interface DailyPlan {
   day: string;
-  items: { cid: string; id: string; source: Source }[];
+  items: { cid: string; id: string; source: Source; since?: number }[];
+}
+export interface FocusPlan {
+  cid: string;
+  created: number;
+  tasks: { day: string; target: string; ids: string[]; done?: boolean }[];
+}
+
+export function focusDraft(
+  course: Course,
+  weak: { name: string; ids: string[] }[],
+  limit: number,
+  created = Date.now(),
+): FocusPlan {
+  const available = new Set(course.index.map((item) => item.id));
+  const tasks: FocusPlan["tasks"] = [];
+  for (const topic of weak) {
+    const ids = topic.ids.filter((id) => available.delete(id));
+    for (let offset = 0; offset < ids.length; offset += limit)
+      tasks.push({
+        day: shiftDay(studyDay(created), tasks.length),
+        target: topic.name,
+        ids: ids.slice(offset, offset + limit),
+      });
+  }
+  return { cid: course.id, created, tasks };
+}
+
+export function saveFocus(state: State, plan: FocusPlan) {
+  let key = plan.created;
+  while (state.focus?.[key]) key++;
+  return { focus: { ...state.focus, [key]: plan } };
+}
+
+function withFocus(
+  plan: DailyPlan,
+  state: State,
+  courses: Course[],
+): DailyPlan {
+  if (!state.focus) return plan;
+  const available = new Map(
+    courses.map((course) => [
+      course.id,
+      new Set(course.index.map((item) => item.id)),
+    ]),
+  );
+  const additions = new Map<string, DailyPlan["items"][number]>();
+  for (const { cid, created, tasks } of Object.values(state.focus))
+    for (const task of tasks) {
+      if (task.done || task.day > plan.day) continue;
+      for (const id of task.ids)
+        if (
+          available.get(cid)?.has(id) &&
+          (!state.marks[id] || state.marks[id].at < created)
+        )
+          additions.set(id, { cid, id, source: "模考专项", since: created });
+    }
+  const items = plan.items.filter((item) => item.source !== "模考专项");
+  return {
+    day: plan.day,
+    items: [
+      ...items.filter(
+        (item) => item.source === "到期复习" && !additions.has(item.id),
+      ),
+      ...additions.values(),
+      ...items.filter(
+        (item) => item.source !== "到期复习" && !additions.has(item.id),
+      ),
+    ],
+  };
 }
 export const subjects = ["政治", "英语"] as const;
 export const defaultGoals = { 政治: 20, 英语: 10 };
@@ -100,7 +170,7 @@ export function schedule(
   day: string,
   stats?: Summary,
 ): DailyPlan {
-  if (state.daily?.day === day) return state.daily;
+  if (state.daily?.day === day) return withFocus(state.daily, state, courses);
   const items: DailyPlan["items"] = [];
   const weak = weakTopics(stats).map((topic) => topic.topic);
   const left = { ...(state.targets ?? defaultGoals) };
@@ -151,7 +221,7 @@ export function schedule(
     if (subject) left[subject]--;
     items.push({ cid, id, source });
   }
-  return { day, items };
+  return withFocus({ day, items }, state, courses);
 }
 
 export function remaining(plan: DailyPlan, courses: Course[], state: State) {
@@ -162,8 +232,11 @@ export function remaining(plan: DailyPlan, courses: Course[], state: State) {
     ]),
   );
   return plan.items.filter(
-    ({ cid, id }) =>
+    ({ cid, id, since }) =>
       available.get(cid)?.has(id) &&
-      (!state.marks[id] || studyDay(state.marks[id].at) < plan.day),
+      (!state.marks[id] ||
+        (since
+          ? state.marks[id].at < since
+          : studyDay(state.marks[id].at) < plan.day)),
   );
 }

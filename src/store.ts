@@ -5,6 +5,7 @@ import {
   studyDay,
   remaining,
   type DailyPlan,
+  type FocusPlan,
   type Schedule,
   type Source,
 } from "./studyLoop";
@@ -115,6 +116,8 @@ export interface Result {
   shown?: boolean;
 }
 export interface Run {
+  selection?: { basis: string; reasons: Record<string, string> };
+  finalScore?: number;
   sources?: Record<string, Source>;
   comparison?: { percentile: number | null; samples: number };
   optionSeed?: number;
@@ -137,6 +140,7 @@ interface Mark extends Schedule {
   at: number;
 }
 export interface State {
+  focus?: Record<string, FocusPlan>;
   daily?: DailyPlan;
   examDate?: string;
   targets?: { 政治: number; 英语: number };
@@ -155,6 +159,8 @@ export interface State {
   tasks: Record<string, string[]>;
   chats: Record<string, Msg[]>;
   history: {
+    sitting?: number;
+    selection?: Run["selection"];
     cid?: string;
     at: number;
     name: string;
@@ -1102,7 +1108,11 @@ export function start(c: Course, run?: Run, daily?: DailyPlan) {
   });
   go("quiz/" + c.id);
 }
-export function record(s: State, entries: [string, boolean][]) {
+export function record(
+  s: State,
+  entries: [string, boolean][],
+  sources?: Run["sources"],
+) {
   const marks = { ...s.marks },
     days = { ...s.days };
   const attempts = home.local ? { ...s.attempts } : undefined;
@@ -1113,7 +1123,7 @@ export function record(s: State, entries: [string, boolean][]) {
     if (attempts) attempts[id] = [...(attempts[id] || []), [at, ok]];
     const m = marks[id];
     marks[id] = {
-      ...advance(m, ok, day),
+      ...advance(m, ok, day, sources?.[id] === "模考专项"),
       first: m?.first ?? ok,
       ok,
       tries: (m?.tries || 0) + 1,
