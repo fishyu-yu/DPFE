@@ -2,18 +2,93 @@ import csv
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
+import tempfile
 import unittest
+from contextlib import closing, contextmanager
 from io import BytesIO, StringIO
+from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
+from fastapi import HTTPException
 from openpyxl import load_workbook
 from PIL import Image
 from pypdf import PdfReader
 
+from backend import course_files
 from backend.course_files import render, safe_name, supplement_format
 from backend.course_pdf import Box, Supplement
 from backend.questions import Question, extract
+
+
+class CourseDownloadTests(unittest.TestCase):
+    @contextmanager
+    def db(self):
+        with closing(sqlite3.connect(self.path)) as connection, connection:
+            connection.row_factory = sqlite3.Row
+            yield connection
+
+    def setUp(self):
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        self.path = Path(root) / "study.db"
+        self.actor = {"id": "owner"}
+        with self.db() as connection:
+            connection.executescript("""
+                CREATE TABLE courses(id TEXT, owner TEXT, body TEXT);
+                CREATE TABLE course_files(course TEXT, id TEXT, filename TEXT, data BLOB);
+                INSERT INTO courses VALUES('bank', 'owner', NULL);
+                INSERT INTO course_files VALUES('bank', 'source', 'test.txt', X'4142');
+            """)
+        self.update_body("原题")
+
+        def accessible(connection, user, cid):
+            course = connection.execute(
+                "SELECT body FROM courses WHERE id=? AND owner=?", (cid, user)
+            ).fetchone()
+            if not course:
+                raise HTTPException(404, "未找到题库")
+            return course
+
+        def viewer():
+            return self.actor
+
+        router = course_files.routes(self.db, viewer, accessible)
+        download = next(
+            route for route in router.routes if route.name == "download"
+        ).endpoint
+        self.get = lambda: download("bank", "ai", viewer()).body.decode()
+        self.spy = self.enterContext(patch.object(course_files, "render", wraps=render))
+
+    def update_body(self, stem):
+        body = {"name": "高数", "questions": [{"kind": "计算题", "stem": stem}]}
+        with self.db() as connection:
+            connection.execute("UPDATE courses SET body=?", (json.dumps(body),))
+
+    def test_repeat_download(self):
+        first = self.get()
+        second = self.get()
+        self.assertIn("原题", first)
+        self.assertEqual(second, first)
+        self.spy.assert_called_once()
+
+    def test_body_change(self):
+        self.assertIn("原题", self.get())
+        self.update_body("新题")
+        response = self.get()
+        self.assertIn("新题", response)
+        self.assertNotIn("原题", response)
+        self.assertEqual(self.spy.call_count, 2)
+
+    def test_cached_download_requires_access(self):
+        self.assertIn("原题", self.get())
+        self.actor = {"id": "peer"}
+        with self.assertRaises(HTTPException) as denied:
+            self.get()
+        self.assertEqual(denied.exception.status_code, 404)
+        self.assertEqual(denied.exception.detail, "未找到题库")
+        self.spy.assert_called_once()
 
 
 class CourseFilesTests(unittest.TestCase):
