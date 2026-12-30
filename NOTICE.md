@@ -11,4 +11,5 @@
 - iOS App 底栏使用 [@zakisheriff/liquid-glass](https://github.com/zakisheriff/Liquid-Glass)，[MIT 许可及第三方声明](public/licenses/liquid-glass.txt)。
 - React、Tailwind、Lucide、KaTeX、Motion 等直接依赖的版权文件见 [dependencies.txt](public/licenses/dependencies.txt) 及对应发行包。完整依赖版本见 package-lock.json 和 requirements.lock。
 
-示例题、插画和示例练习历史仅用于体验，不含参考站点的账号或题库数据。
+- AI 补充版 PDF 的字体 `backend/fonts/DPFESans.woff` 与 `DPFECode.woff` 由 Noto Sans CJK SC / Noto Sans Mono CJK SC 子集化并改名而来，版权归 Adobe 与 Noto 字体作者，依 SIL Open Font License 1.1 分发，许可全文见 [backend/fonts/OFL.txt](backend/fonts/OFL.txt)。PDF 生成库 fpdf2 为 LGPL-3.0，版本见 requirements.lock。
+- 示例题、插画和示例练习历史仅用于体验，不含参考站点的账号或题库数据。

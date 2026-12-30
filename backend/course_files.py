@@ -193,46 +193,9 @@ def word(body):
 
 
 def pdf(body):
-    from pypdf import PdfWriter
-    from pypdf.generic import DecodedStreamObject, NameObject, read_object
+    from .course_pdf import render_pdf
 
-    writer = PdfWriter()
-    resources = read_object(
-        BytesIO(
-            b"<< /Font << /F1 << /Type /Font /Subtype /Type0 /BaseFont /STSong-Light\n"
-            b"        /Encoding /UniGB-UTF16-H /DescendantFonts [<< /Type /Font "
-            b"/Subtype /CIDFontType0\n"
-            b"        /BaseFont /STSong-Light /CIDSystemInfo << /Registry (Adobe) "
-            b"/Ordering (GB1)\n"
-            b"        /Supplement 5 >> /DW 1000 >>] >> >> >>"
-        ),
-        None,
-    )
-
-    def page(content):
-        sheet = writer.add_blank_page(width=595, height=842)
-        sheet[NameObject("/Resources")] = resources
-        stream = DecodedStreamObject()
-        stream.set_data(b"BT /F1 10 Tf 40 795 Td 16 TL\n" + content + b"ET")
-        sheet[NameObject("/Contents")] = writer._add_object(stream.flate_encode())
-
-    content = bytearray()
-    count = 0
-    for paragraph in lines(body):
-        for line in paragraph.expandtabs(4).split("\n"):
-            for start in range(0, max(1, len(line)), 50):
-                encoded = line[start : start + 50].encode("utf-16-be").hex()
-                content.extend(f"<{encoded}> Tj T*\n".encode())
-                count += 1
-                if count == 47:
-                    page(content)
-                    content.clear()
-                    count = 0
-    if content:
-        page(content)
-    result = BytesIO()
-    writer.write(result)
-    return result.getvalue()
+    return render_pdf(body)
 
 
 def render(body, extension):
