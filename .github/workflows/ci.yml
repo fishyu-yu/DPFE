@@ -1,6 +1,7 @@
 name: DPFE CI
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -9,14 +10,13 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  verify:
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-    name: Types, API, browser and Docker
+  api:
+    name: API and static checks
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
-      - name: Check out exact event revision (SHA-256 or SHA-1)
+      - &checkout
+        name: Check out exact event revision (SHA-256 or SHA-1)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -27,13 +27,8 @@ jobs:
           git -c credential.helper= -c 'credential.helper=!gh auth git-credential' -c protocol.version=0 fetch --no-tags --depth 1 origin "$GITHUB_REF"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '24'
-          cache: npm
-      - id: version
-        run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-python@v6
+      - &python
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
@@ -45,7 +40,27 @@ jobs:
           ruff check --select F backend tests deploy scripts/package.py
           ruff format --check backend tests deploy scripts/package.py
           python -m unittest discover -s tests -v
-      - name: Frontend typecheck and production build
+
+  frontend:
+    name: Frontend, packages and edge runtimes
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - &node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - &packaging-python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - id: version
+        run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+      - name: Build and validate frontend
         run: |
           npm ci
           npx prettier --check src index.html tsconfig.json vite.config.ts playwright.config.ts tests/smoke.spec.ts
@@ -65,22 +80,132 @@ jobs:
           (cd .build/releases && sha256sum -c SHA256SUMS)
           mkdir artifacts
           cp .build/releases/{dpfe-*.zip,dpfe-*.tar.gz,SHA256SUMS} artifacts/
-      - name: Smoke test the production container
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dpfe-pages
+          path: artifacts/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dpfe-lite
+          path: artifacts/dpfe-lite.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  browser-image:
+    name: Build the production container
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - &compose-image
+        name: Select the shared full image
         run: |
-          export ADMIN_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::$ADMIN_PASSWORD"
+          printf 'services:\n  dppffe:\n    image: dppffe-ci:%s\n' "$GITHUB_SHA" > compose.ci.yaml
+      - name: Build once for all browser shards and the deployment baseline
+        env:
+          APP_REVISION: ${{ github.sha }}
+        run: |
+          set -o pipefail
           docker compose config --quiet
-          docker compose up --build --wait --wait-timeout 100
+          docker compose -f compose.yaml -f compose.ci.yaml build dppffe
+          docker save "dppffe-ci:$GITHUB_SHA" | gzip -1 > production.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: production-image
+          path: production.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  browser:
+    name: Production browser smoke (${{ matrix.shard }})
+    needs: browser-image
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/4, 2/4, 3/4, 4/4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *node
+      - &browser-deps
+        name: Install browser test dependencies
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - &download-image
+        uses: actions/download-artifact@v4
+        with:
+          name: production-image
+      - *compose-image
+      - &start-image
+        name: Start the shared production image on an isolated volume
+        run: |
+          docker load --input production.tar.gz
+          ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          export ADMIN_PASSWORD
+          echo "::add-mask::$ADMIN_PASSWORD"
+          echo "TEST_ADMIN_PASSWORD=$ADMIN_PASSWORD" >> "$GITHUB_ENV"
+          docker compose -f compose.yaml -f compose.ci.yaml config --quiet
+          docker compose -f compose.yaml -f compose.ci.yaml up --no-build --pull never --wait --wait-timeout 100
           curl -fsS http://127.0.0.1:8010/api/health
+      - name: Check CORS and run the browser shard
+        env:
+          SHARD: ${{ matrix.shard }}
+          TEST_URL: http://127.0.0.1:8010
+        run: |
           curl -fsS -X OPTIONS http://127.0.0.1:8010/api/auth/token/login \
             -H 'Origin: capacitor://localhost' -H 'Access-Control-Request-Method: POST' \
             -H 'Access-Control-Request-Headers: x-study-client,x-study,content-type' \
             -D - -o /dev/null | grep -i '^access-control-allow-origin:'
-          npx playwright install --with-deps chromium
-          TEST_URL=http://127.0.0.1:8010 TEST_ADMIN_PASSWORD="$ADMIN_PASSWORD" npm test
+          npm test -- --fully-parallel --shard="$SHARD"
+      - &diagnostics
+        name: Container diagnostics
+        if: failure() && hashFiles('compose.yaml') != ''
+        run: docker compose logs --tail=80
+      - &cleanup
+        name: Stop test container
+        if: always() && hashFiles('compose.yaml') != ''
+        run: docker compose down
+
+  deployment:
+    name: Deployment bundle and rollback checks
+    if: github.event_name != 'pull_request'
+    needs: [frontend, browser-image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *node
+      - *packaging-python
+      - *browser-deps
+      - *download-image
+      - *compose-image
+      - uses: actions/download-artifact@v4
+        with:
+          name: dpfe-pages
+          path: .build/releases
+      - name: Restore the verified production build
+        run: |
+          (cd .build/releases && sha256sum -c SHA256SUMS)
+          tar xzf .build/releases/dpfe-lite.tar.gz ./dist
+      - *start-image
+      - name: Set the site quota through the admin UI before redeploying
+        env:
+          TEST_URL: http://127.0.0.1:8010
+        run: npm test -- tests/smoke.spec.ts --grep 'mobile admin:'
       - name: Test small-server deployment bundle
+        id: prebuilt
         run: |
           APP_REVISION="$GITHUB_SHA" BUILD_TARGET=prebuilt docker compose up --build --force-recreate --wait --wait-timeout 90
+          image="$(docker compose images -q dppffe)"
+          test -n "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
           curl -fsS http://127.0.0.1:8010/api/health
           python -c 'import urllib.request; assert b"DPFE" in urllib.request.urlopen("http://127.0.0.1:8010/").read()'
           python - <<'PY'
@@ -88,8 +213,54 @@ jobs:
           with urllib.request.urlopen('http://127.0.0.1:8010/api/home') as response:
               assert json.load(response)['ai']['limit'] == 17, 'site settings did not survive redeploy'
           PY
+      - name: Extract service and lite bundles and roll back on the test volume
+        run: bash scripts/check-bundles.sh
+      - name: Smoke test the restored prebuilt image in Chromium
+        env:
+          TEST_URL: http://127.0.0.1:8010
+        run: |
+          npm test -- tests/smoke.spec.ts --grep '375px: resume, grade'
+      - name: Export the tested amd64 image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TESTED_IMAGE: ${{ steps.prebuilt.outputs.image }}
+        run: |
+          set -o pipefail
+          image="$(docker compose images -q dppffe)"
+          test "$image" = "$TESTED_IMAGE"
+          test "$(docker inspect --format '{{.Architecture}}' "$image")" = amd64
+          test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$GITHUB_SHA"
+          docker tag "$image" "dppffe-update:$GITHUB_SHA"
+          docker save "dppffe-update:$GITHUB_SHA" | gzip -1 > dppffe-amd64.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: tested-image
+          path: dppffe-amd64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - *diagnostics
+      - *cleanup
+
+  https:
+    name: HTTPS proxy and cross-origin Web
+    if: github.event_name != 'pull_request'
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *node
+      - *python
+      - *browser-deps
+      - uses: actions/download-artifact@v4
+        with:
+          name: dpfe-lite
       - name: Real HTTPS proxy and same-site credentialed Web
         run: |
+          tar xzf dpfe-lite.tar.gz ./dist
+          python -m pip install -r requirements.lock
           sudo apt-get update
           sudo apt-get install -y nginx
           VITE_API_BASE_URL=https://api.dpfe.test:18444 npx vite build --outDir .build/cross
@@ -102,40 +273,26 @@ jobs:
           trap 'kill "$pid"' EXIT
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18014/api/health
           TEST_URL=http://127.0.0.1:18014 npm test -- tests/mobile.spec.ts tests/native.spec.ts --grep 'server health, isolated bearer|device storage: offline'
-      - name: Extract service and lite bundles and roll back on the test volume
-        run: bash scripts/check-bundles.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dpfe-pages
-          path: artifacts/
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dpfe-lite
-          path: artifacts/dpfe-lite.tar.gz
-          if-no-files-found: error
-          retention-days: 7
-      - name: Export the tested amd64 image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+  verify:
+    name: Types, API, browser and Docker
+    if: ${{ !cancelled() }}
+    needs: [api, frontend, browser-image, browser, deployment, https]
+    outputs:
+      version: ${{ needs.frontend.outputs.version }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every check for this event
+        env:
+          EXTENDED_RESULT: ${{ github.event_name == 'pull_request' && 'skipped' || 'success' }}
         run: |
-          image="$(docker compose images -q dppffe)"
-          test "$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$GITHUB_SHA"
-          docker tag "$image" "dppffe-update:$GITHUB_SHA"
-          docker save "dppffe-update:$GITHUB_SHA" | gzip -1 > dppffe-amd64.tar.gz
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        with:
-          name: tested-image
-          path: dppffe-amd64.tar.gz
-          compression-level: 0
-          retention-days: 1
-      - name: Container diagnostics
-        if: failure() && hashFiles('compose.yaml') != ''
-        run: docker compose logs --tail=80
-      - name: Stop test container
-        if: always() && hashFiles('compose.yaml') != ''
-        run: docker compose down
+          test '${{ needs.api.result }}' = success
+          test '${{ needs.frontend.result }}' = success
+          test '${{ needs.browser-image.result }}' = success
+          test '${{ needs.browser.result }}' = success
+          test '${{ needs.deployment.result }}' = "$EXTENDED_RESULT"
+          test '${{ needs.https.result }}' = "$EXTENDED_RESULT"
+
   publish:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
