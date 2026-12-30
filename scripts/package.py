@@ -54,6 +54,9 @@ def check(name, root):
             "backend/main.py",
             "backend/java.json",
             "backend/web.py",
+            "backend/fonts/DPFESans.woff",
+            "backend/fonts/DPFECode.woff",
+            "backend/fonts/OFL.txt",
             "requirements.lock",
             "compose.yaml",
             "Dockerfile",
@@ -121,6 +124,8 @@ def package(name):
             "requirements.lock",
             "backend/java.json",
             *Path("backend").glob("*.py"),
+            *Path("backend/fonts").glob("*.woff"),
+            "backend/fonts/OFL.txt",
         ]:
             copy(root, path)
         target = "service" if name == "backend" else "prebuilt"

@@ -23,6 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends antiword && \
     pip install --no-cache-dir --no-compile -r requirements.lock && \
     useradd -u 10001 -M -s /usr/sbin/nologin app && mkdir /data && chown app:app /data
 COPY backend/*.py backend/java.json ./backend/
+COPY backend/fonts/ ./backend/fonts/
 COPY LICENSE NOTICE.md ./
 USER app
 EXPOSE 8000

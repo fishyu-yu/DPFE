@@ -10,6 +10,9 @@
 !backend/
 !backend/*.py
 !backend/java.json
+!backend/fonts/
+!backend/fonts/*.woff
+!backend/fonts/OFL.txt
 !requirements.lock
 !LICENSE
 !NOTICE.md

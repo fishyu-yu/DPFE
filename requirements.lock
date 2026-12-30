@@ -8,6 +8,8 @@ cryptography==51.0.1
 defusedxml==0.7.1
 et_xmlfile==2.0.0
 fastapi==0.168.3
+fonttools==4.69.1
+fpdf2==2.9.0
 h11==0.16.0
 h2==4.4.1
 hpack==4.2.0
@@ -17,6 +19,7 @@ hyperframe==6.2.1
 idna==3.22
 openpyxl==3.1.5
 opentelemetry-api==1.46.2
+pillow==13.0.0
 pycparser==3.12
 pydantic==2.14.4
 pydantic_core==2.50.5
