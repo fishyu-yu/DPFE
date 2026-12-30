@@ -894,15 +894,18 @@ function Workspace({
               官方题库（在线练习，可下载文件）
             </label>
           )}
-          {!official && !guest && (adminMode || !c?.builtIn) && (
-            <label className="row">
-              <PreferenceInput
-                checked={pub}
-                onChange={(e) => Pub(e.target.checked)}
-              />
-              发布到题库广场（开启游客刷题时，题目、答案和解析无需登录即可查看）
-            </label>
-          )}
+          {!official &&
+            !guest &&
+            !c?.packSource &&
+            (adminMode || !c?.builtIn) && (
+              <label className="row">
+                <PreferenceInput
+                  checked={pub}
+                  onChange={(e) => Pub(e.target.checked)}
+                />
+                发布到题库广场（开启游客刷题时，题目、答案和解析无需登录即可查看）
+              </label>
+            )}
           {importIds.length > 0 && (
             <small>
               保存后，{importIds.length}{" "}

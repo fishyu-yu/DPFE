@@ -205,6 +205,9 @@ def _check_candidate(c, path):
         incoming = _schema(c, "incoming")
         # Older snapshots can predate these independent tables.
         missing = {
+            "pack_settings",
+            "pack_versions",
+            "content_packs",
             "course_files",
             "topics",
             "tags",
@@ -289,6 +292,10 @@ def _replace(c, tables):
         from . import srs
 
         srs.backfill(c)
+    if "pack_versions" not in present:
+        from . import official_packs
+
+        official_packs.seed(c)
     _validate(c, "main")
 
 
