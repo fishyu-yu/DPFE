@@ -251,11 +251,12 @@ test("375px: preview, replace, submit, self-grade and append a focus plan", asyn
   page,
 }) => {
   await demo(page);
+  const stems = ["解释概念", "简述原理", "列举要点"];
   const response = await page.request.post("/api/course/new", {
     headers: { "x-study": "1" },
     data: {
       name: "专项测试",
-      questions: ["解释概念", "简述原理", "列举要点"].map((stem) => ({
+      questions: stems.map((stem) => ({
         kind: "简答题",
         stem,
         difficulty: 1,
@@ -275,25 +276,36 @@ test("375px: preview, replace, submit, self-grade and append a focus plan", asyn
   await btn(page, "规则预览").click();
   const entry = page.locator(".examEntry");
   await expect(entry).toHaveCount(1);
-  const initial = await entry.innerText();
+  const heading = entry.locator("strong");
+  const initial = await heading.innerText();
   await btn(page, "换题").click();
-  await expect(entry).not.toHaveText(initial);
+  await expect(heading).not.toHaveText(initial, { useInnerText: true });
+  const replacement = (await heading.innerText()).replace(/^1\.\s*/, "");
+  expect(stems).toContain(replacement);
   await fits(page);
   await btn(page, "使用预览卷开始").click();
+  await expect(page.locator(".stem")).toHaveText(replacement);
   await page.getByLabel("作答", { exact: true }).fill("只写一点");
-  await btn(page, "交卷").click();
+  await page
+    .locator(".quizBar")
+    .getByRole("button", { name: "交卷", exact: true })
+    .click();
   await btn(page, "确认交卷").click();
   await expect(page.locator(".results")).toContainText("待批改");
   expect(calls).toBe(0);
   await page.getByLabel("自评分").fill("2");
   await btn(page, "保存自评").click();
-  await expect(page.locator(".score b")).toHaveText("2");
+  await expect(page.locator(".results .score b")).toHaveText("2");
   await btn(page, "生成专项复习计划").click();
   await btn(page, "确认追加计划").click();
   await fits(page);
   await btn(page, "返回首页").click();
   await page.getByText(/题单来源 ·/).click();
-  await expect(page.locator(".reviewLinks")).toContainText("模考专项");
+  const task = page
+    .locator(".reviewLinks .listRow")
+    .filter({ hasText: "专项测试" });
+  await expect(task.getByText("模考专项", { exact: true })).toBeVisible();
+  expect(calls).toBe(0);
   await fits(page);
 });
 test("desktop and phone pages in both themes", async ({ page: p }) => {
