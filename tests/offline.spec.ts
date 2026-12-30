@@ -1,5 +1,5 @@
-import { bridge, defaultSite } from "./bridge";
-import { expect, test, type Page } from "@playwright/test";
+import { bridge, defaultSite, test } from "./bridge";
+import { expect, type Page } from "@playwright/test";
 
 async function waitForShell(page: Page) {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
