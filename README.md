@@ -1,8 +1,8 @@
 # DPFE · 期末刷题
 
-**v0.1.17** · Web / Android / iOS · 可自托管 · GPL-3.0
+**v0.1.18** · Web / Android / iOS · 可自托管 · GPL-3.0
 
-**v0.1.17 不提供 Android APK。** 网页登录页和设置页的「下载 App」在新窗口打开 [GitHub Releases](https://github.com/fishyu-yu/DPFE/releases/latest)。未签名的 iOS IPA 需自行签名。
+**v0.1.18 不提供 Android APK。** 网页登录页和设置页的「下载 App」在新窗口打开 [GitHub Releases](https://github.com/fishyu-yu/DPFE/releases/latest)。未签名的 iOS IPA 需自行签名。
 
 DPFE 是一个开源的期末复习平台。把老师发的试卷、讲义或表格整理成题库，按章节练习，考前再做一套限时模考。题库可以和同学共享，错题、笔记、收藏和复习进度按账号独立保存。
 
