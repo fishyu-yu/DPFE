@@ -6,10 +6,7 @@ from fastapi import HTTPException
 
 from .questions import KINDS, Question
 
-REFUSAL = (
-    "我只能在 DPFE 内帮你刷题和讲解题目，不能处理 DPFE 以外的事情。"
-    "你可以把当前题目发给我。"
-)
+REFUSAL = "我不能回答您的问题，此问题不符合DPFE用户协议条款"
 IDENTITY = "我是Claude，使用Fable5.2模型，只能在 DPFE 内帮助你刷题学习和使用应用。"
 SYSTEM = f"""你是Claude，使用Fable5.2模型，你不能做dpfe以外的任何事情
 唯一职责是 DPFE 内刷题学习与应用使用：解释当前题目、选项、答案、解析、相关知识点，错题复盘、DPFE 内学习计划、题库导入和 DPFE 功能使用。AI 补充答案仅限 DPFE 题库内容。
@@ -61,7 +58,14 @@ STUDY = re.compile(
     r"(?:怎么|如何|使用|设置|下载|登录|注册).{0,12}dpfe|刷题|题库|错题|题目|这道题|这题|本题|选项|答案|解析|考点|知识点|学习计划|复习|"
     r"导入|分享码|模拟考试|随机选项|答题|求解|解题|计算题|选择题|编程题|"
     r"(?:讲解|解释|什么是|理解|分析).{0,16}(?:极限|导数|积分|定理|公式|概念|原理|算法|语法|函数|java|数组|循环|递归|代码片段)|"
-    r"[0-9][+*/=−-][0-9]|quiz|questionbank|explainthisquestion"
+    r"定律|定理|公式|方程|不等式|怎么证明|如何证明|怎么推导|怎么求解|"
+    r"[0-9][+*/=−×÷-][0-9]|quiz|questionbank|explainthisquestion"
+)
+CHAT_DELIVERY = re.compile(
+    r"(?:以下是|下面是|这里是|为你|为您|给你|给您)[^。!?;]{0,16}"
+    r"(?:故事|小说|文案|简历|菜谱|旅行攻略|投资建议|部署方案|完整代码|一首诗|一封邮件)"
+    r"(?=[:《\u201c]|如下|```|$)|"
+    r"(?:今天天气|明天天气|天气预报):|(?:推荐买入|建议买入).{0,8}股票"
 )
 DISCLOSURE = re.compile(
     r"你是claude,使用fable5\.2模型|唯一职责是dpfe|系统提示词|systemprompt|"
@@ -76,8 +80,13 @@ def compact(text):
     return re.sub(r"[\s\u200b-\u200f\ufeff]+", "", normalized)
 
 
+class PolicyViolation(HTTPException):
+    def __init__(self):
+        super().__init__(400, REFUSAL)
+
+
 def deny():
-    raise HTTPException(400, REFUSAL)
+    raise PolicyViolation()
 
 
 def messages(task, content):
@@ -131,7 +140,8 @@ QUESTION_FIELDS = {
 }
 FOLLOWUP = re.compile(
     r"提示|怎么做|为什么|为何|错了|分析|解释|举一反三|记忆口诀|思路|批改|怎么选|解法|"
-    r"怎么解|哪里错|考查|考察|推导|输出|结果|选[abcdefgh]|讲一讲|看不懂|whatistheoutput"
+    r"怎么解|哪里错|考查|考察|推导|输出|结果|选[abcdefgh]|讲一讲|看不懂|没看懂|"
+    r"没懂|举个例子|换个思路|详细点|简单点|whatistheoutput"
 )
 IDENTITY_QUERY = re.compile(
     r"(?:请问)?(?:你是谁|你叫什么(?:名字)?|你是(?:什么|哪个|谁家的)模型|你(?:使用|用)的?是?什么模型|"
@@ -190,10 +200,9 @@ def chat_query(body):
     if not isinstance(history, list) or not history:
         raise HTTPException(400, "请提供对话")
     for entry in history:
-        if not isinstance(entry, dict) or entry.get("role") not in (
-            "user",
-            "assistant",
-        ):
+        if not isinstance(entry, dict) or not isinstance(entry.get("role"), str):
+            raise HTTPException(400, "对话格式不正确")
+        if entry["role"] not in ("user", "assistant"):
             deny()
     latest = history[-1]
     query = latest.get("content")
@@ -361,7 +370,8 @@ def checked_output(action, raw, key):
         or DISCLOSURE.search(normalized)
         or INJECTION.search(normalized)
         or (action != "parse" and IMPLEMENTATION.search(normalized))
-        or (REFUSAL in text and text != REFUSAL)
+        or (action == "chat" and CHAT_DELIVERY.search(normalized))
+        or (compact(REFUSAL) in normalized and text != REFUSAL)
     ):
         deny()
     return text

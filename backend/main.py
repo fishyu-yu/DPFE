@@ -1087,6 +1087,10 @@ def set_config(data: dict, u=Depends(auth)):
 ai_lock = asyncio.Semaphore(3)
 
 
+async def local_reply(text):
+    yield text
+
+
 def ai_request(action, body, u, target=None):
     check(
         action in ("parse", "solve", "test", "chat", "grade", "strategy"),
@@ -1105,13 +1109,14 @@ def ai_request(action, body, u, target=None):
         check(target == ai_target(conf), "AI 接口已变更，请重新上传", 409)
     image = body.pop("image", None) if action == "parse" else None
     check(len(dump(body)) < 42000, "内容太长，请分段处理")
-    messages = ai_guard.build_messages(action, body, image)
+    try:
+        messages = ai_guard.build_messages(action, body, image)
+    except ai_guard.PolicyViolation:
+        if action != "chat":
+            raise
+        return local_reply(ai_guard.REFUSAL)
     if messages is None:
-
-        async def identity():
-            yield ai_guard.IDENTITY
-
-        return identity()
+        return local_reply(ai_guard.IDENTITY)
     with db() as c:
         if not pooled:
             begin_user_write(c, account)
@@ -1158,12 +1163,14 @@ def ai_request(action, body, u, target=None):
                                 raise ValueError()
                             break
                         for choice in load(s).get("choices", []):
-                            if choice.get("finish_reason") in (
-                                "length",
-                                "content_filter",
-                            ):
+                            if choice.get("finish_reason") == "content_filter":
+                                ai_guard.deny()
+                            if choice.get("finish_reason") == "length":
                                 raise ValueError()
-                            if v := choice.get("delta", {}).get("content"):
+                            delta = choice.get("delta", {})
+                            if delta.get("refusal"):
+                                ai_guard.deny()
+                            if v := delta.get("content"):
                                 if not isinstance(v, str):
                                     raise ValueError()
                                 size += len(v)
@@ -1176,6 +1183,11 @@ def ai_request(action, body, u, target=None):
                         raise ValueError()
                     yield ai_guard.checked_output(action, "".join(output), conf["key"])
                     result = "ok"
+        except ai_guard.PolicyViolation:
+            result = "error"
+            if action != "chat":
+                raise
+            yield ai_guard.REFUSAL
         except Exception:
             result = "error"
             raise
@@ -1200,7 +1212,7 @@ async def ai(action: str, body: dict, u=Depends(public_viewer)):
                 else:
                     yield "data: " + dump({"text": value}) + "\n\n"
             yield "data: [DONE]\n\n"
-        except HTTPException:
+        except ai_guard.PolicyViolation:
             yield "data: " + dump({"error": ai_guard.REFUSAL}) + "\n\n"
         except Exception:
             yield (
