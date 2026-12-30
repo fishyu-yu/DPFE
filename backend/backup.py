@@ -229,6 +229,7 @@ def _check_candidate(c, path):
             "chat_blocks",
             "chat_mutes",
             "chat_reports",
+            "subjective_grades",
         } - {row[2] for row in incoming}
         if incoming != [r for r in live if r[2] not in missing]:
             _invalid()
