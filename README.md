@@ -433,7 +433,8 @@ python -m uvicorn backend.main:app --port 8010
 - `python -m unittest discover -s tests -v`：账号、隔离、分享、文档解析、版本冲突与模拟 AI 流，不使用真密钥。
 - `npm run build`：严格 TypeScript 检查和 Vite 生产构建。
 - `npm test`：用 Playwright 检查手机和桌面布局、加载提示与减少动态效果、导入与分享、练习、考试和 Java 编译判分。Windows 使用已安装的 Chrome；Linux 先执行 `npx playwright install --with-deps chromium`。
-- [GitHub Actions](.github/workflows/ci.yml) 对推送和 PR 执行格式、类型、API、真实容器和浏览器检查，再验证精简部署包。主分支通过测试后发布带提交号的 Linux amd64 预发布镜像，不会自动切换生产站点。
+- [GitHub Actions](.github/workflows/ci.yml) 在 PR、推送到 `main` 或手动运行时并行检查 API、前端与容器构建。四个 Playwright 分片共用同一份 `full` 镜像，各自使用独立数据卷。其他分支的推送不重复触发 CI。
+- 推送到 `main` 或手动运行时，CI 还会并行验证真实 HTTPS 代理和部署回滚。部署检查从 `full` 切换到 `prebuilt`，解包测试后端和 lite，再回滚并验证原 `prebuilt` 镜像。只有 `main` 推送通过全部门禁才会将该镜像发布为 `update-<sha>` Linux amd64 预发布版本，不会自动切换生产站点。
 - [正式发布工作流](.github/workflows/release.yml) 在推送到 `main` 且根目录的 `package.json` 有变更时自动触发，也可在 Actions 中选择 `main` 手动触发。若同版本 Release 已存在，则跳过构建和发布，不覆盖已有版本。
 
 **浏览器测试会写入数据，请勿在正式站点运行。** 先启动允许访客体验的独立测试实例。Playwright 默认访问 `http://localhost:8010`，可用 `TEST_URL` 指定其他地址。要覆盖管理后台，请在测试库首次启动时为 `admin` 设置临时 `ADMIN_PASSWORD`，并为测试进程设置相同的 `TEST_ADMIN_PASSWORD`。相关用例会新增成员、创建备份、修改额度并测试双账号在线状态和聊天；未提供测试密码时会跳过需要正式账号的用例。
