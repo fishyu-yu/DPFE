@@ -1,4 +1,12 @@
-import type { Page } from "@playwright/test";
+import { test as base, type Page } from "@playwright/test";
+
+export const test = base.extend({
+  request: async ({ page, request }, use) => {
+    await use(request);
+    await page.unrouteAll({ behavior: "wait" });
+  },
+});
+
 export async function bridge(page: Page, pair: object | null = null) {
   await page.route(
     "https://api.github.com/repos/fishyu-yu/DPFE/releases/latest",

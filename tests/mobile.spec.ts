@@ -1,5 +1,5 @@
-import { bridge, defaultSite } from "./bridge";
-import { expect, test } from "@playwright/test";
+import { bridge, defaultSite, test } from "./bridge";
+import { expect } from "@playwright/test";
 
 test("server health, isolated bearer session, reload, refresh and expiry", async ({
   page,

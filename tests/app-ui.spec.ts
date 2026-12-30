@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { bridge, defaultSite, simulateIOS } from "./bridge";
+import { bridge, defaultSite, simulateIOS, test } from "./bridge";
 
 const latest = "https://api.github.com/repos/fishyu-yu/DPFE/releases/latest";
 const releases = "https://github.com/fishyu-yu/DPFE/releases/latest";

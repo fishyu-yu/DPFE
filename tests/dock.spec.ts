@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { defaultSite, simulateIOS } from "./bridge";
+import { expect, type Page } from "@playwright/test";
+import { defaultSite, simulateIOS, test } from "./bridge";
 
 test.use({ hasTouch: true, isMobile: true });
 
