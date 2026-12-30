@@ -13,6 +13,7 @@ import {
 } from "./AccountPrivacy";
 import { statusBar } from "./platform/statusBar";
 import { LaunchCover } from "./platform/LaunchCover";
+import { DynamicIslandBrand } from "./platform/DynamicIslandBrand";
 import {
   initClient,
   capabilities,
@@ -739,6 +740,7 @@ installKeyboard();
 installExternalLinks(notify);
 createRoot(document.getElementById("root")!).render(
   <>
+    {ios && /\biPhone\b/.test(navigator.userAgent) && <DynamicIslandBrand />}
     {native && <LaunchCover />}
     <Notice />
     <LoadingRegion>

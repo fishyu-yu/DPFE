@@ -1,4 +1,4 @@
-# DPFE v0.1.18 移动端
+# DPFE v0.1.19 移动端
 
 **本版不提供 Android APK。** Android 手动检查发现当前或更新的正式版没有对应 APK 时提示「本版暂无安卓安装包」，不显示安装按钮。自动检查不打扰用户。iOS 仍前往发布页，未签名 IPA 需自行签名。
 
@@ -108,9 +108,9 @@ try {
 
 ## iOS：GitHub Actions 云编译
 
-[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 使用 [GitHub `xcode-27` 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)编译真机 Release，打包前核验主程序、Widget 和分享扩展的实际 SDK。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.18-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
+[DPFE iOS 工作流](https://github.com/fishyu-yu/DPFE/actions/workflows/ios.yml) 使用 [GitHub `xcode-27` 镜像](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)编译真机 Release，打包前核验主程序、Widget 和分享扩展的实际 SDK。推送移动端分支或主分支的相关代码可触发；工作流合入默认分支后也可在 Actions 中选 Run workflow。成功时从该次运行的 Artifacts 下载 `DPFE-v0.1.19-unsigned.ipa`（保留 3 天）。下载后可对照运行摘要中的 SHA-256。
 
-工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.18，Web、iOS 与 npm 均为 0.1.18，iOS 构建号为 20。Android 版本为 0.1.18（20）。
+工作流不读取 Apple 签名密钥，不上传 TestFlight。未签名 IPA 需要自行签名后才能安装到 iPhone。需要正式分发时使用下面的 Xcode 归档流程。用户可见版本为 v0.1.19，Web、iOS 与 npm 均为 0.1.19，iOS 构建号为 21。Android 版本为 0.1.19（21）。
 
 推送到 `main` 且根目录的 `package.json` 有变更时，`.github/workflows/release.yml` 会自动触发。也可在 Actions 中选择 `main` 手动触发。工作流以 `package.json` 为版本源并校验其他版本文件。若同版本 Release 已存在，则跳过构建和发布，不覆盖已有版本。否则，工作流复用 `ios.yml` 的未签名 iOS 构建和 `scripts/package.py` 的部署包，发布 IPA、五个部署包与 `SHA256SUMS`。本版不提供 Android APK/AAB。
 

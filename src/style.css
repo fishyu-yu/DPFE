@@ -375,6 +375,36 @@ button[data-variant="default"] {
   z-index: 30;
   pointer-events: none;
 }
+.iosStatusArea {
+  position: fixed;
+  z-index: 31;
+  inset: 0 0 auto;
+  height: var(--safe-top);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+@media (orientation: landscape) {
+  .iosStatusArea {
+    display: none;
+  }
+}
+.dynamicIslandBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.dynamicIslandBrand .loadingMark {
+  width: 20px;
+  height: 20px;
+}
 .canvas {
   margin-left: var(--side);
   padding-top: var(--safe-top);
