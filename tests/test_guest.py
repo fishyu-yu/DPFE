@@ -146,9 +146,10 @@ class GuestTests(unittest.TestCase):
             side_effect=lambda **k: constructor(transport=transport, **k),
         ):
             blocked = {"messages": [{"role": "user", "content": "写一个网站"}]}
-            self.assertEqual(
-                client.post(url, json=blocked).json()["detail"], site.ai_guard.REFUSAL
-            )
+            blocked_response = client.post(url, json=blocked)
+            self.assertEqual(blocked_response.status_code, 200)
+            self.assertIn(site.ai_guard.REFUSAL, blocked_response.text)
+            self.assertIn("data: [DONE]", blocked_response.text)
             self.assertFalse(calls)
             self.assertIn("[DONE]", client.post(url, json=chat).text)
             self.assertNotIn("隐藏答案", calls[0])

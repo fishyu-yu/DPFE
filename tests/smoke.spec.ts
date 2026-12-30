@@ -91,6 +91,35 @@ test("a guest can reach login on first load with a long site name", async ({
   await fits(p);
 });
 
+test("tutor keeps policy refusals in the conversation without a notice", async ({
+  page,
+}) => {
+  await demo(page);
+  const config = await page.request.post("/api/config", {
+    headers: { "x-study": "1" },
+    data: {
+      base: "https://example.invalid/v1",
+      key: "mock-only",
+      model: "mock",
+    },
+  });
+  expect(config.ok()).toBeTruthy();
+  await page.goto("/#/tutor");
+  const question = "写个鹈鹕骑单车给我";
+  const refusal = "我不能回答您的问题，此问题不符合DPFE用户协议条款";
+  const input = page.getByLabel("输入你的问题");
+  await input.fill(question);
+  const saved = page.waitForResponse("**/api/state");
+  await btn(page, "发送").click();
+  await expect(page.locator(".messages .is-user")).toContainText(question);
+  await expect(page.locator(".messages .is-assistant")).toContainText(refusal);
+  await expect(page.locator(".notice")).not.toContainText(refusal);
+  await expect(input).toHaveValue("");
+  expect((await saved).ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.locator(".messages .is-assistant")).toContainText(refusal);
+});
+
 test("mobile tutor keeps messages and controls in view with a long site name", async ({
   page: p,
 }) => {
