@@ -4,6 +4,7 @@ import unicodedata
 from typing import Annotated
 from fastapi import Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from . import grading
 
 
 def initialize(c):
@@ -186,20 +187,28 @@ def routes(app, db, viewer, accessible, output):
                 bank["questions"] = [{k: q[k] for k in public if k in q} for q in qs]
                 return bank
             results = {}
-            score = total = 0
+            score = total = objective_total = subjective_total = 0
             for q in qs:
                 key = q["id"]
                 weight = (p.points or {}).get(q["kind"], 1)
                 total += weight
                 ok = grade(q, p.responses.get(key, Response()))
+                if grading.subjective(q):
+                    subjective_total += weight
+                    ok = None
+                elif ok is not None:
+                    objective_total += weight
                 results[key] = ok
                 if ok:
                     score += weight
+            grading.record_exam(c, user, cid, p, qs)
             if row["owner"] == "official":
                 qs = [{"id": q["id"]} for q in qs]
             return dict(
                 score=score,
                 total=total,
+                objectiveTotal=objective_total,
+                subjectiveTotal=subjective_total,
                 results=results,
                 questions=qs,
                 **distribution(c, user, cid, p.sitting, score, total),
