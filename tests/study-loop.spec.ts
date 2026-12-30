@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 import {
   advance,
+  focusDraft,
+  saveFocus,
   queue,
   remaining,
   schedule,
@@ -37,6 +39,80 @@ const stats = {
   subjects: [{ subject: "英语", today: 1 }],
   topics: [{ topic: "weak", n: 10, correct: 4 }],
 } as Summary;
+
+test("模考专项先预览再追加，保留原计划、固定题单与到期进度", () => {
+  const created = Date.parse("2026-12-29T02:00:00Z");
+  const previous = {
+    cid: "bank",
+    created: yesterday,
+    tasks: [{ day, target: "原计划", ids: ["later"], done: true }],
+  };
+  const before: State = {
+    ...state,
+    focus: { old: previous },
+    daily: { day, items: [{ id: "new", cid: "bank", source: "今日新题" }] },
+  };
+  const plan = focusDraft(
+    courses[0],
+    [
+      { name: "重点", ids: ["due", "weak", "missing"] },
+      { name: "另一个", ids: ["weak", "pending"] },
+    ],
+    2,
+    created,
+  );
+  expect(Object.keys(before.focus!)).toEqual(["old"]);
+  expect(plan.tasks).toEqual([
+    { day, target: "重点", ids: ["due", "weak"] },
+    { day: "2026-12-30", target: "另一个", ids: ["pending"] },
+  ]);
+  const saved = { ...before, ...saveFocus(before, plan) };
+  expect(saved.focus.old).toEqual(previous);
+  expect(saved.daily).toEqual(before.daily);
+  expect(saved.marks.due).toEqual(state.marks.due);
+  expect(saved.marks.weak).toBeUndefined();
+  expect(advance(undefined, true, day, true).review).toEqual({
+    step: 0,
+    due: "2026-12-30",
+  });
+  expect(advance(undefined, true, day).review).toBeUndefined();
+  const today = schedule(courses, saved, day);
+  expect(today.items.map((item) => item.id)).toEqual(["due", "weak", "new"]);
+  expect(today.items[0].source).toBe("模考专项");
+  expect(remaining(today, courses, saved)).toHaveLength(3);
+  expect(Object.keys(saveFocus(saved, plan).focus)).toHaveLength(3);
+  saved.focus[created].tasks[0].done = true;
+  expect(schedule(courses, { ...saved, daily: today }, day)).toEqual(
+    before.daily,
+  );
+});
+
+test("模考当天错题可立即重做，已重做的专项不会挡住次日间隔复习", () => {
+  const created = Date.parse("2026-12-29T02:00:00Z");
+  const old = structuredClone(state);
+  old.marks.due.at = created - 100;
+  old.marks.due.review = { step: 0, due: "2026-12-30" };
+  const plan = focusDraft(
+    courses[0],
+    [{ name: "重点", ids: ["due"] }],
+    1,
+    created,
+  );
+  const saved = { ...old, ...saveFocus(old, plan) };
+  const today = schedule(courses, saved, day);
+  expect(remaining(today, courses, saved).map((item) => item.id)).toContain(
+    "due",
+  );
+  saved.marks.due.at = created + 100;
+  expect(remaining(today, courses, saved).map((item) => item.id)).not.toContain(
+    "due",
+  );
+  expect(
+    schedule(courses, saved, "2026-12-30").items.find(
+      (item) => item.id === "due",
+    )?.source,
+  ).toBe("到期复习");
+});
 
 test("到期才推进，错答重置，完成 15 天后毕业", () => {
   let mark = advance(undefined, false, day);

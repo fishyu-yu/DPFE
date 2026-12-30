@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ExamReport, FocusTasks, Selection } from "./examReport";
 import { useStats, useStudyDay } from "./stats";
 import {
   defaultGoals,
@@ -127,6 +128,21 @@ export function Plan() {
           </div>
         </details>
       )}
+      {Object.entries(s.focus ?? {}).map(([key, item]) => (
+        <details key={key}>
+          <summary>
+            模考专项 ·{" "}
+            {courses.find((course) => course.id === item.cid)?.name ??
+              "题库不可用"}{" "}
+            · {item.tasks.filter((task) => task.done).length}/
+            {item.tasks.length} 天
+          </summary>
+          <FocusTasks
+            plan={item}
+            edit={(next) => change({ focus: { ...s.focus, [key]: next } })}
+          />
+        </details>
+      ))}
       {editing && (
         <Popup title="考试日期与每日目标" close={() => E(false)}>
           <form
@@ -196,6 +212,8 @@ export function Report({ c, r, pages }: { c: Full; r: Run; pages: Item[][] }) {
   );
   return (
     <section className="studyPlan">
+      <Selection selection={r.selection} />
+      <ExamReport course={c} sitting={r.time} />
       <div className="sectionHead">
         <h2>知识点正确率</h2>
         <small>

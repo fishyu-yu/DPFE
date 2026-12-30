@@ -40,6 +40,7 @@ from . import (
     moderation,
     push,
     official_packs,
+    exam_analysis,
 )
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -73,7 +74,7 @@ cipher = Fernet((DATA / "key").read_bytes())
 imports = import_jobs.Queue(lambda: DATA / "imports.db")
 app = FastAPI(
     title="DPFE",
-    version="0.1.17",
+    version="0.1.18",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -147,6 +148,7 @@ with db() as c:
     study.migrate(c, DATA / "study.db", "corrections", corrections.initialize)
     study.migrate(c, DATA / "study.db", "exam_scores", srs.initialize)
     study.migrate(c, DATA / "study.db", "pack_versions", official_packs.initialize)
+    study.migrate(c, DATA / "study.db", "exam_submissions", exam_analysis.initialize)
 
 
 def log_event(actor, action, detail, target=""):
@@ -475,7 +477,14 @@ def output(b, user, full=False):
 
 corrections.routes(app, db, auth, admin, accessible)
 app.include_router(course_files.routes(db, public_viewer, accessible))
-paper.routes(app, db, public_viewer, accessible, output)
+paper.routes(
+    app,
+    db,
+    public_viewer,
+    accessible,
+    output,
+    exam_analysis.record_submission,
+)
 app.include_router(official_packs.routes(db, admin, auth, output))
 
 
@@ -1079,7 +1088,11 @@ ai_lock = asyncio.Semaphore(3)
 
 
 def ai_request(action, body, u, target=None):
-    check(action in ("parse", "solve", "test", "chat"), "不支持的请求", 404)
+    check(
+        action in ("parse", "solve", "test", "chat", "grade", "strategy"),
+        "不支持的请求",
+        404,
+    )
     with db() as c:
         conf, account, cap = ai_access(c, u)
     pooled = account == GUEST_POOL
@@ -1176,6 +1189,7 @@ def ai_request(action, body, u, target=None):
 
 @app.post("/api/ai/{action}")
 async def ai(action: str, body: dict, u=Depends(public_viewer)):
+    check(action in ("parse", "solve", "test", "chat"), "不支持的请求", 404)
     chunks = ai_request(action, body, u)
 
     async def events():
@@ -1202,6 +1216,9 @@ async def ai(action: str, body: dict, u=Depends(public_viewer)):
 
 def ai_target(conf):
     return hashlib.sha256(dump([conf["base"], conf["model"]]).encode()).hexdigest()
+
+
+exam_analysis.routes(app, db, auth, accessible, ai_request)
 
 
 def import_target(u):

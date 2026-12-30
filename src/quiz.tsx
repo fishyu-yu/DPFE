@@ -409,7 +409,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
         ok === undefined
           ? {}
           : {
-              ...record(s, [[id, ok]]),
+              ...record(s, [[id, ok]], r.sources),
               ...enqueue(r, [[id, draft, ok, Date.now() - since.current]]),
             },
       );
@@ -495,7 +495,15 @@ function Player({ c, r }: { c: Full; r: Run }) {
               ]),
             ),
             history: [
-              { cid: c.id, at: Date.now(), name: c.name, score, total },
+              {
+                cid: c.id,
+                at: Date.now(),
+                sitting: r.time,
+                selection: r.selection,
+                name: c.name,
+                score,
+                total,
+              },
               ...s.history,
             ].slice(0, 80),
           }
@@ -596,7 +604,9 @@ function Player({ c, r }: { c: Full; r: Run }) {
           </p>
         )}
         <div className="score">
-          <b>{r.end ? sum(right) : pct(right.length, scored)}</b>
+          <b>
+            {r.end ? (r.finalScore ?? sum(right)) : pct(right.length, scored)}
+          </b>
           <small>{r.end ? `/ ${sum(r.ids)} 分` : "本轮正确率"}</small>
         </div>
         <Line n={right.length} total={qs.length} />
@@ -644,7 +654,7 @@ function Player({ c, r }: { c: Full; r: Run }) {
           <SystemShare
             title={c.name}
             label="分享成绩"
-            text={`${c.name} · ${r.mode}\n${r.end ? sum(right) + " / " + sum(r.ids) + " 分" : "正确率 " + pct(right.length, scored)}\n答对 ${right.length} 题，答错 ${wrong.length} 题，未判分 ${qs.length - scored} 题`}
+            text={`${c.name} · ${r.mode}\n${r.end ? (r.finalScore ?? sum(right)) + " / " + sum(r.ids) + " 分" : "正确率 " + pct(right.length, scored)}\n答对 ${right.length} 题，答错 ${wrong.length} 题，未判分 ${qs.length - scored} 题`}
           />
           <Button variant="ghost" onClick={() => go("home")}>
             返回首页
