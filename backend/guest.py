@@ -43,6 +43,7 @@ class Exam(BaseModel):
 
 
 class Progress(BaseModel):
+    vocab: dict[str, dict] = Field(default_factory=dict)
     events: list[Event] = Field(default_factory=list)
     user: str
     runs: dict[str, Run]

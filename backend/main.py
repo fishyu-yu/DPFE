@@ -40,6 +40,8 @@ from . import (
     moderation,
     push,
     official_packs,
+    grading,
+    vocab,
 )
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -73,7 +75,7 @@ cipher = Fernet((DATA / "key").read_bytes())
 imports = import_jobs.Queue(lambda: DATA / "imports.db")
 app = FastAPI(
     title="DPFE",
-    version="0.1.17",
+    version="0.1.18",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -147,6 +149,7 @@ with db() as c:
     study.migrate(c, DATA / "study.db", "corrections", corrections.initialize)
     study.migrate(c, DATA / "study.db", "exam_scores", srs.initialize)
     study.migrate(c, DATA / "study.db", "pack_versions", official_packs.initialize)
+    study.migrate(c, DATA / "study.db", "subjective_grades", grading.initialize)
 
 
 def log_event(actor, action, detail, target=""):
@@ -702,6 +705,10 @@ def store(body: dict, u=Depends(auth)):
         raise HTTPException(422, "作答事件格式不正确")
     check(isinstance(body.get("state"), dict), "进度格式不正确")
     previous = load(u["state"])
+    if "vocab" in body["state"]:
+        vocab.validate(body["state"]["vocab"])
+    elif "vocab" in previous:
+        body["state"]["vocab"] = previous["vocab"]
     if not body.get("studyLoop"):
         srs.migrate_marks(body["state"], today(), previous.get("marks"))
     state = dump(body["state"])
@@ -818,6 +825,10 @@ def sync_guest(data: guest.Progress, u=Depends(auth)):
             if bank["owner"] not in (u["id"], "system"):
                 c.execute("INSERT OR IGNORE INTO joined VALUES(?,?)", (u["id"], cid))
         guest.merge_history(state, data, allowed)
+        vocab.validate(data.vocab)
+        for key, card in data.vocab.items():
+            if card["cid"] in allowed:
+                state.setdefault("vocab", {}).setdefault(key, card)
         events.append(c, u["id"], [e for e in data.events if e.course in allowed])
         encoded = dump(state)
         check(len(encoded) < 4_000_000, "个人记录过多，请清理对话")
@@ -1079,7 +1090,7 @@ ai_lock = asyncio.Semaphore(3)
 
 
 def ai_request(action, body, u, target=None):
-    check(action in ("parse", "solve", "test", "chat"), "不支持的请求", 404)
+    check(action in ("parse", "solve", "test", "chat", "grade"), "不支持的请求", 404)
     with db() as c:
         conf, account, cap = ai_access(c, u)
     pooled = account == GUEST_POOL
@@ -1174,8 +1185,12 @@ def ai_request(action, body, u, target=None):
     return stream()
 
 
+grading.routes(app, db, auth, accessible, ai_request)
+
+
 @app.post("/api/ai/{action}")
 async def ai(action: str, body: dict, u=Depends(public_viewer)):
+    check(action != "grade", "不支持的请求", 404)
     chunks = ai_request(action, body, u)
 
     async def events():
