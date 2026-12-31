@@ -67,6 +67,16 @@ jobs:
           npm run build
           python scripts/package.py
           (cd .build/releases && sha256sum -c SHA256SUMS)
+      - name: Build the optional domain-bound EdgeOne package
+        if: vars.DPFE_WEB_FRONTEND_ORIGIN != '' && vars.DPFE_API_ORIGIN != ''
+        env:
+          WEB_FRONTEND_ORIGIN: ${{ vars.DPFE_WEB_FRONTEND_ORIGIN }}
+          VITE_API_BASE_URL: ${{ vars.DPFE_API_ORIGIN }}
+        run: |
+          npm run build:edgeone
+          npm run check:edgeone
+          cp .build/dpfe-edgeone-split.zip .build/releases/
+          (cd .build/releases && sha256sum dpfe-edgeone-split.zip >> SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: dpfe-pages
@@ -110,6 +120,7 @@ jobs:
           test -z "$existing" || test "$existing" = "$GITHUB_SHA"
           ipa="DPFE-$TAG-unsigned.ipa"
           packages=(dpfe-{frontend,cloudflare,edgeone}.zip dpfe-{backend,lite}.tar.gz)
+          if [ -f dpfe-edgeone-split.zip ]; then packages+=(dpfe-edgeone-split.zip); fi
           sha256sum --check --strict SHA256SUMS
           unzip -tq "$ipa"
           sha256sum "${packages[@]}" "$ipa" > SHA256SUMS

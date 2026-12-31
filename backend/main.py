@@ -15,8 +15,8 @@ from pathlib import Path
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import FastAPI, HTTPException, Request, Response, Depends, UploadFile
-from .web import ApiPolicy, allowed_origins
-from fastapi.responses import StreamingResponse, RedirectResponse, JSONResponse
+from .web import ApiPolicy, allowed_origins, install_web_routes, validate_web_config
+from fastapi.responses import StreamingResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from . import (
     ai_guard,
@@ -42,7 +42,6 @@ from . import (
     official_packs,
     exam_analysis,
 )
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 
@@ -58,11 +57,13 @@ from .questions import (
 from .sample import samples
 from .admin import initialize, routes, policy, quota, digest_password, guest_policy
 
+OFFICIAL = os.getenv("DEPLOY_MODE", "selfhosted") == "official"
+SECURE = os.getenv("COOKIE_SECURE") == "1"
+FRONTEND = os.getenv("WEB_FRONTEND_ORIGIN", "")
+WEB_ORIGINS = allowed_origins(os.getenv("WEB_ALLOWED_ORIGINS") or FRONTEND)
+validate_web_config(FRONTEND, WEB_ORIGINS, SECURE)
 DATA = Path(os.getenv("DATA_DIR", "data"))
 DATA.mkdir(exist_ok=True, parents=True)
-OFFICIAL = os.getenv("DEPLOY_MODE", "selfhosted") == "official"
-WEB_ORIGINS = allowed_origins(os.getenv("WEB_ALLOWED_ORIGINS", ""))
-SECURE = os.getenv("COOKIE_SECURE") == "1"
 GUEST = os.getenv("ALLOW_GUEST", "") == "1" if os.getenv("ALLOW_GUEST") else not SECURE
 PUBLIC_PRACTICE = os.getenv("ALLOW_PUBLIC_PRACTICE", "1") == "1"
 LIMIT = int(os.getenv("DAILY_LIMIT", "60"))
@@ -311,7 +312,7 @@ study.routes(app, db, admin)
 app.include_router(push.routes(db, auth))
 app.include_router(routes(db, admin, today, LIMIT))
 app.include_router(mail.routes(db, admin, cipher))
-app.include_router(updates.routes(admin))
+app.include_router(updates.routes(admin, split=bool(FRONTEND)))
 room = study_room.StudyRoom()
 app.include_router(members.routes(db, admin, auth, digest_password, room, imports))
 app.include_router(
@@ -319,12 +320,6 @@ app.include_router(
 )
 app.include_router(audit.routes(db, admin), prefix="/api")
 app.include_router(backup.routes(db, admin, cipher), prefix="/api/admin")
-
-
-@app.get("/admin")
-@app.get("/admin/")
-def admin_page():
-    return RedirectResponse("/#/admin", status_code=302)
 
 
 def session(c, res, user):
@@ -1259,5 +1254,4 @@ def import_stream(owner, target, body, action="parse"):
 app.include_router(imports.routes(auth, import_target, import_stream, parse_lock, db))
 
 
-if Path("dist").is_dir():
-    app.mount("/", StaticFiles(directory="dist", html=True))
+install_web_routes(app, FRONTEND)
