@@ -83,11 +83,6 @@ export async function cacheProgress(
   await tx.done;
 }
 
-export async function stagePack(scope: string, bank: Full) {
-  const db = await database();
-  await db.put("banks", { ...bank, code: "" }, [scope, bank.id]);
-}
-
 export async function cacheBank(scope: string, bank: Full) {
   const db = await database();
   const tx = db.transaction(["homes", "banks"], "readwrite");

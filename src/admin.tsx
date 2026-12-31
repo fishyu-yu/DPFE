@@ -18,7 +18,6 @@ const Members = lazy(() => import("./members"));
 const Backup = lazy(() => import("./backup"));
 const Audit = lazy(() => import("./audit"));
 const SiteSettings = lazy(() => import("./site_settings"));
-const PackAdmin = lazy(() => import("./packAdmin"));
 
 type Member = {
   id: string;
@@ -28,8 +27,6 @@ type Member = {
   used: number;
 };
 type Shared = {
-  packSource: boolean;
-  onlineOnly: boolean;
   id: string;
   name: string;
   author: string;
@@ -39,7 +36,6 @@ type Shared = {
   builtIn: boolean;
 };
 type AdminData = {
-  official_packs: boolean;
   registration: boolean;
   quota: number;
   shared_ai: boolean;
@@ -54,7 +50,6 @@ const labels: Record<string, string> = {
   corrections: "纠错",
   members: "成员",
   banks: "题库",
-  packs: "内容包",
   site: "站点设置",
   backup: "备份恢复",
   logs: "日志",
@@ -181,16 +176,14 @@ function Banks({
             >
               {c.disabled ? "恢复共享" : "暂停共享"}
             </Button>
-            {!c.packSource && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => restrict(c, true)}
-              >
-                撤销共享并更换分享码
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => restrict(c, true)}
+            >
+              撤销共享并更换分享码
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -232,7 +225,6 @@ function Policy({
         B(true);
         try {
           await api("admin/settings", {
-            official_packs: f.has("official_packs"),
             registration: f.has("registration"),
             quota: Number(f.get("quota")),
             shared_ai: f.has("shared_ai"),
@@ -249,14 +241,6 @@ function Policy({
       }}
     >
       <h2>访问与用量</h2>
-      <label className="row">
-        <PreferenceInput
-          name="official_packs"
-          defaultChecked={data.official_packs}
-        />
-        开放官方内容包
-      </label>
-      <small>关闭后停止浏览、下载和更新，已安装的题库仍可练习。</small>
       <label className="row">
         <PreferenceInput
           name="registration"
@@ -340,9 +324,6 @@ export default function Admin({ tab = "overview" }: { tab?: string }) {
         {view === "topics" && <TopicAdmin />}
         {view === "members" && <Members users={data.users} reload={reload} />}
         {view === "banks" && <Banks courses={data.courses} reload={reload} />}
-        {view === "packs" && (
-          <PackAdmin courses={data.courses} reload={reload} />
-        )}
         {view === "site" && (
           <div className="settingsBlock">
             <UpdateSettings />

@@ -55,6 +55,60 @@ class AdminTests(unittest.TestCase):
             ).is_success
         )
 
+    def test_retired_distribution_keeps_existing_practice_private(self):
+        self.assertEqual(self.admin.get("/api/admin/packs").status_code, 404)
+        self.assertEqual(self.peer.get("/api/packs").status_code, 404)
+        self.assertEqual(
+            self.peer.get("/api/packs/old/download?version=1").status_code, 404
+        )
+        self.assertIn(
+            self.peer.post("/api/packs/old/install", json={}).status_code, (404, 405)
+        )
+        self.assertIn(
+            self.admin.post("/api/admin/packs/publish", json={}).status_code, (404, 405)
+        )
+        user = self.peer.get("/api/home").json()["user"]
+        archive = {"retired": {"notes": "保留原有笔记"}}
+        with main.db() as c:
+            bank = main.samples()[0]
+            bank.update(id="saved", packId="old", packUpdate=2, packSource=True)
+            c.execute(
+                "INSERT INTO courses VALUES('saved','pack',NULL,0,?,1)",
+                (main.dump(bank),),
+            )
+            c.execute("INSERT INTO joined VALUES(?,'saved')", (user,))
+            c.execute(
+                "UPDATE people SET state=? WHERE id=?",
+                (main.dump(dict(last="saved", packArchive=archive)), user),
+            )
+        admin = self.admin.get("/api/admin").json()
+        self.assertNotIn("official_packs", admin)
+        self.assertNotIn("saved", [course["id"] for course in admin["courses"]])
+        self.assertEqual(self.admin.get("/api/admin/bank/saved").status_code, 404)
+        self.assertEqual(self.peer.get("/api/course/saved").status_code, 200)
+        home = self.peer.get("/api/home").json()
+        self.assertNotIn("officialPacks", home)
+        self.assertEqual(home["state"], {"last": "saved"})
+        saved = self.peer.get("/api/course/saved").json()
+        self.assertEqual(saved["questions"], bank["questions"])
+        for course in (saved, next(b for b in home["courses"] if b["id"] == "saved")):
+            self.assertFalse({"packId", "packSource", "packUpdate"} & course.keys())
+        self.peer.post(
+            "/api/state",
+            json=dict(
+                user=user,
+                version=home["version"],
+                state={"packArchive": {}, "notes": {"current": "新笔记"}},
+                studyLoop=True,
+            ),
+        ).raise_for_status()
+        with main.db() as c:
+            state = main.load(
+                c.execute("SELECT state FROM people WHERE id=?", (user,)).fetchone()[0]
+            )
+            self.assertEqual(state["packArchive"], archive)
+            self.assertEqual(state["notes"], {"current": "新笔记"})
+
     def test_official(self):
         data = dict(
             name="自编官方样例",

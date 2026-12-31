@@ -283,6 +283,24 @@ test("wide math scrolls only horizontally in stems, options, feedback and chat",
   await fits(p);
 });
 
+test("older site metadata cannot restore the retired catalog or update actions", async ({
+  page: p,
+}) => {
+  await demo(p);
+  await p.route("**/api/home", async (route) => {
+    const home = await (await route.fetch()).json();
+    home.officialPacks = true;
+    Object.assign(home.courses[0], { packId: "legacy", packUpdate: 2 });
+    await route.fulfill({ json: home });
+  });
+  await p.goto("/#/courses");
+  await expect(btn(p, "添加题库")).toBeVisible();
+  await expect(p.locator(".courseRow").first()).toBeVisible();
+  await expect(p.getByText(/内容包|更新到 v2/)).toHaveCount(0);
+  await p.goto("/#/packs");
+  await expect(p.locator(".primaryCta")).toBeVisible();
+});
+
 test("paste import, matching, quiz and share", async ({ page: p }) => {
   await demo(p);
   await p.goto("/");
@@ -558,6 +576,8 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
   await expect(p.getByText(title, { exact: true })).toHaveCount(0);
   await btn(p, "站点设置").click();
   await expect(btn(p, "一键更新")).toBeVisible();
+  await expect(p.getByLabel("允许新用户注册")).toBeVisible();
+  await expect(p.locator(".admin")).not.toContainText("内容包");
   await p.locator("[name=sender]").fill("sender@example.org");
   await p.locator("[name=host]").fill("smtp.example.org");
   await p.locator("[name=security]").selectOption("starttls");
@@ -577,7 +597,9 @@ test("mobile admin: import, export, settings, backups and member onboarding", as
   await p.getByLabel("允许访客使用站点 AI").check();
   await p.locator("[name=guest_quota]").fill("25");
   await p.locator("[name=quota]").fill("17");
+  const settings = p.waitForRequest("**/api/admin/settings");
   await btn(p, "保存站点设置").click();
+  expect((await settings).postDataJSON()).not.toHaveProperty("official_packs");
   await expect(p.getByText("站点规则已保存")).toBeVisible();
   await p.reload();
   await expect(p.locator("[name=quota]")).toHaveValue("17");
