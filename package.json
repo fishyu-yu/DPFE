@@ -1,6 +1,6 @@
 {
   "name": "dpfe",
-  "version": "0.1.20",
+  "version": "0.1.21",
   "description": "DPFE · 支持 Web、Android 和 iOS 的自托管期末复习平台",
   "directories": {
     "test": "tests"
@@ -12,6 +12,7 @@
     "check:edgeone": "node scripts/check-edgeone-package.mjs",
     "check:edgeone:live": "node scripts/check-edgeone.mjs",
     "test": "playwright test",
+    "version:bugfix": "npm run version:patch",
     "version:patch": "node scripts/bump-version.mjs",
     "mobile:assets": "node scripts/mobile-assets.mjs",
     "mobile:sync": "npm run build && cap sync"

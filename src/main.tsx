@@ -52,6 +52,7 @@ import {
   CalendarDays,
   UserRound,
   PanelLeft,
+  ArrowLeft,
   NotebookPen,
   Compass,
   Trophy,
@@ -75,7 +76,17 @@ const PublicCourses = lazy(() =>
   homePages().then((m) => ({ default: m.PublicCourses })),
 );
 const Courses = lazy(() => homePages().then((m) => ({ default: m.Courses })));
-import { useHome, notify, refresh, reconnect, start, go, stat } from "./store";
+import {
+  useHome,
+  notify,
+  refresh,
+  reconnect,
+  start,
+  go,
+  stat,
+  shortcutPages,
+  backFromShortcut,
+} from "./store";
 import { Button, LoadingMark, LoadingRegion, Popup, Wait } from "./common";
 import { Avatar } from "./art";
 const OnlineStudents = lazy(() =>
@@ -574,6 +585,25 @@ function App() {
         {!quiz && (
           <header>
             <div className="headerIdentity">
+              {shortcutPages.has(page) ? (
+                <button
+                  className="icon pageBack"
+                  aria-label="返回上一页"
+                  onClick={backFromShortcut}
+                >
+                  <ArrowLeft aria-hidden="true" />
+                  返回
+                </button>
+              ) : (
+                <button className="brand mobileOnly" onClick={() => go("home")}>
+                  <img
+                    className={h.site.logo ? "customLogo" : ""}
+                    src={h.site.logo || "/icon.svg"}
+                    alt=""
+                  />
+                  <span className="truncate">{h.site.name}</span>
+                </button>
+              )}
               <div className="row deskOnly">
                 <button
                   className="icon"
@@ -587,14 +617,6 @@ function App() {
                   {h.local && page === "courses" ? "公开题库" : title}
                 </span>
               </div>
-              <button className="brand mobileOnly" onClick={() => go("home")}>
-                <img
-                  className={h.site.logo ? "customLogo" : ""}
-                  src={h.site.logo || "/icon.svg"}
-                  alt=""
-                />
-                <span className="truncate">{h.site.name}</span>
-              </button>
               {h.offline ? (
                 <button
                   className="offlineBadge"
