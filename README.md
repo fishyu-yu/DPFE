@@ -1,6 +1,6 @@
 # DPFE · 期末刷题
 
-**v0.1.20** · Web / Android / iOS · 可自托管 · GPL-3.0
+**v0.1.21** · Web / Android / iOS · 可自托管 · GPL-3.0
 
 网页登录页和设置页的「下载 App」在新窗口打开 [GitHub Releases](https://github.com/fishyu-yu/DPFE/releases/latest)。本版提供正式签名的 Android APK，iOS IPA 需自行签名后安装。
 

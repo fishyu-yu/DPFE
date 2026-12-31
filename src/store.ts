@@ -228,8 +228,23 @@ export function ago(at: number) {
             day: "numeric",
           });
 }
+export const shortcutPages = new Set([
+  "stats",
+  "leaderboard",
+  "tutor",
+  "square",
+  "admin",
+]);
 export function go(path: string) {
+  const previous = location.hash;
   location.hash = "/" + path;
+  // Mark only entries created by the app. A direct link can have external history.
+  if (location.hash !== previous && shortcutPages.has(path.split("/")[0]))
+    history.replaceState({ ...history.state, dpfeBack: true }, "");
+}
+export function backFromShortcut() {
+  if (history.state?.dpfeBack && history.length > 1) history.back();
+  else location.replace("#/settings");
 }
 export function notify(msg: unknown) {
   window.dispatchEvent(

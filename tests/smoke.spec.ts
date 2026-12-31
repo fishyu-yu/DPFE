@@ -45,6 +45,64 @@ test("loading status settles into visible settings shortcuts, including reduced 
   await fits(p);
 });
 
+test("settings shortcuts return to their source, including nested rankings", async ({
+  page: p,
+}) => {
+  await demo(p);
+  await p.goto("/#/settings");
+  const shortcuts = p.getByRole("navigation", { name: "快捷入口" });
+  const back = btn(p, "返回上一页");
+  for (const [name, path] of [
+    ["学习统计", "stats"],
+    ["排行榜", "leaderboard"],
+    ["问 AI", "tutor"],
+    ["题库广场", "square"],
+  ]) {
+    await shortcuts.getByRole("button", { name }).click();
+    await expect(p).toHaveURL(new RegExp("#/" + path + "$"));
+    await expect(back).toBeInViewport();
+    if (path === "stats") {
+      await btn(p, "排行榜").click();
+      await expect(p).toHaveURL(/#\/leaderboard$/);
+      await back.click();
+      await expect(p).toHaveURL(/#\/stats$/);
+    }
+    await back.click();
+    await expect(p).toHaveURL(/#\/settings$/);
+    await expect(back).toHaveCount(0);
+  }
+});
+
+test("a direct link returns to settings without leaving the app", async ({
+  page: p,
+}) => {
+  await p.goto("/api/health");
+  await p.goto("/#/stats");
+  await btn(p, "返回上一页").click();
+  await expect(p).toHaveURL(/#\/settings$/);
+  await expect(p.getByRole("navigation", { name: "快捷入口" })).toBeVisible();
+});
+
+test("admin tabs return through the dashboard to settings", async ({
+  page: p,
+}) => {
+  const password = process.env.TEST_ADMIN_PASSWORD;
+  test.skip(!password, "Requires the isolated test administrator");
+  const login = await p.request.post("/api/auth/login", {
+    headers: { "x-study": "1" },
+    data: { name: "admin", password },
+  });
+  expect(login.ok()).toBeTruthy();
+  await p.goto("/#/settings");
+  await btn(p, "管理后台").click();
+  await btn(p, "成员").click();
+  await expect(p).toHaveURL(/#\/admin\/members$/);
+  await btn(p, "返回上一页").click();
+  await expect(p).toHaveURL(/#\/admin$/);
+  await btn(p, "返回上一页").click();
+  await expect(p).toHaveURL(/#\/settings$/);
+});
+
 test("375px: resume, grade, ask, save notes and review", async ({
   page: p,
 }) => {
@@ -154,6 +212,7 @@ test("mobile tutor keeps messages and controls in view with a long site name", a
     // A fixed grid can overflow without changing the document's scrollWidth.
     await expect(p.locator(".canvas")).toHaveJSProperty("scrollWidth", width);
     for (const target of [
+      btn(p, "返回上一页"),
       p.locator(".studyCount"),
       p.locator(".headerRight"),
       answer,
