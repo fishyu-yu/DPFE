@@ -221,7 +221,9 @@ function Editor({
           {q.chapter.includes("听力")
             ? "听力原文（用于朗读）"
             : shared && q.groupId === item.groupId
-              ? "阅读原文（修改将应用到整组）"
+              ? q.kind === "计算题"
+                ? "题组材料（修改将应用到整组）"
+                : "阅读原文（修改将应用到整组）"
               : "题目材料（可选，仅修改本题）"}
           <textarea
             rows={4}
