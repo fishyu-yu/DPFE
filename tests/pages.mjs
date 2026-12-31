@@ -41,12 +41,27 @@ try {
   for (const base of [root, cross]) {
     if (base === cross) {
       // Atomic release on the same Web host. Retain the previous hashed chunks.
-      cpSync("dist/assets", ".build/frontend/site/assets", {
+      cpSync("dist/assets", ".build/edgeone-split/site/assets", {
         force: false,
         recursive: true,
       });
-      symlinkSync(resolve(".build/frontend/site"), directory + "/next");
+      symlinkSync(resolve(".build/edgeone-split/site"), directory + "/next");
       renameSync(directory + "/next", directory + "/site");
+      const preview = await context.newPage();
+      const requests = [];
+      preview.on("request", (r) => {
+        if (new URL(r.url()).pathname.startsWith("/api/"))
+          requests.push(r.url());
+      });
+      await preview.goto("https://preview.dpfe.test:18443/");
+      await expect(preview.getByRole("alert")).toContainText("当前域名未启用");
+      expect(requests).toEqual([]);
+      expect(
+        await preview.evaluate(
+          async () => (await navigator.serviceWorker.getRegistrations()).length,
+        ),
+      ).toBe(0);
+      await preview.close();
       const switched = page.evaluate(
         () =>
           new Promise((resolve) => {

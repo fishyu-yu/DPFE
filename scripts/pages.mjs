@@ -7,11 +7,15 @@ import {
 } from "node:fs";
 
 const platform = process.argv[2];
-if (!["frontend", "cloudflare", "edgeone"].includes(platform))
-  throw Error("Expected frontend, cloudflare or edgeone");
+if (!["frontend", "cloudflare", "edgeone", "edgeone-split"].includes(platform))
+  throw Error("Expected frontend, cloudflare, edgeone or edgeone-split");
 const root = ".build/" + platform;
 const site = root + "/site";
-rmSync(root, { recursive: true, force: true });
+// A linked Makers project can have CLI credentials outside site/.
+rmSync(platform === "edgeone-split" ? site : root, {
+  recursive: true,
+  force: true,
+});
 mkdirSync(root, { recursive: true });
 cpSync(process.argv[3] ?? "dist", site, { recursive: true });
 const worker = site + "/offline-worker.js";
@@ -48,7 +52,7 @@ if (platform === "cloudflare") {
       )
       .join("\n\n") + "\n",
   );
-} else if (platform === "edgeone") {
+} else if (platform === "edgeone" || platform === "edgeone-split") {
   // The extracted project is self-contained. Only site/ is publishable.
   writeFileSync(
     root + "/edgeone.json",

@@ -1,8 +1,8 @@
 # DPFE · 期末刷题
 
-**v0.1.19** · Web / Android / iOS · 可自托管 · GPL-3.0
+**v0.1.20** · Web / Android / iOS · 可自托管 · GPL-3.0
 
-**v0.1.19 不提供 Android APK。** 网页登录页和设置页的「下载 App」在新窗口打开 [GitHub Releases](https://github.com/fishyu-yu/DPFE/releases/latest)。未签名的 iOS IPA 需自行签名。
+**本版不提供 Android APK。** 网页登录页和设置页的「下载 App」在新窗口打开 [GitHub Releases](https://github.com/fishyu-yu/DPFE/releases/latest)。未签名的 iOS IPA 需自行签名。
 
 DPFE 是一个开源的期末复习平台。把老师发的试卷、讲义或表格整理成题库，按章节练习，考前再做一套限时模考。题库可以和同学共享，错题、笔记、收藏和复习进度按账号独立保存。
 
@@ -35,16 +35,23 @@ DPFE 是一个开源的期末复习平台。把老师发的试卷、讲义或表
 |适用场景|启动与文档|
 |---|---|
 |现有站点、大项目：默认一体化|`docker compose up -d --build --wait`，沿用原配置、卷和命令，无需迁移|
-|小项目：静态托管 + 独立 API|新 VPS 运行下方命令，再按 [EdgeOne Git 自动部署](docs/edgeone.md) 连接仓库，只填 `VITE_API_BASE_URL=https://api.example.org`|
-|小项目：同源静态加速|新 VPS 运行 `sh scripts/install-backend.sh`，按 [Cloudflare Pages](docs/cloudflare.md) 配置 Worker，或给 EdgeOne 另配可信分源入口|
+|现有站点：可选 EdgeOne 双域分离|[分离与回退](docs/edgeone.md)：新 Web 域名托管静态包，老域名保留 `/api`、App 和 Cookie，显式叠加 `deploy/compose.edgeone.yaml` 才切换|
+|新站点：静态托管 + 独立 API|新 VPS 运行下方命令，再按 [EdgeOne Git 自动部署](docs/edgeone.md) 设置 `WEB_FRONTEND_ORIGIN` 和 `VITE_API_BASE_URL`|
+|小项目：同源静态加速|新 VPS 运行 `sh scripts/install.sh --mode backend`，按 [Cloudflare Pages](docs/cloudflare.md) 配置 Worker，或给 EdgeOne 另配可信分源入口|
 
-**新装分离后端**：在仓库根或 `dpfe-backend.tar.gz` 解包目录运行（需 Docker Compose v2 和 curl；加 `--dry-run` 预检）。请替换为真实的同站 HTTPS 子域。已有一体化站点不要执行此脚本。
+**统一安装指令**：在源码根或部署包解包目录运行（需要 Docker Compose v2 和 curl；加 `--dry-run` 预检）。默认全自动部署一体化站点；加 `--mode backend` 只部署后端，前端按 [EdgeOne 双通道文档](docs/edgeone.md) 接入。
 
 ```sh
-WEB_ALLOWED_ORIGINS=https://exam.example.org sh scripts/install-backend.sh
+sh scripts/install.sh
 ```
 
-按[HTTPS 入口](docs/deployment.md#https-入口)将 `api.example.org` 反代到本机 8010，前端绑定 `exam.example.org`。保护好首次输出的密码，登录后移除初始化配置。预览不得连接生产库。
+```sh
+sh scripts/install.sh --mode backend --frontend-origin https://web.example.org
+```
+
+旧命令 `sh scripts/install-backend.sh` 保留，默认等价于后端模式。安装完成后，脚本会输出健康检查地址、管理员密码保存提醒，以及后端模式所需的 `WEB_FRONTEND_ORIGIN` / `VITE_API_BASE_URL` 和 EdgeOne 文档入口。
+
+后端模式完成后，按[HTTPS 入口](docs/deployment.md#https-入口)将 API 域名反代到本机 8010，再按 [EdgeOne 双通道文档](docs/edgeone.md) 接入前端。保护好首次输出的密码，登录后移除初始化配置。预览不得连接生产库。
 
 [部署与回滚](docs/deployment.md) · [403、411、413、502、资源 404 与 App 探测](docs/deployment.md#故障索引) · [验收矩阵](docs/deployment.md#验收矩阵)
 

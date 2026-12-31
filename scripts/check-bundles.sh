@@ -33,6 +33,16 @@ done
   curl -fsS "$url/api/home" | python -c 'import json,sys; assert json.load(sys.stdin)["ai"]["limit"] == 17'
   check_progress
   docker compose -p "$project" stop
+  export WEB_FRONTEND_ORIGIN=https://web.dpfe.test ALLOW_GUEST=1
+  split=(docker compose -p "$project" -f compose.yaml -f deploy/compose.edgeone.yaml)
+  "${split[@]}" up --build --wait --force-recreate
+  "${split[@]}" exec -T dppffe test ! -d /app/dist
+  test "$(curl -sS -o /dev/null -w '%{redirect_url}' "$url/")" = "$WEB_FRONTEND_ORIGIN/"
+  curl -fsS -X OPTIONS "$url/api/auth/login" -H "Origin: $WEB_FRONTEND_ORIGIN" \
+      -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type,x-study' \
+      -D - -o /dev/null | grep -iF "access-control-allow-origin: $WEB_FRONTEND_ORIGIN"
+  check_progress
+  "${split[@]}" stop
 )
 (
   cd "$work/lite"

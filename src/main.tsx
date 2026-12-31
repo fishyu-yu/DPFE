@@ -730,7 +730,14 @@ function App() {
   );
 }
 
-if (!native && import.meta.env.PROD && "serviceWorker" in navigator) {
+const webOrigin = import.meta.env.DPFE_FRONTEND_ORIGIN;
+const wrongHost = !native && webOrigin && webOrigin !== location.origin;
+if (
+  !native &&
+  !wrongHost &&
+  import.meta.env.PROD &&
+  "serviceWorker" in navigator
+) {
   void navigator.serviceWorker
     .register("/offline-worker.js")
     .catch(() => notify("当前浏览器无法离线加载页面"));
@@ -743,8 +750,15 @@ createRoot(document.getElementById("root")!).render(
     {ios && /\biPhone\b/.test(navigator.userAgent) && <DynamicIslandBrand />}
     {native && <LaunchCover />}
     <Notice />
-    <LoadingRegion>
-      <App />
-    </LoadingRegion>
+    {wrongHost ? (
+      <div className="login" role="alert">
+        <h1>当前域名未启用</h1>
+        <p>此版本仅在 {webOrigin} 提供服务，未连接后端。</p>
+      </div>
+    ) : (
+      <LoadingRegion>
+        <App />
+      </LoadingRegion>
+    )}
   </>,
 );

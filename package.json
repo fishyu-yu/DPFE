@@ -1,6 +1,6 @@
 {
   "name": "dpfe",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "description": "DPFE · 支持 Web、Android 和 iOS 的自托管期末复习平台",
   "directories": {
     "test": "tests"
@@ -8,6 +8,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:edgeone": "tsc --noEmit && node scripts/build-edgeone.mjs",
+    "check:edgeone": "node scripts/check-edgeone-package.mjs",
+    "check:edgeone:live": "node scripts/check-edgeone.mjs",
     "test": "playwright test",
     "version:patch": "node scripts/bump-version.mjs",
     "mobile:assets": "node scripts/mobile-assets.mjs",
@@ -83,7 +86,9 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "fflate": "0.8.2",
     "prettier": "^3.10.3",
+    "tldts": "7.6.10",
     "typescript": "^5.9.3",
     "vite": "^7.3.8"
   },

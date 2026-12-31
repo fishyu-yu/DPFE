@@ -1,0 +1,10 @@
+services:
+  dppffe:
+    image: ${DPFE_EDGEONE_IMAGE:-dpfe-edgeone-api}:${APP_REVISION:-local}
+    build:
+      context: ${DPFE_BACKEND_DIR:-.}
+      target: service
+    environment:
+      COOKIE_SECURE: "1"
+      WEB_FRONTEND_ORIGIN: ${WEB_FRONTEND_ORIGIN:?Set the exact EdgeOne HTTPS origin}
+      WEB_ALLOWED_ORIGINS: ${WEB_FRONTEND_ORIGIN:?Set the exact EdgeOne HTTPS origin}

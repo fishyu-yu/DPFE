@@ -1,7 +1,7 @@
 {
   "installCommand": "npm ci",
-  "buildCommand": "npm run build && node scripts/pages.mjs edgeone",
-  "outputDirectory": ".build/edgeone/site",
+  "buildCommand": "npm run build:edgeone",
+  "outputDirectory": ".build/edgeone-split/site",
   "nodeVersion": "24.11.0",
   "redirects": [
     {

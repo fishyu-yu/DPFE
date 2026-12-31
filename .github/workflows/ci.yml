@@ -71,12 +71,18 @@ jobs:
           cp tests/pages-runtime.mjs .build/cf-check/
           node .build/cf-check/pages-runtime.mjs
           npm install --prefix .build/eo-check --no-save --no-fund --no-audit @edgeone/makers@1.0.6
-          (
-            cd .build/edgeone
-            ../eo-check/node_modules/.bin/makers build
-            diff -qr -x .edgeone-assets-config.json site .edgeone/assets
-            node -e 'require("node:assert/strict").equal(require("./.edgeone/assets/.edgeone-assets-config.json").needsFallback, false)'
-          )
+          for site in edgeone edgeone-split; do
+            if [ "$site" = edgeone-split ]; then
+              WEB_FRONTEND_ORIGIN=https://web.dpfe.test:18443 VITE_API_BASE_URL=https://api.dpfe.test:18444 npm run build:edgeone
+              WEB_FRONTEND_ORIGIN=https://web.dpfe.test:18443 VITE_API_BASE_URL=https://api.dpfe.test:18444 npm run check:edgeone
+            fi
+            (
+              cd ".build/$site"
+              ../eo-check/node_modules/.bin/makers build
+              diff -qr -x .edgeone-assets-config.json site .edgeone/assets
+              node -e 'require("node:assert/strict").equal(require("./.edgeone/assets/.edgeone-assets-config.json").needsFallback, false)'
+            )
+          done
           (cd .build/releases && sha256sum -c SHA256SUMS)
           mkdir artifacts
           cp .build/releases/{dpfe-*.zip,dpfe-*.tar.gz,SHA256SUMS} artifacts/
@@ -263,11 +269,12 @@ jobs:
           python -m pip install -r requirements.lock
           sudo apt-get update
           sudo apt-get install -y nginx
-          VITE_API_BASE_URL=https://api.dpfe.test:18444 npx vite build --outDir .build/cross
+          WEB_FRONTEND_ORIGIN=https://web.dpfe.test:18443 VITE_API_BASE_URL=https://api.dpfe.test:18444 npm run build:edgeone
+          WEB_FRONTEND_ORIGIN=https://web.dpfe.test:18443 VITE_API_BASE_URL=https://api.dpfe.test:18444 npm run check:edgeone
           python tests/pages.py
           # Even in the alternate Web bundle, native sessions must use the selected server.
           work=$(mktemp -d)
-          ln -s "$PWD/.build/cross" "$work/dist"
+          ln -s "$PWD/.build/edgeone-dist" "$work/dist"
           (cd "$work" && exec python -m uvicorn backend.main:app --app-dir "$GITHUB_WORKSPACE" --port 18014 --no-access-log) &
           pid=$!
           trap 'kill "$pid"' EXIT

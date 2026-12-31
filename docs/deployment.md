@@ -6,7 +6,8 @@
 |---|---|---|---|
 |传统一体化|源码 full 或 lite 的 prebuilt|单个 FastAPI 同时提供 dist 和 API|同源 sid|
 |[Cloudflare Pages](cloudflare.md) 或 [EdgeOne Pages](edgeone.md) 加分源入口|默认静态包，保留 /api|入口将 /api 和 /api/* 送到同一服务|同源 sid|
-|独立 API|构建时指定 HTTPS API 根地址|只开放 API 域名，精确允许 Web 来源|同站不同源 sid|
+|[EdgeOne 双域分离](edgeone.md)|`npm run build:edgeone` 单独构建前端和 ZIP|显式叠加 `deploy/compose.edgeone.yaml`，原 `/api` 不变，旧网页入口 302 指向静态站|保留 API 域名的 sid 与原生 Token|
+|独立 API（通用）|构建时指定 HTTPS API 根地址|只开放 API 域名，精确允许 Web 来源|同站不同源 sid|
 
 示例域名仅作演示。一个站点选择一种 Web 接入。官方老 App 默认访问 https://exam.f1shyu.com/api/health 和同域 API，未保留这些路径前不能切成纯静态站。App 继续用自建 HTTPS 服务器、能力检查和无 Cookie Token。分离无需改数据库、原生包或另购数据库服务。
 
@@ -14,18 +15,31 @@
 
 **现有站点和大项目继续一体化**：保留 `.env`、原项目名和实际卷名，在仓库根或 lite 解包目录执行 `docker compose up -d --build --wait`。不需要运行安装脚本或填写分离变量。
 
+### 一条命令安装两种模式
+
+统一入口是 `sh scripts/install.sh`：默认 `--mode integrated`，自动创建一体化 `full` 服务；使用 `sh scripts/install.sh --mode backend --frontend-origin https://web.example.org` 则创建不带 `dist` 的 `service` 后端。两种模式都会生成安全的管理员初始密码、创建 Compose 配置、启动并检查 `/api/health`。旧的 `scripts/install-backend.sh` 仍保留并默认执行后端模式。
+
+- 一体化模式完成后直接访问反代后的站点，不需要 EdgeOne。
+- 后端模式完成后，脚本会打印 API 反代地址、`WEB_FRONTEND_ORIGIN`、`VITE_API_BASE_URL` 和 [EdgeOne 双通道文档](edgeone.md)；先完成 HTTPS API，再部署静态前端。
+- 不要在已有生产目录无备份地切换模式；已有 `.env` 的目标与请求模式不一致时脚本会拒绝启动。
+
+```sh
+sh scripts/install.sh --mode integrated
+sh scripts/install.sh --mode backend --frontend-origin https://web.example.org
+```
+
 ### 小项目：一条命令新装分离后端
 
 在新 VPS 上准备 Docker Engine、支持 BuildKit 和 `--wait` 的 Compose v2、curl。进入仓库根或将 `dpfe-backend.tar.gz` 解到空目录后进入该目录。无需 Node 或预先复制 `.env`。将示例前端域名换成自己的：
 
 ```sh
-WEB_ALLOWED_ORIGINS=https://exam.example.org sh scripts/install-backend.sh
+sh scripts/install.sh --mode backend --frontend-origin https://web.example.org
 ```
 
-- 同源分流省略 `WEB_ALLOWED_ORIGINS=…`。可用 `PORT=18010`，或传 `--port 18010 --web-allowed-origins https://exam.example.org`；加 `--dry-run` 只预览，不执行 Docker、不写文件。请先确认项目名、端口和卷未被占用。
-- 新建 `.env` 权限 600，使用 `service`、本机 8010、独立卷 `dpfe-backend-study`、安全 Cookie，关闭体验账号及公开练习。脚本启动并检查 `/api/health`。请在私密终端保存仅首次成功时显示的管理员密码；若首次启动中断，密码仍在 `.env`，排查用 `docker compose logs --tail=100 dppffe`。
+- 可用 `--port 18010` 或 `--web-allowed-origins https://exam.example.org`；使用 EdgeOne 时优先用 `--frontend-origin https://web.example.org`，它会同时设置唯一来源白名单和 `WEB_FRONTEND_ORIGIN`。加 `--dry-run` 只预览，不执行 Docker、不写文件。
+- 新建 `.env` 权限 600，后端模式使用 `service`、本机 8010、独立卷 `dpfe-backend-study`、Secure Cookie；脚本启动并检查 `/api/health`。请在私密终端保存仅首次成功时显示的管理员密码；若首次启动中断，密码仍在 `.env`，排查用 `docker compose logs --tail=100 dppffe`。
 - 重跑保留 `.env`，不重置密码，忽略传入的端口与来源。已有其他构建目标时拒绝切换；**缺少 `BUILD_TARGET` 时只追加 `BUILD_TARGET=service`**。新建或补配置前若发现同项目已有容器，或新建时发现同名卷，会中止。不要在旧站目录试装；迁移按[回滚手册](#迁移和回滚)操作。改配置时直接编辑 `.env` 再运行 Compose。
-- 按[HTTPS 入口](#https-入口)将 `api.example.org` 反代到本机端口，确认 `https://api.example.org/api/health` 返回 `ok: true`。按 [EdgeOne](edgeone.md) 连接 Git 仓库，生产只填 `VITE_API_BASE_URL=https://api.example.org`；或按 [Cloudflare](cloudflare.md) 配置同源分流。首次从前端登录后移除 `.env` 中的 `ADMIN_PASSWORD` 并执行 `docker compose up -d --wait`，这不会修改数据库中已有的密码。
+- 按[HTTPS 入口](#https-入口)将 `api.example.org` 反代到本机端口，确认 `https://api.example.org/api/health` 返回 `ok: true`。按 [EdgeOne](edgeone.md) 连接 Git 仓库，生产设置 `WEB_FRONTEND_ORIGIN=https://web.example.org` 和 `VITE_API_BASE_URL=https://api.example.org`；或按 [Cloudflare](cloudflare.md) 配置同源分流。首次从前端登录后移除 `.env` 中的 `ADMIN_PASSWORD` 并执行 `docker compose up -d --wait`，这不会修改数据库中已有的密码。
 
 ### 备选：手动启动与隔离排障
 
@@ -101,8 +115,8 @@ GitHub Actions 的 dpfe-pages 与本地 .build/releases 包含 SHA256SUMS 和下
 |---|---|
 |dpfe-frontend.zip|纯静态 site，在入口配置管理跳转、404、安全头和 API 路由。可参考 edgeone.json 中的安全头|
 |dpfe-cloudflare.zip|site 包含高级模式 Worker，见 [CF](cloudflare.md)|
-|dpfe-edgeone.zip|备选直传项目，根 edgeone.json 指向 site，不含构建命令。Git 导入则使用仓库根配置，输出 .build/edgeone/site，见 [EO](edgeone.md)|
-|dpfe-backend.tar.gz|后端、Dockerfile、Compose、.env.example、反代模板与 `scripts/install-backend.sh`。解到空目录后按上方命令启动，无需 Node|
+|dpfe-edgeone.zip|原同源包，需要外部 `/api` 分流。双域分离使用 `npm run build:edgeone` 的 `.build/edgeone-split/site` 或 `.build/dpfe-edgeone-split.zip`，见 [EO](edgeone.md)|
+|dpfe-backend.tar.gz|后端、Dockerfile、Compose、.env.example、两种模式安装脚本、反代模板与更新说明。解到空目录后按上方命令启动，无需 Node|
 |dpfe-lite.tar.gz|空目录解开，按原命令启动 prebuilt|
 
 固定文件包括 HTML、theme.js、offline-worker.js、Java Worker、WASM、bin、图标与清单，浏览器和边缘都应重新验证。只有带内容哈希的 assets 才适合一年 immutable。平台模板保守采用 no-cache。旧标签页可能首次加载旧懒加载块，发布前可用 `cp -rn 上一版/site/assets/. dist/assets/` 合并上一版可信的哈希文件后再组装。只保留前一版增量，勿覆盖新入口和固定文件。Service Worker 完整预缓存后接管，保留上一份 shell，API 不进缓存。切换后先联网刷新并确认新 Worker 激活。离线 Java 首次编译仍需下载资源。
@@ -164,7 +178,7 @@ curl -fsS http://127.0.0.1:8010/api/health
 python -m unittest discover -s tests -v
 node --test tests/worker.mjs
 npm run build
-VITE_API_BASE_URL=https://api.dpfe.test:18444 npx vite build --outDir .build/cross
+WEB_FRONTEND_ORIGIN=https://web.dpfe.test:18443 VITE_API_BASE_URL=https://api.dpfe.test:18444 npm run build:edgeone
 python tests/pages.py
 ```
 

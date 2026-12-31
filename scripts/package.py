@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -64,8 +65,11 @@ def check(name, root):
             ".env.example",
         ]
         if name == "backend":
-            required.append("scripts/install-backend.sh")
-            assert (root / "scripts/install-backend.sh").stat().st_mode & 0o111
+            required += ["scripts/install-backend.sh", "scripts/install.sh"]
+            assert (
+                os.name == "nt"
+                or (root / "scripts/install-backend.sh").stat().st_mode & 0o111
+            )
             subprocess.run(
                 ["sh", "scripts/install-backend.sh", "--dry-run"],
                 cwd=root,
@@ -130,9 +134,10 @@ def package(name):
             copy(root, path)
         target = "service" if name == "backend" else "prebuilt"
         if name == "backend":
-            installer = "scripts/install-backend.sh"
-            copy(root, installer)
-            (root / installer).chmod(0o755)
+            copy(root, "deploy/compose.edgeone.yaml")
+            for installer in ("scripts/install-backend.sh", "scripts/install.sh"):
+                copy(root, installer)
+                (root / installer).chmod(0o755)
         (root / "compose.yaml").write_text(
             Path("compose.yaml")
             .read_text()
