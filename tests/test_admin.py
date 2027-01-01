@@ -56,6 +56,7 @@ class AdminTests(unittest.TestCase):
         )
 
     def test_retired_distribution_keeps_existing_practice_private(self):
+        self.addCleanup(main.attempts.clear)
         self.assertEqual(self.admin.get("/api/admin/packs").status_code, 404)
         self.assertEqual(self.peer.get("/api/packs").status_code, 404)
         self.assertEqual(
