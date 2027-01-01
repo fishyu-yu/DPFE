@@ -9,6 +9,45 @@ const version = JSON.parse(readFileSync("package.json", "utf8")).version;
 test.use({ hasTouch: true, isMobile: true });
 
 for (const platform of ["ios", "android"]) {
+  test(`${platform} shortcuts return to My without leaving the app`, async ({
+    page,
+    request,
+  }) => {
+    const password = process.env.TEST_ADMIN_PASSWORD;
+    test.skip(!password, "Requires the isolated test administrator");
+    const login = await request.post("/api/auth/login", {
+      headers: { "x-study": "1" },
+      data: { name: "admin", password },
+    });
+    expect(login.ok()).toBeTruthy();
+    await defaultSite(page, request);
+    if (platform === "ios") await simulateIOS(page);
+    await page.goto("/#/settings");
+    const shortcuts = page.getByRole("navigation", { name: "快捷入口" });
+    const back = page.getByRole("button", { name: "返回上一页" });
+    for (const name of [
+      "学习统计",
+      "排行榜",
+      "问 AI",
+      "题库广场",
+      "管理后台",
+    ]) {
+      await shortcuts.getByRole("button", { name }).tap();
+      await expect(back).toBeInViewport();
+      await back.tap();
+      await expect(page).toHaveURL(/#\/settings$/);
+      await expect(shortcuts).toBeVisible();
+    }
+    if (platform === "android") {
+      await shortcuts.getByRole("button", { name: "学习统计" }).tap();
+      await expect(back).toBeVisible();
+      await page.evaluate(() =>
+        Reflect.get(window, "device").events.backButton({ canGoBack: true }),
+      );
+      await expect(page).toHaveURL(/#\/settings$/);
+    }
+  });
+
   test(`${platform} theme, reduced-motion launch and system file export`, async ({
     page,
     request,

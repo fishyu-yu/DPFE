@@ -151,18 +151,6 @@ small,
 .listRow:last-child {
   border-bottom: none;
 }
-.officialPackRow > :first-child {
-  flex: 1 1 18em;
-}
-.officialPackRow > .row {
-  margin-left: auto;
-}
-.officialPackRow p {
-  margin: 4px 0;
-}
-.officialPackRow [role="alert"] {
-  width: 100%;
-}
 button,
 a {
   cursor: pointer;
@@ -405,6 +393,16 @@ header {
   min-width: 0;
   gap: 14px;
   margin-right: 6px;
+}
+.icon.pageBack {
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  min-height: 44px;
+  padding-inline: 8px;
+  margin-left: -8px;
+  font-size: 15px;
+  color: var(--ink);
 }
 .headerRight {
   gap: 20px;
@@ -2580,12 +2578,10 @@ main[data-pull="refreshing"] > .pullIndicator {
   .courseHead {
     gap: 12px;
   }
-  .courseHead > .row,
-  .officialPackRow > .row {
+  .courseHead > .row {
     width: 100%;
   }
-  .courseHead > .row button,
-  .officialPackRow > .row button {
+  .courseHead > .row button {
     flex: 1 1 auto;
   }
   .inlineStats > * {
