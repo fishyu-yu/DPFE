@@ -395,7 +395,7 @@ header {
   margin-right: 6px;
 }
 .icon.pageBack {
-  align-items: center;
+  grid-auto-flow: column;
   gap: 4px;
   width: auto;
   min-height: 44px;

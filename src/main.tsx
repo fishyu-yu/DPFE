@@ -584,7 +584,7 @@ function App() {
             <div className="headerIdentity">
               {shortcutPages.has(page) ? (
                 <button
-                  className="icon mobileOnly pageBack"
+                  className="icon withoutSidebar pageBack"
                   aria-label="返回上一页"
                   onClick={backFromShortcut}
                 >

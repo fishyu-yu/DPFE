@@ -73,6 +73,23 @@ test("settings shortcuts return to their source, including nested rankings", asy
   }
 });
 
+test("folded desktop shortcuts have a way back without reopening the sidebar", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await demo(page);
+  await page.goto("/#/settings");
+  await page.getByTitle("切换侧边栏").click();
+  const shortcuts = page.getByRole("navigation", { name: "快捷入口" });
+  await shortcuts.getByRole("button", { name: "学习统计" }).click();
+  await btn(page, "返回上一页").click();
+  await expect(shortcuts).toBeVisible();
+  await page.getByTitle("切换侧边栏").click();
+  await btn(page, "学习统计").click();
+  await expect(page.getByRole("heading", { name: "学习统计" })).toBeVisible();
+  await expect(btn(page, "返回上一页")).toBeHidden();
+});
+
 test("a direct link returns to settings without leaving the app", async ({
   page: p,
 }) => {
