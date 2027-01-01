@@ -141,11 +141,9 @@ function Passage({
       <summary>
         {number
           ? "填空原文"
-          : q.kind === "计算题" && q.groupId && q.groupId !== "-"
-            ? "题组材料"
-            : continuous || q.chapter.includes("阅读")
-              ? "阅读原文"
-              : "题目材料"}
+          : continuous || q.chapter.includes("阅读")
+            ? "阅读原文"
+            : "题目材料"}
       </summary>
       <div
         tabIndex={0}

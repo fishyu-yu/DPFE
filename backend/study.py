@@ -6,11 +6,6 @@ from .questions import group_readings, uid
 from .syllabus_2026 import rows
 
 
-# Old snapshots remain available to members who already joined them. Neither
-# snapshots nor their seed bank are editable courses in the admin dashboard.
-MANAGED_COURSE = "owner NOT IN ('pack','pack_source')"
-
-
 def migrate(c, path, version, fn):
     c.execute("BEGIN IMMEDIATE")
     try:

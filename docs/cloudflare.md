@@ -1,6 +1,6 @@
 # Cloudflare Pages 部署
 
-推荐同源模式。浏览器和 App 访问同一公开站点。静态文件直出，只有 /api 与 /api/* 进入高级模式 _worker.js。在新 VPS 的仓库根或后端包目录运行 `sh scripts/install.sh --mode backend`，按 [HTTPS 入口](deployment.md#https-入口)配置带回源密钥的同源虚拟主机。请勿把 _redirects 当外域代理，也不要依赖控制台拖 ZIP 编译 Functions。
+推荐同源模式。浏览器和 App 访问同一公开站点。静态文件直出，只有 /api 与 /api/* 进入高级模式 _worker.js。在新 VPS 的仓库根或后端包目录运行 `sh scripts/install-backend.sh`，按 [HTTPS 入口](deployment.md#https-入口)配置带回源密钥的同源虚拟主机。请勿把 _redirects 当外域代理，也不要依赖控制台拖 ZIP 编译 Functions。
 
 ## Git 导入
 

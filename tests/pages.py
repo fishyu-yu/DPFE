@@ -195,6 +195,9 @@ def run():
     with ExitStack() as stack:
         work = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         subprocess.run(["node", "scripts/pages.mjs", "edgeone"], check=True)
+        subprocess.run(
+            ["node", "scripts/pages.mjs", "frontend", ".build/cross"], check=True
+        )
         (work / "site").symlink_to(Path(".build/edgeone/site").resolve())
         subprocess.run(
             [
@@ -248,7 +251,6 @@ def run():
                 ALLOW_GUEST="1",
                 COOKIE_SECURE="1",
                 WEB_ALLOWED_ORIGINS=WEB,
-                WEB_FRONTEND_ORIGIN=WEB,
                 AI_BASE=f"http://127.0.0.1:{provider.server_port}",
                 AI_KEY="test",
                 AI_MODEL="mock",

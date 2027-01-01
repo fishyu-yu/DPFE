@@ -6,45 +6,28 @@ fail() {
     exit 1
 }
 
-mode=backend
 dry_run=0
 port=${PORT:-8010}
 origins=${WEB_ALLOWED_ORIGINS:-}
-frontend_origin=${WEB_FRONTEND_ORIGIN:-}
 while [ "$#" -gt 0 ]; do
     case $1 in
-        --mode)
-            [ "$#" -ge 2 ] || fail '--mode 缺少参数'
-            case $2 in backend|integrated) mode=$2 ;; *) fail '--mode 只能是 backend 或 integrated' ;; esac
-            shift ;;
         --dry-run) dry_run=1 ;;
-        --port|--web-allowed-origins|--frontend-origin)
+        --port|--web-allowed-origins)
             [ "$#" -ge 2 ] || fail "$1 缺少参数"
-            case $1 in
-                --port) port=$2 ;;
-                --web-allowed-origins) origins=$2 ;;
-                --frontend-origin) origins=$2; frontend_origin=$2 ;;
-            esac
+            if [ "$1" = --port ]; then port=$2; else origins=$2; fi
             shift ;;
         -h|--help)
-            echo 'sh scripts/install-backend.sh [--mode backend|integrated] [--dry-run] [--port 8010] [--web-allowed-origins https://exam.example.org] [--frontend-origin https://web.example.org]'
+            echo 'sh scripts/install-backend.sh [--dry-run] [--port 8010] [--web-allowed-origins https://exam.example.org]'
             exit 0 ;;
         *) fail '未知参数，请用 --help 查看用法' ;;
     esac
     shift
 done
 
-target=service
-volume_name=dpfe-backend-study
-if [ "$mode" = integrated ]; then
-    target=full
-    volume_name=dppffe-study
-fi
-
 CDPATH= cd "$(dirname "$0")/.." || fail '找不到安装目录'
 [ -f compose.yaml ] || fail '请在源码或完整后端包中运行'
 [ ! -L .env ] && { [ ! -e .env ] || [ -f .env ]; } || fail '.env 必须是普通文件'
-unset PORT WEB_ALLOWED_ORIGINS WEB_FRONTEND_ORIGIN BUILD_TARGET ADMIN_USER ADMIN_PASSWORD COOKIE_SECURE ALLOW_GUEST ALLOW_PUBLIC_PRACTICE BIND_IP VOLUME_NAME
+unset PORT WEB_ALLOWED_ORIGINS BUILD_TARGET ADMIN_USER ADMIN_PASSWORD COOKIE_SECURE ALLOW_GUEST ALLOW_PUBLIC_PRACTICE BIND_IP VOLUME_NAME
 
 setting() {
     awk -v key="$1" '
@@ -69,14 +52,12 @@ if [ -f .env ]; then
     port=$(setting PORT) || port=8010
     port=${port:-8010}
     if current_target=$(setting BUILD_TARGET); then
-        [ "$current_target" = "$target" ] || fail "已有 BUILD_TARGET 不是 $target，拒绝切换现有部署。请按迁移文档操作。"
+        [ "$current_target" = service ] || fail '已有 BUILD_TARGET 不是 service，拒绝切换现有部署。请按迁移文档操作。'
         action=keep
     else
         action=append
-        echo "仅追加缺失的 BUILD_TARGET=$target。"
+        echo '仅追加缺失的 BUILD_TARGET=service。'
     fi
-    origins=$(setting WEB_ALLOWED_ORIGINS) || origins=
-    frontend_origin=$(setting WEB_FRONTEND_ORIGIN) || frontend_origin=
 elif [ -n "$origins" ]; then
     printf '%s\n' "$origins" | awk -F, '
         NR != 1 { exit 1 }
@@ -93,30 +74,16 @@ case $port in ''|0*|*[!0-9]*) fail 'PORT 应为 1–65535' ;; esac
 health="http://127.0.0.1:$port/api/health"
 
 env_content() {
-    secure=1
-    if [ "$mode" = integrated ]; then secure=0; fi
-    printf '%s\n' "BUILD_TARGET=$target" BIND_IP=127.0.0.1 "PORT=$port" "VOLUME_NAME=$volume_name" \
-        ADMIN_USER=admin "ADMIN_PASSWORD=$1" "COOKIE_SECURE=$secure" ALLOW_GUEST=0 ALLOW_PUBLIC_PRACTICE=0 \
-        "WEB_ALLOWED_ORIGINS=$origins" "WEB_FRONTEND_ORIGIN=$frontend_origin"
+    printf '%s\n' BUILD_TARGET=service BIND_IP=127.0.0.1 "PORT=$port" VOLUME_NAME=dpfe-backend-study \
+        ADMIN_USER=admin "ADMIN_PASSWORD=$1" COOKIE_SECURE=1 ALLOW_GUEST=0 ALLOW_PUBLIC_PRACTICE=0 \
+        "WEB_ALLOWED_ORIGINS=$origins"
 }
 
-if [ "$mode" = integrated ] && [ -n "$origins" ]; then
-    fail '一体化模式不需要跨域来源；请使用 --mode backend 部署 EdgeOne API'
-fi
-
-if [ -n "$frontend_origin" ]; then
-    printf '%s\n' "$frontend_origin" | awk '
-        NR != 1 || $0 !~ /^https:\/\/[a-z0-9.-]+(:[0-9]+)?$/ { exit 1 }
-    ' || fail '前端来源需为精确小写 HTTPS 根地址，不含路径或尾斜线'
-    [ "$origins" = "$frontend_origin" ] || fail 'WEB_FRONTEND_ORIGIN 必须与唯一的 WEB_ALLOWED_ORIGINS 相同'
-fi
-
 if [ "$dry_run" = 1 ]; then
-    echo "[dry-run] 部署模式：$mode"
     echo '[dry-run] 检查 Docker Engine、Docker Compose v2 和 curl'
     if [ "$action" != keep ]; then echo '[dry-run] 检查当前项目是否已有 dppffe 容器'; fi
     if [ "$action" = create ]; then
-        if [ "$mode" = integrated ]; then echo '[dry-run] 检查 dppffe-study 卷是否已存在'; else echo '[dry-run] 检查 dpfe-backend-study 卷是否已存在'; fi
+        echo '[dry-run] 检查 dpfe-backend-study 卷是否已存在'
         echo '[dry-run] 新建 .env (600)：'
         env_content '********'
     fi
@@ -136,35 +103,23 @@ if [ "$action" != keep ]; then
 fi
 if [ "$action" = create ]; then
     volumes=$(docker volume ls -q) || fail '无法检查数据卷'
-    if printf '%s\n' "$volumes" | grep -qx "$volume_name"; then
-        fail "$volume_name 卷已存在，请恢复原 .env 或手动选择独立卷"
+    if printf '%s\n' "$volumes" | grep -qx dpfe-backend-study; then
+        fail 'dpfe-backend-study 卷已存在，请恢复原 .env 或手动选择独立卷'
     fi
     password=$(od -An -v -N24 -tx1 /dev/urandom | tr -d ' \n')
     [ "${#password}" = 48 ] || fail '无法生成安全密码'
     (umask 077; set -C; env_content "$password" > .env) || fail '无法安全创建 .env'
 elif [ "$action" = append ]; then
-    printf '\nBUILD_TARGET=%s\n' "$target" >> .env || fail '无法追加 BUILD_TARGET'
+    printf '\nBUILD_TARGET=service\n' >> .env || fail '无法追加 BUILD_TARGET'
 fi
 
 docker compose up -d --build --wait || fail 'Compose 启动失败；保留 .env，重试不会重置密码'
 result=$(curl --noproxy '*' --max-time 10 -fsS "$health") || fail '本机健康检查失败'
 printf '%s\n' "$result" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true' || fail '健康检查未返回 ok=true'
+printf '后端已就绪：%s\n' "$health"
 if [ "$action" = create ]; then
     printf '管理员 admin 初始密码（仅显示一次）：%s\n' "$password"
     echo '请安全保存，首次登录后从 .env 移除 ADMIN_PASSWORD 并执行 docker compose up -d --wait。'
 fi
-echo "部署模式：$mode"
-if [ "$mode" = integrated ]; then
-    printf '一体化站点已就绪：%s\n' "$health"
-    echo '网页、API 和数据库均由同一个 Compose 服务提供；无需额外部署 EdgeOne 前端。'
-else
-    printf '后端已就绪：%s\n' "$health"
-    echo "请按 docs/deployment.md 将 HTTPS API 域名反代至 127.0.0.1:$port。"
-    if [ -n "$frontend_origin" ]; then
-        echo "EdgeOne 前端变量：WEB_FRONTEND_ORIGIN=$frontend_origin"
-    else
-        echo 'EdgeOne 前端变量：部署前端时设置 WEB_FRONTEND_ORIGIN=https://web.example.org，并把同值写入后端 WEB_ALLOWED_ORIGINS。'
-    fi
-    echo 'EdgeOne 构建变量：VITE_API_BASE_URL=https://api.example.org（替换为实际 API 域名）。'
-    echo '完整前端接入、DNS、验证和回滚步骤：docs/edgeone.md'
-fi
+echo "按 docs/deployment.md 将 HTTPS API 域名反代至 127.0.0.1:$port。"
+echo '独立 API：确认 WEB_ALLOWED_ORIGINS 为前端来源，前端设置 VITE_API_BASE_URL=https://api.example.org（换成实际 API 域名）；同源分流则留空。'

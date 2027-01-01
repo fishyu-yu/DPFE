@@ -15,6 +15,7 @@ import {
   start,
   stat,
   current,
+  installContentPack,
   type Course,
   type Full,
 } from "./store";
@@ -311,7 +312,8 @@ export function Share({ c, close }: { c: Course; close: () => void }) {
 }
 const Download = lazy(() => import("./download"));
 export function CourseRow({ c, home = false }: { c: Course; home?: boolean }) {
-  const { state: s } = useHome(),
+  const { state: s, officialPacks, offline } = useHome(),
+    [updating, setUpdating] = useState(false),
     [share, set] = useState(false);
   const a = stat(c, s),
     r = current(c, s);
@@ -361,11 +363,38 @@ export function CourseRow({ c, home = false }: { c: Course; home?: boolean }) {
           </button>
         )}
       </div>
-      {native && !home && c.ownership !== "official" && c.count > 0 && (
-        <Suspense fallback={null}>
-          <Download course={c} />
-        </Suspense>
+      {!home && c.packId && (
+        <div className="row wrap packRow">
+          <small>内容包 v{c.rev}</small>
+          {officialPacks && !offline && c.packUpdate && (
+            <button
+              disabled={updating}
+              onClick={async () => {
+                setUpdating(true);
+                try {
+                  await installContentPack(c.packId!, c.packUpdate!);
+                  notify("内容包已更新，删题记录已归档");
+                } catch (error) {
+                  notify(error);
+                } finally {
+                  setUpdating(false);
+                }
+              }}
+            >
+              {updating ? "正在更新…" : `有更新 · 更新到 v${c.packUpdate}`}
+            </button>
+          )}
+        </div>
       )}
+      {native &&
+        !home &&
+        !c.packId &&
+        c.ownership !== "official" &&
+        c.count > 0 && (
+          <Suspense fallback={null}>
+            <Download course={c} />
+          </Suspense>
+        )}
       {share && <Share c={c} close={() => set(false)} />}
     </div>
   );

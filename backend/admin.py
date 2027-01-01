@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .questions import uid
-from .study import MANAGED_COURSE
 from . import audit, mail, members, site_settings
 
 
@@ -71,6 +70,7 @@ class Policy(BaseModel):
     guest_ai: bool | None = None
     guest_quota: int | None = Field(default=None, ge=0, le=10000)
     quota: int = Field(ge=0, le=10000)
+    official_packs: bool | None = None
 
 
 class Action(BaseModel):
@@ -107,18 +107,22 @@ def routes(db, admin, today, limit):
                     name=r["name"],
                     author="内置示例"
                     if r["owner"] == "system"
+                    else "内容包示例源题库"
+                    if r["owner"] == "pack_source"
                     else "官方题库"
                     if r["owner"] == "official"
                     else r["author"] or "体验账号",
                     count=r["n"],
                     public=bool(r["visible"]),
                     builtIn=r["owner"] == "system",
+                    packSource=r["owner"] == "pack_source",
+                    onlineOnly=r["owner"] == "official",
                     disabled=bool(r["block"]),
                 )
-                for r in c.execute(f"""
+                for r in c.execute("""
                  SELECT c.id,c.owner,c.visible,json_extract(c.body,'$.name') name,json_array_length(c.body,'$.questions') n,p.name author,m.course block
                  FROM courses c LEFT JOIN people p ON p.id=c.owner LEFT JOIN moderated m ON m.course=c.id
-                 WHERE {MANAGED_COURSE} ORDER BY c.rowid DESC""")
+                 WHERE c.owner!='pack' ORDER BY c.rowid DESC""")
                 if r["owner"] != "official" or os.getenv("DEPLOY_MODE") == "official"
             ]
             return dict(
@@ -129,6 +133,7 @@ def routes(db, admin, today, limit):
                 shared_ai=bool(cfg["shared_ai"]),
                 guest_ai=enabled,
                 guest_quota=cap,
+                official_packs=site_settings.packs_enabled(c),
             )
 
     @router.post("/settings")
@@ -138,6 +143,11 @@ def routes(db, admin, today, limit):
                 "UPDATE settings SET registration=?,quota=?,shared_ai=? WHERE id=1",
                 (data.registration, data.quota, data.shared_ai),
             )
+            if data.official_packs is not None:
+                c.execute(
+                    "INSERT OR REPLACE INTO pack_settings VALUES(1,?)",
+                    (data.official_packs,),
+                )
             if data.guest_ai is not None or data.guest_quota is not None:
                 enabled, cap = guest_policy(c)
                 c.execute(
@@ -172,7 +182,7 @@ def routes(db, admin, today, limit):
     def course(data: Action):
         with db() as c:
             if not c.execute(
-                f"SELECT 1 FROM courses WHERE id=? AND {MANAGED_COURSE}",
+                "SELECT 1 FROM courses WHERE id=? AND owner!='pack'",
                 (data.id,),
             ).fetchone():
                 raise HTTPException(404, "未找到共享题库")
@@ -186,7 +196,7 @@ def routes(db, admin, today, limit):
     def rotate(cid: str):
         with db() as c:
             if not c.execute(
-                f"UPDATE courses SET code=?, visible=0, rev=rev+1 WHERE id=? AND {MANAGED_COURSE}",
+                "UPDATE courses SET code=?, visible=0, rev=rev+1 WHERE id=? AND owner NOT IN ('pack','pack_source')",
                 (uid(), cid),
             ).rowcount:
                 raise HTTPException(404, "未找到题库")

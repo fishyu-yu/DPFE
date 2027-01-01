@@ -116,33 +116,6 @@ class BackupTests(unittest.TestCase):
         self.login()
         self.assertEqual(self.admin.get(url).json()["originals"], [])
 
-    def test_restore_snapshot_with_retired_content_pack_tables(self):
-        legacy = self.changed(
-            self.download(self.create()),
-            "CREATE TABLE content_packs(id TEXT PRIMARY KEY, source TEXT, current INTEGER)",
-        )
-        legacy = self.changed(
-            legacy,
-            "CREATE TABLE pack_settings(id INTEGER PRIMARY KEY, enabled INTEGER)",
-        )
-        legacy = self.changed(
-            legacy,
-            "CREATE TABLE pack_versions(pack TEXT, version INTEGER, course TEXT UNIQUE, PRIMARY KEY(pack,version))",
-        )
-        unexpected = self.changed(
-            legacy,
-            "CREATE TRIGGER unexpected AFTER INSERT ON content_packs BEGIN DELETE FROM sessions; END",
-        )
-        self.assertEqual(self.restore(unexpected).status_code, 400)
-        self.restore(legacy).raise_for_status()
-        self.login()
-        with self.site.db() as c:
-            self.assertFalse(
-                c.execute(
-                    "SELECT 1 FROM sqlite_schema WHERE name IN ('content_packs','pack_settings','pack_versions')"
-                ).fetchone()
-            )
-
     def test_protected_encrypted_download_and_retention(self):
         verified(self.site, {"name": "pending"})
         first = self.create()

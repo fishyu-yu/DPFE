@@ -1,11 +1,7 @@
 import csv
-import hashlib
 import json
 import re
-import threading
 import time
-from collections import OrderedDict
-from concurrent.futures import Future
 from html import escape
 from io import BytesIO, StringIO
 from urllib.parse import quote
@@ -28,9 +24,6 @@ TYPES = {
     "jpg": "image/jpeg",
     "jpeg": "image/jpeg",
 }
-
-_RENDER_CACHE_LIMIT = 8
-_RENDER_CACHE_BYTES_LIMIT = 32 * 1024 * 1024
 
 
 def attach(connection, queue, owner, course, ids):
@@ -229,49 +222,8 @@ def render(body, extension):
     return text.encode()
 
 
-class _RenderCache:
-    def __init__(self):
-        self.entries = OrderedDict()
-        self.pending = {}
-        self.lock = threading.Lock()
-
-    def get(self, raw_body, body, extension):
-        key = (hashlib.sha256(raw_body.encode("utf-8")).digest(), extension)
-        with self.lock:
-            if key in self.entries:
-                self.entries.move_to_end(key)
-                return self.entries[key]
-            leader = key not in self.pending
-            if leader:
-                self.pending[key] = Future()
-            future = self.pending[key]
-        if not leader:
-            return future.result()
-
-        try:
-            data = render(body, extension)
-            if len(data) <= _RENDER_CACHE_BYTES_LIMIT:
-                with self.lock:
-                    self.entries[key] = data
-                    while (
-                        len(self.entries) > _RENDER_CACHE_LIMIT
-                        or sum(map(len, self.entries.values()))
-                        > _RENDER_CACHE_BYTES_LIMIT
-                    ):
-                        self.entries.popitem(last=False)
-            future.set_result(data)
-            return data
-        except BaseException as error:
-            future.set_exception(error)
-            raise
-        finally:
-            with self.lock:
-                del self.pending[key]
-
-
 def routes(db, viewer, accessible):
     router = APIRouter(prefix="/api/course/{cid}/files")
-    cache = _RenderCache()
 
     @router.get("")
     def versions(cid: str, user=Depends(viewer)):
@@ -296,8 +248,7 @@ def routes(db, viewer, accessible):
             course = accessible(connection, user["id"] if user else None, cid)
             originals = list(files(connection, cid))
             if version == "ai":
-                raw_body = course["body"]
-                body = json.loads(raw_body)
+                body = json.loads(course["body"])
                 extension = supplement_format(originals)
                 name = safe_name(body["name"] + "-AI补充版", extension)
             else:
@@ -310,7 +261,7 @@ def routes(db, viewer, accessible):
                     (cid, version),
                 ).fetchone()[0]
         if version == "ai":
-            data = cache.get(raw_body, body, extension)
+            data = render(body, extension)
         return Response(
             data,
             media_type=TYPES.get(extension, "application/octet-stream"),

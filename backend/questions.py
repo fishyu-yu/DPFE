@@ -37,8 +37,6 @@ KIND_ALIASES = {
     "单项选择题": "单选题",
     "多项选择题": "多选题",
     "不定项选择题": "多选题",
-    "简单计算题": "计算题",
-    "解答题": "计算题",
     "是非题": "判断题",
     "正误题": "判断题",
     "对错题": "判断题",
@@ -90,19 +88,6 @@ OPTION_PREFIX = re.compile(
 ANSWER_TAIL = r"[。．.；;，,\s]+$"
 JUDGE_TRUE = {"对", "正确", "√", "✓", "✔", "是", "T", "TRUE"}
 JUDGE_FALSE = {"错", "错误", "×", "✗", "✘", "否", "F", "FALSE"}
-MATH_PART = re.compile(r"[（(]\s*(\d{1,3})\s*[）)]\s*(?=求|计算|若|已知|设|解|证明)")
-
-
-def math_parts(stem):
-    # Only a complete sequence of independent prompts, never a shared stem,
-    # function argument, numbered solution, or a later step of one problem.
-    if not MATH_PART.match(stem):
-        return []
-    fields = MATH_PART.split(stem)
-    numbers = fields[1::2]
-    if len(numbers) < 2 or any(n != str(i) for i, n in enumerate(numbers, 1)):
-        return []
-    return [part.strip() for part in fields[2::2]]
 
 
 class InvalidQuestions(ValueError):
@@ -396,12 +381,14 @@ def extract(name, raw, layout=False, on_invalid=None, on_kind=None):
     if ext == "pdf":
         from pypdf import PdfReader
 
-        from .pdf_math import page_text
-
         doc = PdfReader(buf)
         if len(doc.pages) > 100:
             raise InvalidQuestions("单份最多 100 页，请先拆分")
-        return "\n".join(page_text(page, layout) for page in doc.pages)
+        if layout:
+            return "\n".join(
+                page.extract_text(extraction_mode="layout") or "" for page in doc.pages
+            )
+        return "\n".join(page.extract_text() or "" for page in doc.pages)
     if ext not in ("txt", "md", "json"):
         raise InvalidQuestions("支持 PDF、DOC、DOCX、XLSX、TXT、MD、JSON")
     text = raw.decode("utf-8-sig")
@@ -873,28 +860,6 @@ def parse(text, on_invalid=None):
                 )
         heading = SECTION_HEADING.match(item["chapter"])
         raw_kind = m[1] if m else heading[1] if heading else kind
-        if (
-            kind == "计算题"
-            and len(item["n"]) <= 4
-            and not (
-                answer or explanation or item.get("material") or item.get("directions")
-            )
-            and (parts := math_parts(stem))
-        ):
-            for part in parts:
-                append_question(
-                    result,
-                    on_invalid,
-                    i,
-                    raw_kind,
-                    part,
-                    [],
-                    "",
-                    item["chapter"],
-                    "",
-                    material=f"原卷第 {item['n']} 题",
-                )
-            continue
         append_question(
             result,
             on_invalid,

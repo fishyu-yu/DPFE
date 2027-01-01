@@ -12,7 +12,6 @@ class InstallerTests(unittest.TestCase):
         self.script = self.root / "scripts/install-backend.sh"
         self.script.parent.mkdir()
         shutil.copyfile("scripts/install-backend.sh", self.script)
-        shutil.copyfile("scripts/install.sh", self.root / "scripts/install.sh")
         shutil.copyfile("compose.yaml", self.root / "compose.yaml")
         self.config = self.root / ".env"
         self.calls = self.root / "calls"
@@ -39,7 +38,7 @@ class InstallerTests(unittest.TestCase):
     def install(self, *args, success=True, **env):
         result = subprocess.run(
             ["sh", self.script, *args],
-            env={"PATH": f"{self.root}:{os.environ.get('PATH', os.defpath)}", **env},
+            env={"PATH": f"{self.root}:{os.defpath}", **env},
             capture_output=True,
             text=True,
         )
@@ -47,23 +46,6 @@ class InstallerTests(unittest.TestCase):
         if not success:
             self.assertIn("docker compose logs", result.stderr)
         return result.stdout + result.stderr
-
-    def test_unified_installer_modes_and_frontend_output(self):
-        integrated = subprocess.run(
-            ["sh", self.root / "scripts/install.sh", "--dry-run"],
-            env={"PATH": f"{self.root}:{os.environ.get('PATH', os.defpath)}"},
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(integrated.returncode, 0)
-        self.assertIn("部署模式：integrated", integrated.stdout)
-        self.assertIn("BUILD_TARGET=full", integrated.stdout)
-        backend = self.install(
-            "--mode", "backend", "--frontend-origin", "https://web.example"
-        )
-        self.assertIn("部署模式：backend", backend)
-        self.assertIn("WEB_FRONTEND_ORIGIN=https://web.example", backend)
-        self.assertIn("VITE_API_BASE_URL=https://api.example.org", backend)
 
     def test_preview_and_input_validation(self):
         preview = self.install(
@@ -92,8 +74,7 @@ class InstallerTests(unittest.TestCase):
         )
         first = self.config.read_text()
         values = dict(line.split("=", 1) for line in first.splitlines())
-        if os.name != "nt":
-            self.assertEqual(self.config.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.config.stat().st_mode & 0o777, 0o600)
         self.assertEqual(values["BUILD_TARGET"], "service")
         self.assertEqual(values["COOKIE_SECURE"], "1")
         self.assertEqual(values["WEB_ALLOWED_ORIGINS"], origins)

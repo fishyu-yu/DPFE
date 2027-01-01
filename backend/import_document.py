@@ -103,11 +103,6 @@ def split_for_ai(text):
             lines.append(line)
             size += len(line) + 1
     flush()
-    # A cover title alone would be sent as a questionless AI request.
-    if len(chunks) > 1 and re.fullmatch(
-        r"[^\n]{1,76}(?:复习题|练习题|试卷)", chunks[0]
-    ):
-        chunks[:2] = ["\n".join(chunks[:2])]
     if len(chunks) > 100 or any(len(chunk) > 36000 for chunk in chunks):
         raise ImportFailure("文档分段过多或单段过长，请按章节拆分上传")
     if key:

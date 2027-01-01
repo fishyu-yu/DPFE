@@ -1,8 +1,8 @@
 # DPFE · 期末刷题
 
-**v0.1.22** · Web / Android / iOS · 可自托管 · GPL-3.0
+**v0.1.18** · Web / Android / iOS · 可自托管 · GPL-3.0
 
-网页登录页和设置页的「下载 App」在新窗口打开 [GitHub Releases](https://github.com/fishyu-yu/DPFE/releases/latest)。本版提供正式签名的 Android APK，iOS IPA 需自行签名后安装。
+**v0.1.18 不提供 Android APK。** 网页登录页和设置页的「下载 App」在新窗口打开 [GitHub Releases](https://github.com/fishyu-yu/DPFE/releases/latest)。未签名的 iOS IPA 需自行签名。
 
 DPFE 是一个开源的期末复习平台。把老师发的试卷、讲义或表格整理成题库，按章节练习，考前再做一套限时模考。题库可以和同学共享，错题、笔记、收藏和复习进度按账号独立保存。
 
@@ -23,28 +23,28 @@ DPFE 是一个开源的期末复习平台。把老师发的试卷、讲义或表
 
 [手机刷题预览（浏览器模拟）](docs/mobile.png) · [桌面答题卡](docs/practice.png) · [CI 运行记录](https://github.com/fishyu-yu/DPFE/actions/workflows/ci.yml) · [第三方授权](NOTICE.md)
 
+## 官方内容包
+
+- 「我的题库 → 官方内容包」展示**本站管理员**上架的版本，不连接外站。权限与题库广场一致：正式账号和已开启的体验账号可用，未登录的本机游客看不到入口。自建站默认开放，可在「管理后台 → 站点设置 → 开放官方内容包」关闭分发，不影响已安装题库和后台管理。
+- 「管理后台 → 内容包」可从题库发布。只使用有分发权的自编内容，不发布真题或机构题库。只快照题目，不复制导入原件、分享码或个人数据。原有仅在线官方题库不能作为源。内置「英语小练习 · 自编示例」的源题库可在后台编辑，不在广场公开。
+- 在同一源题库编辑后发布更大的整数版本；下架或切换历史版本只改变分发目标，不强制降级。修改说明不替换题目。更新前先同步、交卷；保留同一题目 ID 的个人记录，改题清除本轮旧答案，删除题的进度归档并退出复习队列。删除再导入按新题处理。
+- 选择「整包下载」，确认保存成功后可离线刷题；换设备需重新缓存。安装先保存完整快照，再切换账号题库，网络中断可重试。模考判分和同步仍需联网。历史版本会占用数据库和备份空间，请留意现有 48 MB 备份上限。
+
 ## 部署模式
 
 |适用场景|启动与文档|
 |---|---|
 |现有站点、大项目：默认一体化|`docker compose up -d --build --wait`，沿用原配置、卷和命令，无需迁移|
-|现有站点：可选 EdgeOne 双域分离|[分离与回退](docs/edgeone.md)：新 Web 域名托管静态包，老域名保留 `/api`、App 和 Cookie，显式叠加 `deploy/compose.edgeone.yaml` 才切换|
-|新站点：静态托管 + 独立 API|新 VPS 运行下方命令，再按 [EdgeOne Git 自动部署](docs/edgeone.md) 设置 `WEB_FRONTEND_ORIGIN` 和 `VITE_API_BASE_URL`|
-|小项目：同源静态加速|新 VPS 运行 `sh scripts/install.sh --mode backend`，按 [Cloudflare Pages](docs/cloudflare.md) 配置 Worker，或给 EdgeOne 另配可信分源入口|
+|小项目：静态托管 + 独立 API|新 VPS 运行下方命令，再按 [EdgeOne Git 自动部署](docs/edgeone.md) 连接仓库，只填 `VITE_API_BASE_URL=https://api.example.org`|
+|小项目：同源静态加速|新 VPS 运行 `sh scripts/install-backend.sh`，按 [Cloudflare Pages](docs/cloudflare.md) 配置 Worker，或给 EdgeOne 另配可信分源入口|
 
-**统一安装指令**：在源码根或部署包解包目录运行（需要 Docker Compose v2 和 curl；加 `--dry-run` 预检）。默认全自动部署一体化站点；加 `--mode backend` 只部署后端，前端按 [EdgeOne 双通道文档](docs/edgeone.md) 接入。
-
-```sh
-sh scripts/install.sh
-```
+**新装分离后端**：在仓库根或 `dpfe-backend.tar.gz` 解包目录运行（需 Docker Compose v2 和 curl；加 `--dry-run` 预检）。请替换为真实的同站 HTTPS 子域。已有一体化站点不要执行此脚本。
 
 ```sh
-sh scripts/install.sh --mode backend --frontend-origin https://web.example.org
+WEB_ALLOWED_ORIGINS=https://exam.example.org sh scripts/install-backend.sh
 ```
 
-旧命令 `sh scripts/install-backend.sh` 保留，默认等价于后端模式。安装完成后，脚本会输出健康检查地址、管理员密码保存提醒，以及后端模式所需的 `WEB_FRONTEND_ORIGIN` / `VITE_API_BASE_URL` 和 EdgeOne 文档入口。
-
-后端模式完成后，按[HTTPS 入口](docs/deployment.md#https-入口)将 API 域名反代到本机 8010，再按 [EdgeOne 双通道文档](docs/edgeone.md) 接入前端。保护好首次输出的密码，登录后移除初始化配置。预览不得连接生产库。
+按[HTTPS 入口](docs/deployment.md#https-入口)将 `api.example.org` 反代到本机 8010，前端绑定 `exam.example.org`。保护好首次输出的密码，登录后移除初始化配置。预览不得连接生产库。
 
 [部署与回滚](docs/deployment.md) · [403、411、413、502、资源 404 与 App 探测](docs/deployment.md#故障索引) · [验收矩阵](docs/deployment.md#验收矩阵)
 
@@ -242,7 +242,6 @@ B. 后进先出
 - 题号用 `1.`、`1、` 或 `第1题`，选项从 `A.` 起按顺序排。答案可紧跟题目写 `答案：B`，也可按题号放末尾。多选写 `AC`，判断写 `正确` 或 `错误`。
 - 支持按「一、单项选择题」「多项选择题(共…)」「三、判断题」「四、填空题」「六、程序题」等标题识别题型。新增实验操作题、案例分析题、名词解释题、材料分析题和匹配题，按主观题自评。程序题归为编程题；没有答案的题目会标记为「待补充」。
 - 行内公式写 `$x^2$`，独立公式写 `$$...$$`，代码用 Markdown 围栏。遇到章节重新编号、公式或多栏排版，请逐题核对。
-- 数学卷的「简单计算题」「解答题」按计算题导入。大题直接以 `(1)求… (2)求…` 等连续小问开头且无共用答案时，按原题号同页展示、逐小题作答。部分 WPS 文字 PDF 可按公式位置还原分式、上下标、极限、积分和两行方程组；示意图仅标记 `[pic]`，请对照原卷核对。
 
 ### 题干、材料与作答说明
 
@@ -434,8 +433,7 @@ python -m uvicorn backend.main:app --port 8010
 - `python -m unittest discover -s tests -v`：账号、隔离、分享、文档解析、版本冲突与模拟 AI 流，不使用真密钥。
 - `npm run build`：严格 TypeScript 检查和 Vite 生产构建。
 - `npm test`：用 Playwright 检查手机和桌面布局、加载提示与减少动态效果、导入与分享、练习、考试和 Java 编译判分。Windows 使用已安装的 Chrome；Linux 先执行 `npx playwright install --with-deps chromium`。
-- [GitHub Actions](.github/workflows/ci.yml) 在 PR、推送到 `main` 或手动运行时并行检查 API、前端与容器构建。四个 Playwright 分片共用同一份 `full` 镜像，各自使用独立数据卷。其他分支的推送不重复触发 CI。
-- 推送到 `main` 或手动运行时，CI 还会并行验证真实 HTTPS 代理和部署回滚。部署检查从 `full` 切换到 `prebuilt`，解包测试后端和 lite，再回滚并验证原 `prebuilt` 镜像。只有 `main` 推送通过全部门禁才会将该镜像发布为 `update-<sha>` Linux amd64 预发布版本，不会自动切换生产站点。
+- [GitHub Actions](.github/workflows/ci.yml) 对推送和 PR 执行格式、类型、API、真实容器和浏览器检查，再验证精简部署包。主分支通过测试后发布带提交号的 Linux amd64 预发布镜像，不会自动切换生产站点。
 - [正式发布工作流](.github/workflows/release.yml) 在推送到 `main` 且根目录的 `package.json` 有变更时自动触发，也可在 Actions 中选择 `main` 手动触发。若同版本 Release 已存在，则跳过构建和发布，不覆盖已有版本。
 
 **浏览器测试会写入数据，请勿在正式站点运行。** 先启动允许访客体验的独立测试实例。Playwright 默认访问 `http://localhost:8010`，可用 `TEST_URL` 指定其他地址。要覆盖管理后台，请在测试库首次启动时为 `admin` 设置临时 `ADMIN_PASSWORD`，并为测试进程设置相同的 `TEST_ADMIN_PASSWORD`。相关用例会新增成员、创建备份、修改额度并测试双账号在线状态和聊天；未提供测试密码时会跳过需要正式账号的用例。

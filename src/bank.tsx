@@ -221,9 +221,7 @@ function Editor({
           {q.chapter.includes("听力")
             ? "听力原文（用于朗读）"
             : shared && q.groupId === item.groupId
-              ? q.kind === "计算题"
-                ? "题组材料（修改将应用到整组）"
-                : "阅读原文（修改将应用到整组）"
+              ? "阅读原文（修改将应用到整组）"
               : "题目材料（可选，仅修改本题）"}
           <textarea
             rows={4}
@@ -896,15 +894,18 @@ function Workspace({
               官方题库（在线练习，可下载文件）
             </label>
           )}
-          {!official && !guest && (adminMode || !c?.builtIn) && (
-            <label className="row">
-              <PreferenceInput
-                checked={pub}
-                onChange={(e) => Pub(e.target.checked)}
-              />
-              发布到题库广场（开启游客刷题时，题目、答案和解析无需登录即可查看）
-            </label>
-          )}
+          {!official &&
+            !guest &&
+            !c?.packSource &&
+            (adminMode || !c?.builtIn) && (
+              <label className="row">
+                <PreferenceInput
+                  checked={pub}
+                  onChange={(e) => Pub(e.target.checked)}
+                />
+                发布到题库广场（开启游客刷题时，题目、答案和解析无需登录即可查看）
+              </label>
+            )}
           {importIds.length > 0 && (
             <small>
               保存后，{importIds.length}{" "}

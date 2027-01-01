@@ -27,7 +27,7 @@ class AuditTests(unittest.TestCase):
         with self.db() as c:
             c.executescript("""
                 CREATE TABLE people(id TEXT PRIMARY KEY, password TEXT, state TEXT);
-                CREATE TABLE courses(owner TEXT, body TEXT);
+                CREATE TABLE courses(body TEXT);
                 CREATE TABLE usage(user TEXT, day TEXT, n INTEGER);
             """)
             audit.initialize(c)
@@ -130,13 +130,8 @@ class AuditTests(unittest.TestCase):
                 ],
             )
             c.executemany(
-                "INSERT INTO courses VALUES(?,?)",
-                [
-                    ("u1", '{"questions":[{},{}]}'),
-                    ("system", '{"questions":[]}'),
-                    ("pack", '{"questions":[{}]}'),
-                    ("pack_source", '{"questions":[{}]}'),
-                ],
+                "INSERT INTO courses VALUES(?)",
+                [('{"questions":[{},{}]}',), ('{"questions":[]}',)],
             )
             c.executemany(
                 "INSERT INTO usage VALUES(?,?,?)",

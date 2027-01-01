@@ -151,6 +151,18 @@ small,
 .listRow:last-child {
   border-bottom: none;
 }
+.officialPackRow > :first-child {
+  flex: 1 1 18em;
+}
+.officialPackRow > .row {
+  margin-left: auto;
+}
+.officialPackRow p {
+  margin: 4px 0;
+}
+.officialPackRow [role="alert"] {
+  width: 100%;
+}
 button,
 a {
   cursor: pointer;
@@ -363,36 +375,6 @@ button[data-variant="default"] {
   z-index: 30;
   pointer-events: none;
 }
-.iosStatusArea {
-  position: fixed;
-  z-index: 31;
-  inset: 0 0 auto;
-  height: var(--safe-top);
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  pointer-events: none;
-  user-select: none;
-}
-@media (orientation: landscape) {
-  .iosStatusArea {
-    display: none;
-  }
-}
-.dynamicIslandBrand {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-}
-.dynamicIslandBrand .loadingMark {
-  width: 20px;
-  height: 20px;
-}
 .canvas {
   margin-left: var(--side);
   padding-top: var(--safe-top);
@@ -423,17 +405,6 @@ header {
   min-width: 0;
   gap: 14px;
   margin-right: 6px;
-}
-.pageBack {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  width: auto;
-  min-height: 44px;
-  padding-inline: 8px;
-  margin-left: -8px;
-  font-size: 15px;
-  color: var(--ink);
 }
 .headerRight {
   gap: 20px;
@@ -2609,10 +2580,12 @@ main[data-pull="refreshing"] > .pullIndicator {
   .courseHead {
     gap: 12px;
   }
-  .courseHead > .row {
+  .courseHead > .row,
+  .officialPackRow > .row {
     width: 100%;
   }
-  .courseHead > .row button {
+  .courseHead > .row button,
+  .officialPackRow > .row button {
     flex: 1 1 auto;
   }
   .inlineStats > * {
