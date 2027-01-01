@@ -32,6 +32,7 @@ _HEADER = struct.Struct(">16sII")  # snapshot ID, byte offset, total plaintext s
 _NAME = re.compile(r"(manual|restore)-[0-9a-f]{32}\.dppffe")
 _KEEP = {"manual": 5, "restore": 3}
 _LOCK = threading.Lock()
+_RETIRED_TABLES = {"pack_settings", "pack_versions", "content_packs"}
 
 
 def _limit(size):
@@ -203,11 +204,17 @@ def _check_candidate(c, path):
         c.execute("ATTACH DATABASE ? AS incoming", (str(path),))
         live = _schema(c, "main")
         incoming = _schema(c, "incoming")
+
+        # Ignore only obsolete tables and their automatic indexes. No views,
+        # triggers or explicit indexes should bypass the schema comparison.
+        def current(row):
+            kind, _, table, sql = row
+            return table not in _RETIRED_TABLES or not (
+                kind == "table" or (kind == "index" and sql is None)
+            )
+
         # Older snapshots can predate these independent tables.
         missing = {
-            "pack_settings",
-            "pack_versions",
-            "content_packs",
             "course_files",
             "topics",
             "tags",
@@ -231,7 +238,9 @@ def _check_candidate(c, path):
             "chat_mutes",
             "chat_reports",
         } - {row[2] for row in incoming}
-        if incoming != [r for r in live if r[2] not in missing]:
+        if [r for r in incoming if current(r)] != [
+            r for r in live if r[2] not in missing and current(r)
+        ]:
             _invalid()
         _validate(c, "incoming")
         return [
@@ -254,12 +263,16 @@ def _replace(c, tables):
         )
     }
     for name in tables:
+        if name in _RETIRED_TABLES:
+            # Keep legacy metadata on an already-upgraded database. It is
+            # ignored by the application, and a restore must not erase it.
+            continue
         table = '"' + name.replace('"', '""') + '"'
         c.execute(f"DELETE FROM main.{table}")
     # Delete all parents before inserting any children with cascading foreign keys.
     for name in sorted(tables, key=lambda name: name == "course_files"):
         table = '"' + name.replace('"', '""') + '"'
-        if name == "catalog":
+        if name == "catalog" or name in _RETIRED_TABLES:
             continue
         if name not in present:
             continue
@@ -293,10 +306,6 @@ def _replace(c, tables):
         from . import srs
 
         srs.backfill(c)
-    if "pack_versions" not in present:
-        from . import official_packs
-
-        official_packs.seed(c)
     _validate(c, "main")
 
 

@@ -39,7 +39,6 @@ from . import (
     study_room,
     moderation,
     push,
-    official_packs,
     exam_analysis,
 )
 from pydantic import BaseModel, Field
@@ -75,7 +74,7 @@ cipher = Fernet((DATA / "key").read_bytes())
 imports = import_jobs.Queue(lambda: DATA / "imports.db")
 app = FastAPI(
     title="DPFE",
-    version="0.1.21",
+    version="0.1.22",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -148,13 +147,12 @@ with db() as c:
     study.migrate(c, DATA / "study.db", "catalog", paper.initialize)
     study.migrate(c, DATA / "study.db", "corrections", corrections.initialize)
     study.migrate(c, DATA / "study.db", "exam_scores", srs.initialize)
-    study.migrate(c, DATA / "study.db", "pack_versions", official_packs.initialize)
     study.migrate(c, DATA / "study.db", "exam_submissions", exam_analysis.initialize)
 
 
-def log_event(actor, action, detail, target=""):
+def log_event(actor, action, detail):
     try:
-        audit.record(db, actor, action, target=target, detail=detail)
+        audit.record(db, actor, action, detail=detail)
     except sqlite3.Error:
         # An unavailable log must not turn a committed write into a failed response.
         pass
@@ -218,11 +216,7 @@ async def protection(req, call):
             action = "admin.change" if route.startswith("/api/admin") else "update"
         if action:
             await asyncio.to_thread(
-                log_event,
-                actor,
-                action,
-                f"{route} · HTTP {r.status_code}",
-                getattr(req.state, "target", ""),
+                log_event, actor, action, f"{route} · HTTP {r.status_code}"
             )
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Content-Security-Policy"] = (
@@ -440,6 +434,10 @@ def accessible(c, user, cid, brief=False):
 def output(b, user, full=False):
     body = load(b["body"])
     qs = body.pop("questions")
+    # Retired content-pack metadata is intentionally not exposed. Existing
+    # installed courses remain usable as ordinary joined courses.
+    for key in ("packId", "packUpdate", "packSource"):
+        body.pop(key, None)
     mine = b["owner"] == user and b["owner"] != "official"
     body["ownership"] = "official" if b["owner"] == "official" else "user"
     obj = dict(
@@ -480,7 +478,6 @@ paper.routes(
     output,
     exam_analysis.record_submission,
 )
-app.include_router(official_packs.routes(db, admin, auth, output))
 
 
 @app.get("/api/health")
@@ -569,9 +566,6 @@ def home(req: Request):
                 (user, user),
             )
         ]
-        packs_enabled = site_settings.packs_enabled(c)
-        if packs_enabled:
-            official_packs.updates(c, courses)
         if OFFICIAL:
             courses.extend(
                 output(b, user)
@@ -582,16 +576,17 @@ def home(req: Request):
         courses.sort(
             key=lambda b: ["math", "ds", "eng"].index(b["id"]) if b["builtIn"] else -1
         )
+        state = load(u["state"])
+        state.pop("packArchive", None)
         return dict(
             officialMode=OFFICIAL,
-            officialPacks=packs_enabled,
             name=u["name"] or "林同学",
             guest=not u["password"],
             admin=bool(u["admin"]),
             closed=closed,
             site=site,
             user=user,
-            state=load(u["state"]),
+            state=state,
             version=u["version"],
             courses=courses,
             ai=ai_status(c, u),
@@ -706,6 +701,10 @@ def store(body: dict, u=Depends(auth)):
         raise HTTPException(422, "作答事件格式不正确")
     check(isinstance(body.get("state"), dict), "进度格式不正确")
     previous = load(u["state"])
+    # Preserve archived notes from older clients without syncing obsolete data.
+    body["state"].pop("packArchive", None)
+    if "packArchive" in previous:
+        body["state"]["packArchive"] = previous["packArchive"]
     if not body.get("studyLoop"):
         srs.migrate_marks(body["state"], today(), previous.get("marks"))
     state = dump(body["state"])
@@ -885,9 +884,12 @@ def single(cid: str, qid: str, group: bool = False, u=Depends(auth)):
         return q
 
 
-def for_management(c, cid):
-    row = c.execute("SELECT * FROM courses WHERE id=?", (cid,)).fetchone()
-    check(row and row["owner"] != "pack", "题库不存在", 404)
+def for_management(c, cid, *, owner_only=False):
+    fields = "owner" if owner_only else "*"
+    row = c.execute(
+        f"SELECT {fields} FROM courses WHERE id=? AND {study.MANAGED_COURSE}", (cid,)
+    ).fetchone()
+    check(row, "题库不存在", 404)
     check(OFFICIAL or row["owner"] != "official", "题库不存在", 404)
     return row
 
@@ -896,9 +898,7 @@ def for_management(c, cid):
 def admin_bank(cid: str, u=Depends(admin)):
     with db() as c:
         row = for_management(c, cid)
-        return dict(
-            output(row, row["owner"], True), packSource=row["owner"] == "pack_source"
-        )
+        return output(row, row["owner"], True)
 
 
 class Course(BaseModel):
@@ -945,8 +945,6 @@ def write_course(cid, data, u, as_admin):
             check(as_admin or row["owner"] == user, "只有创建者可编辑", 403)
             check(not data.official or row["owner"] == "official", "不能更改归属")
             data.official = row["owner"] == "official"
-            if row["owner"] == "pack_source":
-                data.public = False
             check(not data.official or (OFFICIAL and as_admin), "不可用", 403)
             old = {q["id"] for q in load(row["body"])["questions"]}
         for q in data.questions:
@@ -987,9 +985,7 @@ def remove(cid: str, u=Depends(auth)):
 
 def remove_course(cid, u, as_admin):
     with db() as c:
-        row = c.execute("SELECT owner FROM courses WHERE id=?", (cid,)).fetchone()
-        check(row and row["owner"] != "pack", "题库不存在", 404)
-        check(OFFICIAL or row["owner"] != "official", "题库不存在", 404)
+        row = for_management(c, cid, owner_only=True)
         check(as_admin or row["owner"] == u["id"], "不能删除他人的题库", 403)
         if row["owner"] == "system":
             c.execute("INSERT OR IGNORE INTO deleted_samples VALUES(?)", (cid,))

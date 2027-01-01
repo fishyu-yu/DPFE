@@ -151,18 +151,6 @@ small,
 .listRow:last-child {
   border-bottom: none;
 }
-.officialPackRow > :first-child {
-  flex: 1 1 18em;
-}
-.officialPackRow > .row {
-  margin-left: auto;
-}
-.officialPackRow p {
-  margin: 4px 0;
-}
-.officialPackRow [role="alert"] {
-  width: 100%;
-}
 button,
 a {
   cursor: pointer;
@@ -2621,12 +2609,10 @@ main[data-pull="refreshing"] > .pullIndicator {
   .courseHead {
     gap: 12px;
   }
-  .courseHead > .row,
-  .officialPackRow > .row {
+  .courseHead > .row {
     width: 100%;
   }
-  .courseHead > .row button,
-  .officialPackRow > .row button {
+  .courseHead > .row button {
     flex: 1 1 auto;
   }
   .inlineStats > * {
