@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
 
+from .study import MANAGED_COURSE
+
 _BEIJING = timezone(timedelta(hours=8))
 # Accept only operational summaries, never arbitrary messages or request bodies.
 _SUMMARY = re.compile(
@@ -69,9 +71,9 @@ def _overview(c):
     users = c.execute(
         "SELECT count(*) FROM people WHERE password IS NOT NULL"
     ).fetchone()[0]
-    courses, questions = c.execute("""
+    courses, questions = c.execute(f"""
         SELECT count(*), coalesce(sum(json_array_length(body, '$.questions')), 0)
-        FROM courses
+        FROM courses WHERE {MANAGED_COURSE}
     """).fetchone()
     active = set()
     answers = 0

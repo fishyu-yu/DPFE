@@ -51,6 +51,7 @@ import {
   CalendarDays,
   UserRound,
   PanelLeft,
+  ArrowLeft,
   NotebookPen,
   Compass,
   Trophy,
@@ -74,7 +75,17 @@ const PublicCourses = lazy(() =>
   homePages().then((m) => ({ default: m.PublicCourses })),
 );
 const Courses = lazy(() => homePages().then((m) => ({ default: m.Courses })));
-import { useHome, notify, refresh, reconnect, start, go, stat } from "./store";
+import {
+  useHome,
+  notify,
+  refresh,
+  reconnect,
+  start,
+  go,
+  stat,
+  shortcutPages,
+  backFromShortcut,
+} from "./store";
 import { Button, LoadingMark, LoadingRegion, Popup, Wait } from "./common";
 import { Avatar } from "./art";
 const OnlineStudents = lazy(() =>
@@ -85,7 +96,6 @@ const ResetPassword = lazy(() =>
   pages().then((p) => ({ default: p.ResetPassword })),
 );
 const Admin = lazy(() => import("./admin"));
-const OfficialPacks = lazy(() => import("./officialPacks"));
 const Leaderboard = lazy(() => import("./leaderboard"));
 const Quiz = lazy(() => import("./quiz")),
   Tutor = lazy(() => import("./tutor")),
@@ -147,7 +157,6 @@ const titles: Record<string, string> = {
   ...Object.fromEntries(groups.flatMap((g) => g[1].map(([p, t]) => [p, t]))),
   ...agreementNames,
   admin: "管理后台",
-  packs: "官方内容包",
   quiz: "刷题",
   setup: "题库练习",
   manage: "题库管理",
@@ -237,6 +246,10 @@ function App() {
       )
     )
       return;
+    if (shortcutPages.has(page) && !h?.login) {
+      backFromShortcut();
+      return;
+    }
     if (page !== "home" && canGoBack) {
       history.back();
       return;
@@ -388,7 +401,6 @@ function App() {
       "tutor",
       "leaderboard",
       "square",
-      "packs",
       "import",
       "catalog",
       "manage",
@@ -421,7 +433,7 @@ function App() {
     .filter(([, links]) => links.length);
   const active = quiz
     ? "quick"
-    : ["import", "setup", "manage", "packs"].includes(page)
+    : ["import", "setup", "manage"].includes(page)
       ? "courses"
       : page;
   const mobileActive = ["favorites", "notes", "stats"].includes(page)
@@ -467,9 +479,6 @@ function App() {
     if (requiresNetwork)
       return <Wait error={`${title}需要联网，已缓存的题库仍可继续练习。`} />;
     switch (page) {
-      case "packs":
-        if (h.officialPacks && !h.local) return <OfficialPacks />;
-        return h.local ? <PublicCourses /> : <Courses />;
       case "courses":
       case "square":
         return h.local ? (
@@ -573,6 +582,25 @@ function App() {
         {!quiz && (
           <header>
             <div className="headerIdentity">
+              {shortcutPages.has(page) ? (
+                <button
+                  className="icon withoutSidebar pageBack"
+                  aria-label="返回上一页"
+                  onClick={backFromShortcut}
+                >
+                  <ArrowLeft aria-hidden="true" />
+                  返回
+                </button>
+              ) : (
+                <button className="brand mobileOnly" onClick={() => go("home")}>
+                  <img
+                    className={h.site.logo ? "customLogo" : ""}
+                    src={h.site.logo || "/icon.svg"}
+                    alt=""
+                  />
+                  <span className="truncate">{h.site.name}</span>
+                </button>
+              )}
               <div className="row deskOnly">
                 <button
                   className="icon"
@@ -586,14 +614,6 @@ function App() {
                   {h.local && page === "courses" ? "公开题库" : title}
                 </span>
               </div>
-              <button className="brand mobileOnly" onClick={() => go("home")}>
-                <img
-                  className={h.site.logo ? "customLogo" : ""}
-                  src={h.site.logo || "/icon.svg"}
-                  alt=""
-                />
-                <span className="truncate">{h.site.name}</span>
-              </button>
               {h.offline ? (
                 <button
                   className="offlineBadge"

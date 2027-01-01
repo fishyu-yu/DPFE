@@ -32,6 +32,7 @@ _HEADER = struct.Struct(">16sII")  # snapshot ID, byte offset, total plaintext s
 _NAME = re.compile(r"(manual|restore)-[0-9a-f]{32}\.dppffe")
 _KEEP = {"manual": 5, "restore": 3}
 _LOCK = threading.Lock()
+_RETIRED_TABLES = {"pack_settings", "pack_versions", "content_packs"}
 
 
 def _limit(size):
@@ -201,13 +202,19 @@ def _check_candidate(c, path):
     try:
         c.execute("PRAGMA trusted_schema=OFF")
         c.execute("ATTACH DATABASE ? AS incoming", (str(path),))
-        live = _schema(c, "main")
-        incoming = _schema(c, "incoming")
+
+        # Old distribution tables are never restored. Still validate any views,
+        # triggers or explicit indexes attached to them.
+        def current(row):
+            kind, _, table, sql = row
+            return table not in _RETIRED_TABLES or not (
+                kind == "table" or (kind == "index" and sql is None)
+            )
+
+        live = [r for r in _schema(c, "main") if current(r)]
+        incoming = [r for r in _schema(c, "incoming") if current(r)]
         # Older snapshots can predate these independent tables.
         missing = {
-            "pack_settings",
-            "pack_versions",
-            "content_packs",
             "course_files",
             "topics",
             "tags",
@@ -293,10 +300,6 @@ def _replace(c, tables):
         from . import srs
 
         srs.backfill(c)
-    if "pack_versions" not in present:
-        from . import official_packs
-
-        official_packs.seed(c)
     _validate(c, "main")
 
 
