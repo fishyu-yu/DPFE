@@ -48,9 +48,9 @@ jobs:
       - name: Frontend typecheck and production build
         run: |
           npm ci
-          npx prettier --check src index.html tsconfig.json vite.config.ts playwright.config.ts tests/smoke.spec.ts
+          npx prettier --check middleware.js src index.html tsconfig.json vite.config.ts playwright.config.ts tests/middleware.mjs tests/smoke.spec.ts
           npm run build
-          node --test tests/worker.mjs
+          node --test tests/worker.mjs tests/middleware.mjs
           python scripts/package.py
           npm install --prefix .build/cf-check --no-save --no-fund --no-audit miniflare@5.20261217.1
           cp tests/pages-runtime.mjs .build/cf-check/
