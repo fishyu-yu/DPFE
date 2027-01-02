@@ -14,6 +14,8 @@
 
 变量修改后须重新部署。缺少配置返回 503，其他主机不能使用生产代理。源站要提供受信任、自动续期的 IP 证书，只放行携带正确 `X-Origin-Secret` 的 `/api` 和 `/api/*`，转发前移除密钥、固定回源 `Host` 为公开主机名，拒绝其他路径。后端仅监听回环端口，使用安全 Cookie；不要增加跨域白名单。API 保留查询串、Cookie、Token 与预检头，不缓存、不跟随重定向。源站需按请求体上限给分块上传补齐真实 Content-Length，并禁用 SSE 压缩和响应缓冲。
 
+客户端地址只取自 Makers `clientIp`。网关在鉴权成功后才能用 `X-DPFE-Client-IP` **覆盖** `X-Forwarded-For`，再移除专用头。后端仅信任实际网关地址（例如使用 `FORWARDED_ALLOW_IPS` 指定 Docker 网关，不能使用 `*`）；未配置时可能共用登录限额。切换前需用不同出口核实。
+
 Makers CLI 将中间件编入边缘运行时。使用流而非整包读取器，**不代表能绕开平台[边缘函数](https://cloud.tencent.com/document/product/1552/127416)的 1 MB 限制**。在独立测试环境用测试密钥验证上传上限（9,000,000 字节、52 MiB、64,000,000 字节）、流式首段和取消、多个 Set-Cookie、App 的 OPTIONS 与 Token 刷新。任一失败都不要切 DNS。不要将当前加速站点与 Makers 重复绑定，也不要用临时预览 URL 作长期源站。
 
 ## 自建站：独立 API 的 Git 自动部署

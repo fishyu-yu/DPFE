@@ -54,7 +54,12 @@ test("passes API method, query, credentials and streaming body to the origin", a
     });
   });
 
-  const response = await middleware({ request, env, next });
+  const response = await middleware({
+    request,
+    env,
+    next,
+    clientIp: "198.51.100.7",
+  });
   assert.equal(target, "https://192.0.2.10/api/upload?a=1&a=%2B%20");
   assert.equal(options.method, "POST");
   assert.equal(options.redirect, "manual");
@@ -62,6 +67,7 @@ test("passes API method, query, credentials and streaming body to the origin", a
   assert.equal(options.headers.get("Cookie"), "sid=test");
   assert.equal(options.headers.get("Authorization"), "Bearer test");
   assert.equal(options.headers.get("X-Study"), "1");
+  assert.equal(options.headers.get("X-DPFE-Client-IP"), "198.51.100.7");
   assert.equal(options.headers.get("X-Origin-Secret"), secret);
   assert.equal(options.headers.get("Accept-Encoding"), "identity");
   assert.equal(response.status, 200);

@@ -12,6 +12,8 @@ const requestHeaders = [
   "x-study",
   "x-study-client",
   "content-length",
+  "range",
+  "if-range",
   "access-control-request-method",
   "access-control-request-headers",
 ];
@@ -26,7 +28,7 @@ function failure(status) {
   });
 }
 
-export async function middleware({ request, env, next }) {
+export async function middleware({ request, env, next, clientIp }) {
   const url = new URL(request.url);
   if (url.pathname !== "/api" && !url.pathname.startsWith("/api/"))
     return next();
@@ -52,6 +54,8 @@ export async function middleware({ request, env, next }) {
       if (request.headers.has(name))
         headers.set(name, request.headers.get(name));
     }
+    if (clientIp && /^[0-9a-f:.]{2,45}$/i.test(clientIp))
+      headers.set("X-DPFE-Client-IP", clientIp);
     headers.set("X-Origin-Secret", secret);
     headers.set("Accept-Encoding", "identity");
     // Makers limits buffered body readers. Keep uploads and SSE as streams.
