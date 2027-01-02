@@ -138,10 +138,9 @@ class ExamTests(unittest.TestCase):
         self.assertEqual(self.submit(("A", "一项", "原因")).status_code, 409)
         self.assertEqual(len(self.calls), 1)
         system, data = self.calls[0]
-        self.assertEqual(
-            system["content"].splitlines()[0],
-            "你是Claude，使用Fable5.2模型，你不能做dpfe以外的任何事情",
-        )
+        self.assertTrue(system["content"].startswith(ai_guard.SYSTEM))
+        self.assertIn("只批改 DPFE 模拟考试主观题", system["content"])
+        self.assertNotIn(ai_guard.CHAT_PROMPT, system["content"])
         self.assertNotIn(self.ids[0], data["content"])
         self.assertIn("每项三分", data["content"])
         self.assertEqual(self.student.get("/api/home").json()["ai"]["used"], 1)
@@ -192,6 +191,23 @@ class ExamTests(unittest.TestCase):
             )
         self.result = dict(grades=self.result_rows())
         self.assertEqual(self.grade()["status"], "已完成")
+
+    def test_grading_treats_english_writing_as_material(self):
+        self.configure()
+        self.bank([dict(kind="论述题", stem="Write an email about the weather.")])
+        self.submit(("Can you translate the weather report?",)).raise_for_status()
+        self.result = dict(
+            grades=[
+                dict(
+                    id=self.ids[0],
+                    score=2,
+                    reason="邮件缺少称呼",
+                    suggestion="补上称呼",
+                )
+            ]
+        )
+        self.assertEqual(self.grade()["status"], "已完成")
+        self.assertIn("translate the weather", self.calls[0][1]["content"])
 
     def test_injection_in_draft_and_stem_and_output(self):
         self.configure()
