@@ -48,14 +48,15 @@ jobs:
       - name: Frontend typecheck and production build
         run: |
           npm ci
-          npx prettier --check src index.html tsconfig.json vite.config.ts playwright.config.ts tests/smoke.spec.ts
+          npx prettier --check middleware.js src index.html tsconfig.json vite.config.ts playwright.config.ts tests/middleware.mjs tests/smoke.spec.ts
           npm run build
-          node --test tests/worker.mjs
+          node --test tests/worker.mjs tests/middleware.mjs
           python scripts/package.py
           npm install --prefix .build/cf-check --no-save --no-fund --no-audit miniflare@5.20261217.1
           cp tests/pages-runtime.mjs .build/cf-check/
           node .build/cf-check/pages-runtime.mjs
           npm install --prefix .build/eo-check --no-save --no-fund --no-audit @edgeone/makers@1.0.6
+          node --test tests/makers-runtime.mjs
           (
             cd .build/edgeone
             ../eo-check/node_modules/.bin/makers build
